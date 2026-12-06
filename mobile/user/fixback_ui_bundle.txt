@@ -1,0 +1,2497 @@
+===== PUBSPEC =====
+name: user
+description: "A new Flutter project."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.12.0
+
+  fixback_tokens:
+    path: ../../design-system/tokens
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/fixture/
+===== APP THEME =====
+import 'package:fixback_tokens/fixback_tokens.dart';
+import 'package:material_ui/material_ui.dart';
+
+abstract final class AppTheme {
+  static final _inputBorder = OutlineInputBorder(
+    borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+    borderSide: const BorderSide(color: FixbackColors.border),
+  );
+
+  static final _focusedInputBorder = _inputBorder.copyWith(
+    borderSide: const BorderSide(color: FixbackColors.primary, width: 1.5),
+  );
+
+  static final _errorInputBorder = _inputBorder.copyWith(
+    borderSide: const BorderSide(color: FixbackColors.error),
+  );
+
+  static final _primaryButtonStyle = FilledButton.styleFrom(
+    minimumSize: Size(0, FixbackButtonTokens.minimumHeight),
+    padding: const EdgeInsets.symmetric(
+      horizontal: FixbackButtonTokens.horizontalPadding,
+      vertical: FixbackButtonTokens.verticalPadding,
+    ),
+    backgroundColor: FixbackButtonTokens.background,
+    foregroundColor: FixbackButtonTokens.foreground,
+    disabledBackgroundColor: FixbackButtonTokens.disabledBackground,
+    disabledForegroundColor: FixbackButtonTokens.disabledForeground,
+    textStyle: FixbackTypography.labelLargeStyle,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(FixbackButtonTokens.radius),
+    ),
+    elevation: 0,
+    shadowColor: FixbackColors.shadow,
+  );
+
+  static final ThemeData light = ThemeData(
+    useMaterial3: true,
+    colorScheme: const ColorScheme.light(
+      primary: FixbackColors.primary,
+      onPrimary: FixbackColors.onPrimary,
+      secondary: FixbackColors.secondary,
+      onSecondary: FixbackColors.textPrimary,
+      surface: FixbackColors.surface,
+      onSurface: FixbackColors.textPrimary,
+      error: FixbackColors.error,
+      onError: FixbackColors.onPrimary,
+      outline: FixbackColors.border,
+      outlineVariant: FixbackColors.borderSubtle,
+      surfaceTint: FixbackColors.primary,
+    ),
+    scaffoldBackgroundColor: FixbackColors.background,
+    fontFamily: FixbackTypography.fontFamily,
+    textTheme: const TextTheme(
+      headlineLarge: FixbackTypography.headingLargeStyle,
+      headlineMedium: FixbackTypography.headingMediumStyle,
+      headlineSmall: FixbackTypography.headingSmallStyle,
+      titleLarge: FixbackTypography.titleLargeStyle,
+      titleMedium: FixbackTypography.titleMediumStyle,
+      bodyLarge: FixbackTypography.bodyLargeStyle,
+      bodyMedium: FixbackTypography.bodyMediumStyle,
+      bodySmall: FixbackTypography.bodySmallStyle,
+      labelLarge: FixbackTypography.labelLargeStyle,
+      labelMedium: FixbackTypography.labelMediumStyle,
+      labelSmall: FixbackTypography.labelSmallStyle,
+    ),
+    appBarTheme: const AppBarTheme(
+      backgroundColor: FixbackColors.background,
+      foregroundColor: FixbackColors.textPrimary,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      surfaceTintColor: Color(0x00000000),
+      centerTitle: false,
+    ),
+    iconTheme: const IconThemeData(
+      color: FixbackColors.textPrimary,
+      size: FixbackSizes.iconLarge,
+    ),
+    dividerTheme: const DividerThemeData(
+      color: FixbackColors.borderSubtle,
+      thickness: 1,
+      space: 1,
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: FixbackColors.surface,
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: FixbackSizes.space4,
+        vertical: FixbackSizes.space3,
+      ),
+      hintStyle: FixbackTypography.bodyMediumStyle.copyWith(
+        color: FixbackColors.textSecondary,
+      ),
+      border: _inputBorder,
+      enabledBorder: _inputBorder,
+      focusedBorder: _focusedInputBorder,
+      errorBorder: _errorInputBorder,
+      focusedErrorBorder: _errorInputBorder.copyWith(
+        borderSide: const BorderSide(color: FixbackColors.error, width: 1.5),
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(style: _primaryButtonStyle),
+    elevatedButtonTheme: ElevatedButtonThemeData(style: _primaryButtonStyle),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: Size(0, FixbackButtonTokens.minimumHeight),
+        padding: const EdgeInsets.symmetric(
+          horizontal: FixbackButtonTokens.horizontalPadding,
+          vertical: FixbackButtonTokens.verticalPadding,
+        ),
+        foregroundColor: FixbackButtonTokens.outlinedForeground,
+        textStyle: FixbackTypography.labelLargeStyle,
+        side: const BorderSide(
+          color: FixbackButtonTokens.outlinedBorder,
+          width: FixbackButtonTokens.borderWidth,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(FixbackButtonTokens.radius),
+        ),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        minimumSize: Size(0, FixbackButtonTokens.minimumHeight),
+        padding: const EdgeInsets.symmetric(
+          horizontal: FixbackButtonTokens.horizontalPadding,
+          vertical: FixbackButtonTokens.verticalPadding,
+        ),
+        foregroundColor: FixbackColors.primary,
+        textStyle: FixbackTypography.labelLargeStyle,
+      ),
+    ),
+    floatingActionButtonTheme: const FloatingActionButtonThemeData(
+      backgroundColor: FixbackBottomNavigationTokens.reportButtonColor,
+      foregroundColor: FixbackBottomNavigationTokens.reportButtonForeground,
+      elevation: 1,
+      highlightElevation: 2,
+      shape: CircleBorder(),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: FixbackColors.textPrimary,
+      contentTextStyle: FixbackTypography.bodyMediumStyle.copyWith(
+        color: FixbackColors.onPrimary,
+      ),
+    ),
+  );
+}
+===== APP MOTION =====
+import 'package:flutter/widgets.dart';
+
+abstract final class AppMotion {
+  // Interaction
+  static const Duration press = Duration(milliseconds: 120);
+  static const Duration status = Duration(milliseconds: 160);
+
+  // Entrance
+  static const Duration headerEntrance = Duration(milliseconds: 220);
+  static const Duration cardEntrance = Duration(milliseconds: 240);
+  static const Duration bottomSheet = Duration(milliseconds: 300);
+
+  // Navigation
+  static const Duration navigation = Duration(milliseconds: 280);
+
+  // Stagger
+  static const Duration cardStagger = Duration(milliseconds: 40);
+
+  // Scale
+  static const double pressScale = 0.98;
+  static const double strongPressScale = 0.97;
+
+  // Curves
+  static const Curve standard = Cubic(0.2, 0, 0, 1);
+  static const Curve entrance = Curves.easeOutCubic;
+  static const Curve exit = Curves.easeInCubic;
+  static const Curve sheet = Curves.easeOutCubic;
+
+  static bool reduceMotion(BuildContext context) {
+    return MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+  }
+
+  static Duration duration(BuildContext context, Duration preferred) {
+    return reduceMotion(context) ? Duration.zero : preferred;
+  }
+
+  static Curve curve(BuildContext context, Curve preferred) {
+    return reduceMotion(context) ? Curves.linear : preferred;
+  }
+
+  static Duration cardDelay(BuildContext context, int index) {
+    if (reduceMotion(context) || index <= 0) {
+      return Duration.zero;
+    }
+
+    return Duration(milliseconds: cardStagger.inMilliseconds * index);
+  }
+}
+===== MAIN NAVIGATION =====
+import 'package:material_ui/material_ui.dart';
+
+import 'package:fixback_tokens/fixback_tokens.dart';
+import 'package:user/core/utils/app_motion.dart';
+import 'package:user/features/activity/presentation/screens/activity_screen.dart';
+import 'package:user/features/home/presentation/screens/home_screen.dart';
+import 'package:user/features/profile/presentation/screens/profile_screen.dart';
+import 'package:user/features/report/presentation/screens/report_screen.dart';
+
+class MainNavigation extends StatefulWidget {
+  const MainNavigation({super.key});
+
+  @override
+  State<MainNavigation> createState() => _MainNavigationState();
+}
+
+class _MainNavigationState extends State<MainNavigation> {
+  int _selectedIndex = 0;
+
+  static const List<Widget> _screens = [
+    HomeScreen(),
+    ActivityScreen(),
+    ProfileScreen(),
+    ReportScreen(),
+  ];
+
+  void _selectDestination(int index) {
+    if (_selectedIndex == index) return;
+
+    setState(() {
+      _selectedIndex = index;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: IndexedStack(index: _selectedIndex, children: _screens),
+      bottomNavigationBar: _NavigationDock(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: _selectDestination,
+        onReportPressed: () => _selectDestination(3),
+      ),
+    );
+  }
+}
+
+class _NavigationDock extends StatelessWidget {
+  const _NavigationDock({
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+    required this.onReportPressed,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+  final VoidCallback onReportPressed;
+
+  static const List<_NavigationDestination> _destinations = [
+    _NavigationDestination(label: 'Beranda', icon: Icons.home_rounded),
+    _NavigationDestination(label: 'Aktivitas', icon: Icons.history_rounded),
+    _NavigationDestination(label: 'Profil', icon: Icons.person_outline_rounded),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          FixbackBottomNavigationTokens.dockMargin,
+          FixbackSizes.space2,
+          FixbackBottomNavigationTokens.dockMargin,
+          FixbackSizes.space3,
+        ),
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: FixbackSizes.contentMaxWidth,
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final compact = constraints.maxWidth < 360;
+
+                return Row(
+                  children: [
+                    Expanded(
+                      child: _DockContainer(
+                        children: List.generate(_destinations.length, (index) {
+                          final destination = _destinations[index];
+
+                          return Expanded(
+                            child: _DockItem(
+                              label: destination.label,
+                              icon: destination.icon,
+                              selected: selectedIndex == index,
+                              onTap: () => onDestinationSelected(index),
+                            ),
+                          );
+                        }),
+                      ),
+                    ),
+                    const SizedBox(
+                      width: FixbackBottomNavigationTokens.reportButtonGap,
+                    ),
+                    _ReportAction(compact: compact, onPressed: onReportPressed),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DockContainer extends StatelessWidget {
+  const _DockContainer({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: FixbackBottomNavigationTokens.dockHeight,
+      padding: const EdgeInsets.all(FixbackBottomNavigationTokens.dockPadding),
+      decoration: BoxDecoration(
+        color: FixbackColors.surface,
+        borderRadius: BorderRadius.circular(
+          FixbackBottomNavigationTokens.dockRadius,
+        ),
+        border: Border.all(color: FixbackColors.borderSubtle),
+        boxShadow: const [
+          BoxShadow(
+            color: FixbackBottomNavigationTokens.shadowColor,
+            blurRadius: 20,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(children: children),
+    );
+  }
+}
+
+class _DockItem extends StatelessWidget {
+  const _DockItem({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final foreground = selected
+        ? FixbackBottomNavigationTokens.activeColor
+        : FixbackBottomNavigationTokens.inactiveColor;
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(FixbackSizes.radiusPill),
+          child: AnimatedContainer(
+            duration: AppMotion.duration(context, AppMotion.navigation),
+            curve: AppMotion.curve(context, AppMotion.standard),
+            padding: const EdgeInsets.symmetric(
+              horizontal: FixbackSizes.space1,
+            ),
+            decoration: BoxDecoration(
+              color: selected ? FixbackColors.secondary : Colors.transparent,
+              borderRadius: BorderRadius.circular(FixbackSizes.radiusPill),
+            ),
+            child: SizedBox(
+              height: FixbackBottomNavigationTokens.itemMinimumHeight,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    icon,
+                    size: FixbackBottomNavigationTokens.iconSize,
+                    color: foreground,
+                  ),
+                  const SizedBox(height: FixbackBottomNavigationTokens.itemGap),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: FixbackTypography.labelSmallStyle.copyWith(
+                      color: foreground,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReportAction extends StatelessWidget {
+  const _ReportAction({required this.compact, required this.onPressed});
+
+  final bool compact;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = FixbackBottomNavigationTokens.reportButtonSize;
+
+    if (compact) {
+      return SizedBox.square(
+        dimension: size,
+        child: FloatingActionButton(
+          heroTag: 'fixback-report-action',
+          tooltip: 'Buat laporan',
+          onPressed: onPressed,
+          child: const Icon(Icons.add_rounded),
+        ),
+      );
+    }
+
+    return SizedBox(
+      height: size,
+      child: FloatingActionButton.extended(
+        heroTag: 'fixback-report-action',
+        tooltip: 'Buat laporan',
+        onPressed: onPressed,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('Lapor'),
+        shape: const StadiumBorder(),
+      ),
+    );
+  }
+}
+
+class _NavigationDestination {
+  const _NavigationDestination({required this.label, required this.icon});
+
+  final String label;
+  final IconData icon;
+}
+===== HOME SCREEN =====
+import 'package:material_ui/material_ui.dart';
+
+import 'package:fixback_tokens/fixback_tokens.dart';
+import 'package:user/features/home/domain/models/home_models.dart';
+import 'package:user/features/home/presentation/viewmodels/home_viewmodel.dart';
+import 'package:user/features/home/presentation/widgets/home_header.dart';
+import 'package:user/features/home/presentation/widgets/home_location_card.dart';
+import 'package:user/features/home/presentation/widgets/ticket_feed.dart';
+import 'package:user/features/home/presentation/widgets/ticket_view_selector_sheet.dart';
+
+import 'package:user/features/home/domain/datasources/home_fixtures_data_source.dart';
+import 'package:user/features/home/domain/repositories/home_repositories_impl.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late final HomeViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+
+    const dataSource = HomeFixtureDataSource();
+    const repository = HomeRepositoryImpl(dataSource);
+
+    _viewModel = HomeViewModel(repository);
+    _viewModel.load();
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openViewSelector() async {
+    final location = _viewModel.locationContext;
+
+    if (location == null) return;
+
+    final options = await showModalBottomSheet<HomeViewOptions>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) {
+        return TicketViewSelectorSheet(
+          initialStatusFilter: _viewModel.statusFilter,
+          initialSortOrder: _viewModel.sortOrder,
+          recentLocations: location.recentLocations,
+          onScanQr: () {
+            _showNotice('QR scanner belum diintegrasikan.');
+          },
+          onEnterCode: () {
+            _showNotice('Pemilihan lokasi melalui kode belum diintegrasikan.');
+          },
+        );
+      },
+    );
+
+    if (!mounted || options == null) return;
+
+    _viewModel.applyViewOptions(
+      statusFilter: options.statusFilter,
+      sortOrder: options.sortOrder,
+    );
+  }
+
+  void _showNotice(String message) {
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _showTicketAction(String action, HomeTicket ticket) {
+    _showNotice('$action untuk "${ticket.title}" belum diintegrasikan.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: AnimatedBuilder(
+        animation: _viewModel,
+        builder: (context, _) {
+          final location = _viewModel.locationContext;
+
+          return CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: FixbackSizes.contentMaxWidth,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        FixbackSizes.pagePadding,
+                        FixbackSizes.space3,
+                        FixbackSizes.pagePadding,
+                        FixbackSizes.space3,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          HomeHeader(
+                            onNotificationTap: () {
+                              _showNotice('Notifikasi belum tersedia.');
+                            },
+                          ),
+                          if (location != null) ...[
+                            const SizedBox(height: FixbackSizes.space4),
+                            HomeLocationCard(
+                              locationContext: location,
+                              onTap: _openViewSelector,
+                            ),
+                          ],
+                          const SizedBox(height: FixbackSizes.space5),
+                          _HomeSectionHeading(onFilterTap: _openViewSelector),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              if (_viewModel.isLoading)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_viewModel.errorMessage != null)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _HomeStateMessage(
+                    icon: Icons.cloud_off_outlined,
+                    title: 'Belum dapat memuat laporan',
+                    description: _viewModel.errorMessage!,
+                    actionLabel: 'Coba lagi',
+                    onAction: _viewModel.load,
+                  ),
+                )
+              else if (_viewModel.visibleTickets.isEmpty)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: _HomeStateMessage(
+                    icon: Icons.inbox_outlined,
+                    title: 'Belum ada laporan',
+                    description:
+                        'Tidak ada laporan untuk pilihan tampilan ini.',
+                  ),
+                )
+              else
+                TicketFeed(
+                  tickets: _viewModel.visibleTickets,
+                  onContribute: (ticket) {
+                    _showTicketAction('Kontribusi', ticket);
+                  },
+                  onComment: (ticket) {
+                    _showTicketAction('Komentar', ticket);
+                  },
+                  onShare: (ticket) {
+                    _showTicketAction('Berbagi', ticket);
+                  },
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _HomeSectionHeading extends StatelessWidget {
+  const _HomeSectionHeading({required this.onFilterTap});
+
+  final VoidCallback onFilterTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            'Laporan Fasilitas',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+        ),
+        IconButton(
+          onPressed: onFilterTap,
+          tooltip: 'Filter dan urutkan laporan',
+          constraints: const BoxConstraints.tightFor(
+            width: FixbackSizes.minimumTouchTarget,
+            height: FixbackSizes.minimumTouchTarget,
+          ),
+          icon: const Icon(Icons.tune_rounded),
+        ),
+      ],
+    );
+  }
+}
+
+class _HomeStateMessage extends StatelessWidget {
+  const _HomeStateMessage({
+    required this.icon,
+    required this.title,
+    required this.description,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final IconData icon;
+  final String title;
+  final String description;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(FixbackSizes.space5),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 40, color: FixbackColors.textSecondary),
+            const SizedBox(height: FixbackSizes.space3),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: textTheme.titleMedium,
+            ),
+            const SizedBox(height: FixbackSizes.space2),
+            Text(
+              description,
+              textAlign: TextAlign.center,
+              style: textTheme.bodyMedium?.copyWith(
+                color: FixbackColors.textSecondary,
+              ),
+            ),
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: FixbackSizes.space4),
+              FilledButton(onPressed: onAction, child: Text(actionLabel!)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+===== HOME VIEWMODEL =====
+import 'package:flutter/foundation.dart';
+
+import 'package:user/features/home/domain/models/home_models.dart';
+import 'package:user/features/home/domain/repositories/home_repository.dart';
+
+class HomeViewModel extends ChangeNotifier {
+  HomeViewModel(this._repository);
+
+  final HomeRepository _repository;
+
+  HomeLocationContext? _locationContext;
+  HomeFeed? _feed;
+
+  bool _isLoading = false;
+  bool _disposed = false;
+  String? _errorMessage;
+
+  TicketStatusFilter _statusFilter = TicketStatusFilter.all;
+  TicketSortOrder _sortOrder = TicketSortOrder.latest;
+
+  bool get isLoading => _isLoading;
+  String? get errorMessage => _errorMessage;
+
+  HomeLocationContext? get locationContext => _locationContext;
+  HomeFeed? get feed => _feed;
+
+  TicketStatusFilter get statusFilter => _statusFilter;
+  TicketSortOrder get sortOrder => _sortOrder;
+
+  List<HomeTicket> get visibleTickets {
+    final source = _feed?.tickets ?? const <HomeTicket>[];
+
+    final filtered = source.where((ticket) {
+      switch (_statusFilter) {
+        case TicketStatusFilter.all:
+          return true;
+        case TicketStatusFilter.processing:
+          return ticket.status == TicketStatus.processing;
+        case TicketStatusFilter.underRepair:
+          return ticket.status == TicketStatus.underRepair;
+        case TicketStatusFilter.resolved:
+          return ticket.status == TicketStatus.resolved;
+      }
+    }).toList();
+
+    switch (_sortOrder) {
+      case TicketSortOrder.latest:
+        filtered.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+        break;
+
+      case TicketSortOrder.popular:
+        filtered.sort((a, b) {
+          final contributionOrder = b.contributionCount.compareTo(
+            a.contributionCount,
+          );
+
+          if (contributionOrder != 0) return contributionOrder;
+
+          return b.commentCount.compareTo(a.commentCount);
+        });
+        break;
+
+      case TicketSortOrder.longestWaiting:
+        filtered.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+        break;
+    }
+
+    return List.unmodifiable(filtered);
+  }
+
+  Future<void> load() async {
+    if (_isLoading || _disposed) return;
+
+    _isLoading = true;
+    _errorMessage = null;
+    _notify();
+
+    try {
+      final results = await Future.wait<Object>([
+        _repository.fetchLocationContext(),
+        _repository.fetchHomeFeed(),
+      ]);
+
+      _locationContext = results[0] as HomeLocationContext;
+      _feed = results[1] as HomeFeed;
+    } catch (_) {
+      _errorMessage = 'Data belum berhasil dimuat. Silakan coba lagi.';
+    } finally {
+      _isLoading = false;
+      _notify();
+    }
+  }
+
+  void applyViewOptions({
+    required TicketStatusFilter statusFilter,
+    required TicketSortOrder sortOrder,
+  }) {
+    _statusFilter = statusFilter;
+    _sortOrder = sortOrder;
+    _notify();
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+===== HOME HEADER =====
+import 'package:material_ui/material_ui.dart';
+
+import 'package:fixback_tokens/fixback_tokens.dart';
+import 'package:user/core/utils/app_motion.dart';
+
+class HomeHeader extends StatefulWidget {
+  const HomeHeader({required this.onNotificationTap, super.key});
+
+  final VoidCallback onNotificationTap;
+
+  @override
+  State<HomeHeader> createState() => _HomeHeaderState();
+}
+
+class _HomeHeaderState extends State<HomeHeader>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _opacity;
+  late final Animation<Offset> _position;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _controller = AnimationController(
+      vsync: this,
+      duration: AppMotion.headerEntrance,
+    );
+
+    final animation = CurvedAnimation(
+      parent: _controller,
+      curve: AppMotion.entrance,
+    );
+
+    _opacity = animation;
+    _position = Tween<Offset>(
+      begin: const Offset(0, 0.08),
+      end: Offset.zero,
+    ).animate(animation);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+
+    if (AppMotion.reduceMotion(context)) {
+      _controller.value = 1;
+    } else if (_controller.status == AnimationStatus.dismissed) {
+      _controller.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _opacity,
+      child: SlideTransition(
+        position: _position,
+        child: Row(
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: FixbackColors.primary,
+                borderRadius: BorderRadius.circular(FixbackSizes.radiusSmall),
+              ),
+              child: SizedBox.square(
+                dimension: 28,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    const Text(
+                      'F',
+                      style: TextStyle(
+                        color: FixbackColors.onPrimary,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const Positioned(
+                      right: 1,
+                      bottom: 1,
+                      child: Icon(
+                        Icons.subdirectory_arrow_left_rounded,
+                        size: 10,
+                        color: FixbackColors.onPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: FixbackSizes.space2),
+            Text(
+              'FIXBACK',
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: 0.5),
+            ),
+            const Spacer(),
+            IconButton(
+              onPressed: widget.onNotificationTap,
+              tooltip: 'Notifikasi',
+              constraints: const BoxConstraints.tightFor(
+                width: FixbackSizes.minimumTouchTarget,
+                height: FixbackSizes.minimumTouchTarget,
+              ),
+              icon: const Icon(Icons.notifications_none_rounded),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+===== HOME LOCATION CARD =====
+import 'package:material_ui/material_ui.dart';
+
+import 'package:fixback_tokens/fixback_tokens.dart';
+import 'package:user/features/home/domain/models/home_models.dart';
+
+class HomeLocationCard extends StatelessWidget {
+  const HomeLocationCard({
+    required this.locationContext,
+    required this.onTap,
+    super.key,
+  });
+
+  final HomeLocationContext locationContext;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final presence = _presenceLabel(locationContext.presence);
+    final textTheme = Theme.of(context).textTheme;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+        child: Ink(
+          padding: const EdgeInsets.all(FixbackSizes.space3),
+          decoration: BoxDecoration(
+            color: FixbackColors.surface,
+            borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+            border: Border.all(color: FixbackColors.borderSubtle),
+          ),
+          child: Row(
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: FixbackColors.neutralSurface,
+                  borderRadius: BorderRadius.circular(FixbackSizes.radiusSmall),
+                ),
+                child: const SizedBox.square(
+                  dimension: 40,
+                  child: Icon(
+                    Icons.location_on_outlined,
+                    color: FixbackColors.primary,
+                    size: FixbackSizes.iconLarge,
+                  ),
+                ),
+              ),
+              const SizedBox(width: FixbackSizes.space3),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      locationContext.selectedLocation.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: FixbackSizes.space1),
+                    Row(
+                      children: [
+                        ExcludeSemantics(
+                          child: Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: presence.color,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: FixbackSizes.space2),
+                        Expanded(
+                          child: Text(
+                            presence.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodySmall?.copyWith(
+                              color: FixbackColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: FixbackSizes.space1),
+                    Text(
+                      locationContext.selectedLocation.areaLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: FixbackColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: FixbackSizes.space2),
+              const Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: FixbackColors.textSecondary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  _PresenceInfo _presenceLabel(LocationPresence presence) {
+    switch (presence) {
+      case LocationPresence.inRange:
+        return const _PresenceInfo('Berada di area ini', FixbackColors.success);
+      case LocationPresence.nearby:
+        return const _PresenceInfo('Dekat area ini', FixbackColors.info);
+      case LocationPresence.outOfRange:
+        return const _PresenceInfo(
+          'Di luar area terpilih',
+          FixbackColors.warning,
+        );
+      case LocationPresence.unknown:
+        return const _PresenceInfo(
+          'Lokasi belum diketahui',
+          FixbackColors.textSecondary,
+        );
+    }
+  }
+}
+
+class _PresenceInfo {
+  const _PresenceInfo(this.label, this.color);
+
+  final String label;
+  final Color color;
+}
+===== LOCATION SELECTOR =====
+import 'package:material_ui/material_ui.dart';
+
+import 'package:fixback_tokens/fixback_tokens.dart';
+import 'package:user/features/home/domain/models/home_models.dart';
+
+class HomeViewOptions {
+  const HomeViewOptions({required this.statusFilter, required this.sortOrder});
+
+  final TicketStatusFilter statusFilter;
+  final TicketSortOrder sortOrder;
+}
+
+class TicketViewSelectorSheet extends StatefulWidget {
+  const TicketViewSelectorSheet({
+    required this.initialStatusFilter,
+    required this.initialSortOrder,
+    required this.recentLocations,
+    required this.onScanQr,
+    required this.onEnterCode,
+    super.key,
+  });
+
+  final TicketStatusFilter initialStatusFilter;
+  final TicketSortOrder initialSortOrder;
+  final List<RecentLocation> recentLocations;
+  final VoidCallback onScanQr;
+  final VoidCallback onEnterCode;
+
+  @override
+  State<TicketViewSelectorSheet> createState() =>
+      _TicketViewSelectorSheetState();
+}
+
+class _TicketViewSelectorSheetState extends State<TicketViewSelectorSheet> {
+  late TicketStatusFilter _statusFilter;
+  late TicketSortOrder _sortOrder;
+
+  static const _filters = <(TicketStatusFilter, String)>[
+    (TicketStatusFilter.all, 'Semua'),
+    (TicketStatusFilter.processing, 'Diproses'),
+    (TicketStatusFilter.underRepair, 'Perbaikan'),
+    (TicketStatusFilter.resolved, 'Selesai'),
+  ];
+
+  static const _sortOptions = <(TicketSortOrder, String)>[
+    (TicketSortOrder.latest, 'Terbaru'),
+    (TicketSortOrder.popular, 'Terpopuler'),
+    (TicketSortOrder.longestWaiting, 'Paling Lama Menunggu'),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _statusFilter = widget.initialStatusFilter;
+    _sortOrder = widget.initialSortOrder;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return SafeArea(
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.88,
+            maxWidth: FixbackSizes.contentMaxWidth,
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: FixbackColors.surface,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(FixbackSizes.modalRadius),
+              ),
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                FixbackSizes.space4,
+                FixbackSizes.space3,
+                FixbackSizes.space4,
+                FixbackSizes.space4,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Center(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: FixbackColors.border,
+                        borderRadius: BorderRadius.circular(
+                          FixbackSizes.radiusPill,
+                        ),
+                      ),
+                      child: const SizedBox(width: 36, height: 4),
+                    ),
+                  ),
+                  const SizedBox(height: FixbackSizes.space3),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Pilih Lokasi & Tampilan',
+                          style: textTheme.titleLarge,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Tutup',
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(Icons.close_rounded),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: FixbackSizes.space3),
+                  _buildSectionTitle('Pilih lokasi'),
+                  const SizedBox(height: FixbackSizes.space2),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _LocationActionTile(
+                          icon: Icons.qr_code_scanner_rounded,
+                          label: 'Scan QR',
+                          onTap: () {
+                            Navigator.pop(context);
+                            widget.onScanQr();
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: FixbackSizes.space3),
+                      Expanded(
+                        child: _LocationActionTile(
+                          icon: Icons.key_rounded,
+                          label: 'Masukkan Kode',
+                          onTap: () {
+                            Navigator.pop(context);
+                            widget.onEnterCode();
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (widget.recentLocations.isNotEmpty) ...[
+                    const SizedBox(height: FixbackSizes.space5),
+                    _buildSectionTitle('Lokasi terakhir'),
+                    const SizedBox(height: FixbackSizes.space2),
+                    ...widget.recentLocations.map((recent) {
+                      return Padding(
+                        padding: const EdgeInsets.only(
+                          bottom: FixbackSizes.space2,
+                        ),
+                        child: _RecentLocationItem(recentLocation: recent),
+                      );
+                    }),
+                  ],
+                  const SizedBox(height: FixbackSizes.space5),
+                  _buildSectionTitle('Status laporan'),
+                  const SizedBox(height: FixbackSizes.space2),
+                  GridView.count(
+                    crossAxisCount: 2,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    mainAxisSpacing: FixbackSizes.space2,
+                    crossAxisSpacing: FixbackSizes.space2,
+                    childAspectRatio: 3.3,
+                    children: _filters.map((option) {
+                      final selected = _statusFilter == option.$1;
+
+                      return ChoiceChip(
+                        label: SizedBox(
+                          width: double.infinity,
+                          child: Text(option.$2, textAlign: TextAlign.center),
+                        ),
+                        selected: selected,
+                        onSelected: (_) {
+                          setState(() => _statusFilter = option.$1);
+                        },
+                        showCheckmark: false,
+                        selectedColor: FixbackColors.secondary,
+                        side: BorderSide(
+                          color: selected
+                              ? FixbackColors.primary
+                              : FixbackColors.borderSubtle,
+                        ),
+                        labelStyle: textTheme.labelMedium?.copyWith(
+                          color: selected
+                              ? FixbackColors.primary
+                              : FixbackColors.textSecondary,
+                          fontWeight: selected
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: FixbackSizes.space5),
+                  _buildSectionTitle('Urutkan laporan'),
+                  const SizedBox(height: FixbackSizes.space2),
+                  Wrap(
+                    spacing: FixbackSizes.space2,
+                    runSpacing: FixbackSizes.space2,
+                    children: _sortOptions.map((option) {
+                      final selected = _sortOrder == option.$1;
+
+                      return ChoiceChip(
+                        label: Text(option.$2),
+                        selected: selected,
+                        onSelected: (_) {
+                          setState(() => _sortOrder = option.$1);
+                        },
+                        showCheckmark: false,
+                        selectedColor: FixbackColors.secondary,
+                        side: BorderSide(
+                          color: selected
+                              ? FixbackColors.primary
+                              : FixbackColors.borderSubtle,
+                        ),
+                        labelStyle: textTheme.labelMedium?.copyWith(
+                          color: selected
+                              ? FixbackColors.primary
+                              : FixbackColors.textSecondary,
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: FixbackSizes.space5),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () {
+                        Navigator.pop(
+                          context,
+                          HomeViewOptions(
+                            statusFilter: _statusFilter,
+                            sortOrder: _sortOrder,
+                          ),
+                        );
+                      },
+                      child: const Text('Terapkan'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSectionTitle(String title) {
+    return Text(title, style: FixbackTypography.labelLargeStyle);
+  }
+}
+
+class _LocationActionTile extends StatelessWidget {
+  const _LocationActionTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: FixbackColors.neutralSurface,
+      borderRadius: BorderRadius.circular(
+        FixbackLocationSelectorTokens.actionTileRadius,
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(
+          FixbackLocationSelectorTokens.actionTileRadius,
+        ),
+        child: SizedBox(
+          height: FixbackLocationSelectorTokens.actionTileMinimumHeight,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                color: FixbackColors.primary,
+                size: FixbackSizes.iconLarge,
+              ),
+              const SizedBox(height: FixbackSizes.space1),
+              Text(label, style: FixbackTypography.labelMediumStyle),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RecentLocationItem extends StatelessWidget {
+  const _RecentLocationItem({required this.recentLocation});
+
+  final RecentLocation recentLocation;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: FixbackColors.borderSubtle),
+        borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+      ),
+      child: ListTile(
+        dense: true,
+        leading: const Icon(
+          Icons.location_on_outlined,
+          color: FixbackColors.textSecondary,
+        ),
+        title: Text(
+          recentLocation.location.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        subtitle: Text(
+          recentLocation.location.areaLabel,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    );
+  }
+}
+===== TICKET CARD =====
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+
+import 'package:fixback_tokens/fixback_tokens.dart';
+import 'package:user/features/home/domain/models/home_models.dart';
+import 'package:user/features/home/presentation/widgets/ticket_status_badge.dart';
+
+class TicketCard extends StatelessWidget {
+  const TicketCard({
+    required this.ticket,
+    required this.onContribute,
+    required this.onComment,
+    required this.onShare,
+    super.key,
+  });
+
+  final HomeTicket ticket;
+  final VoidCallback onContribute;
+  final VoidCallback onComment;
+  final VoidCallback onShare;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: FixbackColors.surface,
+        borderRadius: BorderRadius.circular(FixbackTicketCardTokens.radius),
+        border: Border.all(
+          color: FixbackColors.borderSubtle,
+          width: FixbackTicketCardTokens.borderWidth,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(FixbackTicketCardTokens.padding),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _ContributorHeader(ticket: ticket),
+            const SizedBox(height: FixbackTicketCardTokens.sectionGap),
+            _buildMedia(),
+            const SizedBox(height: FixbackTicketCardTokens.sectionGap),
+            Text(ticket.title, style: textTheme.titleMedium),
+            const SizedBox(height: FixbackSizes.space2),
+            _DescriptionHighlight(description: ticket.description),
+            const SizedBox(height: FixbackTicketCardTokens.sectionGap),
+            _TicketMetadata(ticket: ticket),
+            const SizedBox(height: FixbackTicketCardTokens.sectionGap),
+            _TicketActions(
+              actions: ticket.allowedActions,
+              onContribute: onContribute,
+              onComment: onComment,
+              onShare: onShare,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMedia() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final imageHeight = math
+            .min(
+              width / FixbackTicketCardTokens.imageAspectRatio,
+              FixbackTicketCardTokens.imageMaxHeight,
+            )
+            .toDouble();
+
+        if (ticket.imageUrl == null) {
+          return _MediaPlaceholder(
+            height: FixbackTicketCardTokens.imagePlaceholderHeight,
+          );
+        }
+
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+          child: SizedBox(
+            width: double.infinity,
+            height: imageHeight,
+            child: Image.network(
+              ticket.imageUrl!,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) {
+                return _MediaPlaceholder(height: imageHeight);
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ContributorHeader extends StatelessWidget {
+  const _ContributorHeader({required this.ticket});
+
+  final HomeTicket ticket;
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = ticket.contributors.take(3).toList();
+
+    return Row(
+      children: [
+        if (visible.isEmpty)
+          const Icon(
+            Icons.people_outline_rounded,
+            size: FixbackSizes.iconMedium,
+            color: FixbackColors.textSecondary,
+          )
+        else
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: visible.asMap().entries.map((entry) {
+              final contributor = entry.value;
+
+              return Padding(
+                padding: EdgeInsets.only(
+                  right: entry.key == visible.length - 1
+                      ? 0
+                      : FixbackSizes.space1,
+                ),
+                child: CircleAvatar(
+                  radius: 12,
+                  backgroundColor: FixbackColors.secondary,
+                  child: Text(
+                    _initials(contributor.displayName),
+                    style: FixbackTypography.labelSmallStyle.copyWith(
+                      color: FixbackColors.primary,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        const SizedBox(width: FixbackSizes.space2),
+        Expanded(
+          child: Text(
+            '${ticket.contributorCount} kontributor',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: FixbackTypography.labelSmallStyle.copyWith(
+              color: FixbackColors.textSecondary,
+            ),
+          ),
+        ),
+        TicketStatusBadge(status: ticket.status),
+      ],
+    );
+  }
+
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+'));
+
+    if (parts.isEmpty || parts.first.isEmpty) return '?';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+}
+
+class _MediaPlaceholder extends StatelessWidget {
+  const _MediaPlaceholder({required this.height});
+
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: FixbackColors.neutralSurface,
+        borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        height: height,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.image_outlined,
+              color: FixbackColors.textSecondary,
+              size: FixbackSizes.iconLarge,
+            ),
+            const SizedBox(width: FixbackSizes.space2),
+            Text(
+              'Foto belum tersedia',
+              style: FixbackTypography.bodySmallStyle.copyWith(
+                color: FixbackColors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DescriptionHighlight extends StatelessWidget {
+  const _DescriptionHighlight({required this.description});
+
+  final String description;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: FixbackColors.neutralSurface,
+        borderRadius: BorderRadius.circular(FixbackSizes.radiusSmall),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: FixbackColors.border,
+                borderRadius: const BorderRadius.horizontal(
+                  left: Radius.circular(FixbackSizes.radiusSmall),
+                ),
+              ),
+              child: const SizedBox(
+                width: FixbackTicketCardTokens.descriptionAccentWidth,
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: FixbackSizes.space3,
+                  vertical: FixbackSizes.space2,
+                ),
+                child: Text(
+                  description,
+                  maxLines: FixbackTicketCardTokens.descriptionMaxLines,
+                  overflow: TextOverflow.ellipsis,
+                  style: FixbackTypography.bodyMediumStyle.copyWith(
+                    color: FixbackColors.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _TicketMetadata extends StatelessWidget {
+  const _TicketMetadata({required this.ticket});
+
+  final HomeTicket ticket;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: FixbackSizes.space3,
+      runSpacing: FixbackSizes.space2,
+      children: [
+        _MetadataItem(
+          icon: Icons.location_on_outlined,
+          label: ticket.areaLabel,
+        ),
+        _MetadataItem(
+          icon: Icons.schedule_rounded,
+          label: _relativeTime(ticket.updatedAt),
+        ),
+      ],
+    );
+  }
+
+  String _relativeTime(DateTime timestamp) {
+    final difference = DateTime.now().difference(timestamp.toLocal());
+
+    if (difference.isNegative || difference.inMinutes < 1) {
+      return 'Baru saja';
+    }
+
+    if (difference.inMinutes < 60) {
+      return '${difference.inMinutes} menit lalu';
+    }
+
+    if (difference.inHours < 24) {
+      return '${difference.inHours} jam lalu';
+    }
+
+    if (difference.inDays < 30) {
+      return '${difference.inDays} hari lalu';
+    }
+
+    return '${timestamp.day}/${timestamp.month}/${timestamp.year}';
+  }
+}
+
+class _MetadataItem extends StatelessWidget {
+  const _MetadataItem({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          icon,
+          size: FixbackSizes.iconSmall,
+          color: FixbackColors.textSecondary,
+        ),
+        const SizedBox(width: FixbackSizes.space1),
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: FixbackTypography.labelSmallStyle.copyWith(
+              color: FixbackColors.textSecondary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TicketActions extends StatelessWidget {
+  const _TicketActions({
+    required this.actions,
+    required this.onContribute,
+    required this.onComment,
+    required this.onShare,
+  });
+
+  final HomeTicketActions actions;
+  final VoidCallback onContribute;
+  final VoidCallback onComment;
+  final VoidCallback onShare;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: FilledButton(
+            onPressed: actions.canContribute ? onContribute : null,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 48),
+              padding: const EdgeInsets.symmetric(
+                horizontal: FixbackSizes.space3,
+              ),
+            ),
+            child: const Text(
+              'Kontribusi',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+        const SizedBox(width: FixbackSizes.space1),
+        TextButton(
+          onPressed: actions.canComment ? onComment : null,
+          style: TextButton.styleFrom(
+            minimumSize: const Size(0, 48),
+            padding: const EdgeInsets.symmetric(
+              horizontal: FixbackSizes.space2,
+            ),
+          ),
+          child: const Text(
+            'Komentar',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        IconButton(
+          onPressed: actions.canShare ? onShare : null,
+          tooltip: 'Bagikan laporan',
+          constraints: const BoxConstraints.tightFor(
+            width: FixbackSizes.minimumTouchTarget,
+            height: FixbackSizes.minimumTouchTarget,
+          ),
+          icon: const Icon(Icons.share_outlined),
+        ),
+      ],
+    );
+  }
+}
+===== TICKET FEED =====
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'package:fixback_tokens/fixback_tokens.dart';
+import 'package:user/core/utils/app_motion.dart';
+import 'package:user/features/home/domain/models/home_models.dart';
+import 'package:user/features/home/presentation/widgets/ticket_card.dart';
+
+class TicketFeed extends StatelessWidget {
+  const TicketFeed({
+    required this.tickets,
+    required this.onContribute,
+    required this.onComment,
+    required this.onShare,
+    super.key,
+  });
+
+  final List<HomeTicket> tickets;
+  final ValueChanged<HomeTicket> onContribute;
+  final ValueChanged<HomeTicket> onComment;
+  final ValueChanged<HomeTicket> onShare;
+
+  @override
+  Widget build(BuildContext context) {
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(
+        FixbackSizes.pagePadding,
+        0,
+        FixbackSizes.pagePadding,
+        FixbackSizes.space6,
+      ),
+      sliver: SliverList(
+        delegate: SliverChildBuilderDelegate((context, index) {
+          final ticket = tickets[index];
+
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: FixbackSizes.contentMaxWidth,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: FixbackSizes.space3),
+                child: _StaggeredTicket(
+                  key: ValueKey(ticket.id),
+                  index: index,
+                  child: TicketCard(
+                    ticket: ticket,
+                    onContribute: () => onContribute(ticket),
+                    onComment: () => onComment(ticket),
+                    onShare: () => onShare(ticket),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }, childCount: tickets.length),
+      ),
+    );
+  }
+}
+
+class _StaggeredTicket extends StatefulWidget {
+  const _StaggeredTicket({required this.index, required this.child, super.key});
+
+  final int index;
+  final Widget child;
+
+  @override
+  State<_StaggeredTicket> createState() => _StaggeredTicketState();
+}
+
+class _StaggeredTicketState extends State<_StaggeredTicket> {
+  Timer? _timer;
+  bool _visible = false;
+  bool _scheduled = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+
+    if (_scheduled) return;
+    _scheduled = true;
+
+    final delay = AppMotion.cardDelay(context, widget.index);
+
+    if (delay == Duration.zero) {
+      _visible = true;
+      return;
+    }
+
+    _timer = Timer(delay, () {
+      if (mounted) setState(() => _visible = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final duration = AppMotion.duration(context, AppMotion.cardEntrance);
+
+    final curve = AppMotion.curve(context, AppMotion.entrance);
+
+    return AnimatedOpacity(
+      opacity: _visible ? 1 : 0,
+      duration: duration,
+      curve: curve,
+      child: AnimatedSlide(
+        offset: _visible ? Offset.zero : const Offset(0, 0.035),
+        duration: duration,
+        curve: curve,
+        child: widget.child,
+      ),
+    );
+  }
+}
+===== STATUS BADGE =====
+import 'package:material_ui/material_ui.dart';
+
+import 'package:fixback_tokens/fixback_tokens.dart';
+import 'package:user/core/utils/app_motion.dart';
+import 'package:user/features/home/domain/models/home_models.dart';
+
+class TicketStatusBadge extends StatelessWidget {
+  const TicketStatusBadge({required this.status, super.key});
+
+  final TicketStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = _statusStyle(status);
+
+    return Semantics(
+      label: 'Status ${style.label}',
+      child: AnimatedContainer(
+        duration: AppMotion.duration(context, AppMotion.status),
+        curve: AppMotion.curve(context, AppMotion.standard),
+        padding: const EdgeInsets.symmetric(
+          horizontal: FixbackStatusBadgeTokens.horizontalPadding,
+          vertical: FixbackStatusBadgeTokens.verticalPadding,
+        ),
+        decoration: BoxDecoration(
+          color: style.background,
+          borderRadius: BorderRadius.circular(FixbackStatusBadgeTokens.radius),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              style.icon,
+              size: FixbackStatusBadgeTokens.iconSize,
+              color: style.foreground,
+            ),
+            const SizedBox(width: FixbackStatusBadgeTokens.iconGap),
+            Text(
+              style.label,
+              style: FixbackTypography.labelSmallStyle.copyWith(
+                color: style.foreground,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  _StatusStyle _statusStyle(TicketStatus status) {
+    switch (status) {
+      case TicketStatus.processing:
+        return const _StatusStyle(
+          label: 'Diproses',
+          icon: Icons.schedule_rounded,
+          foreground: FixbackStatusBadgeTokens.processingForeground,
+          background: FixbackStatusBadgeTokens.processingBackground,
+        );
+      case TicketStatus.underRepair:
+        return const _StatusStyle(
+          label: 'Dalam Perbaikan',
+          icon: Icons.construction_rounded,
+          foreground: FixbackStatusBadgeTokens.repairForeground,
+          background: FixbackStatusBadgeTokens.repairBackground,
+        );
+      case TicketStatus.resolved:
+        return const _StatusStyle(
+          label: 'Selesai',
+          icon: Icons.check_circle_outline_rounded,
+          foreground: FixbackStatusBadgeTokens.resolvedForeground,
+          background: FixbackStatusBadgeTokens.resolvedBackground,
+        );
+    }
+  }
+}
+
+class _StatusStyle {
+  const _StatusStyle({
+    required this.label,
+    required this.icon,
+    required this.foreground,
+    required this.background,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color foreground;
+  final Color background;
+}
+===== HOME DOMAIN MODELS =====
+enum TicketStatus { processing, underRepair, resolved }
+
+enum TicketStatusFilter { all, processing, underRepair, resolved }
+
+enum TicketSortOrder { latest, popular, longestWaiting }
+
+enum LocationPresence { inRange, nearby, outOfRange, unknown }
+
+class HomeLocation {
+  const HomeLocation({
+    required this.id,
+    required this.name,
+    required this.areaLabel,
+  });
+
+  final String id;
+  final String name;
+  final String areaLabel;
+}
+
+class RecentLocation {
+  const RecentLocation({required this.location, required this.lastVisitedAt});
+
+  final HomeLocation location;
+  final DateTime lastVisitedAt;
+}
+
+class HomeLocationContext {
+  HomeLocationContext({
+    required this.selectedLocation,
+    required this.presence,
+    List<RecentLocation> recentLocations = const [],
+  }) : recentLocations = List.unmodifiable(recentLocations);
+
+  final HomeLocation selectedLocation;
+  final LocationPresence presence;
+  final List<RecentLocation> recentLocations;
+}
+
+class HomeContributor {
+  const HomeContributor({
+    required this.id,
+    required this.displayName,
+    this.avatarUrl,
+  });
+
+  final String id;
+  final String displayName;
+  final String? avatarUrl;
+}
+
+class HomeTicketActions {
+  const HomeTicketActions({
+    required this.canContribute,
+    required this.canComment,
+    required this.canShare,
+  });
+
+  final bool canContribute;
+  final bool canComment;
+  final bool canShare;
+}
+
+class HomeTicket {
+  HomeTicket({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.areaLabel,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.status,
+    required this.contributorCount,
+    required this.contributionCount,
+    required this.commentCount,
+    required this.allowedActions,
+    List<HomeContributor> contributors = const [],
+    this.imageUrl,
+  }) : contributors = List.unmodifiable(contributors);
+
+  final String id;
+  final String title;
+  final String description;
+  final String? imageUrl;
+  final String areaLabel;
+
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  final TicketStatus status;
+
+  final List<HomeContributor> contributors;
+  final int contributorCount;
+  final int contributionCount;
+  final int commentCount;
+
+  final HomeTicketActions allowedActions;
+}
+
+class HomeFeed {
+  HomeFeed({required this.generatedAt, List<HomeTicket> tickets = const []})
+    : tickets = List.unmodifiable(tickets);
+
+  final DateTime generatedAt;
+  final List<HomeTicket> tickets;
+}
+===== HOME DATA SOURCE =====
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show FlutterError;
+import 'package:flutter/services.dart';
+
+import '../models/json_reader.dart';
+
+class HomeFixtureDataSource {
+  const HomeFixtureDataSource();
+
+  static const String _homeFeedPath = 'assets/fixture/home_feed.json';
+  static const String _locationContextPath =
+      'assets/fixture/location_context.json';
+
+  Future<Map<String, dynamic>> loadHomeFeed() {
+    return _loadJson(_homeFeedPath);
+  }
+
+  Future<Map<String, dynamic>> loadLocationContext() {
+    return _loadJson(_locationContextPath);
+  }
+
+  Future<Map<String, dynamic>> _loadJson(String path) async {
+    final String source;
+
+    try {
+      source = await rootBundle.loadString(path);
+    } on FlutterError catch (error) {
+      throw StateError('Fixture asset not found: $path. $error');
+    }
+
+    final Object? decoded;
+
+    try {
+      decoded = jsonDecode(source);
+    } on FormatException catch (error) {
+      throw FormatException('Invalid JSON fixture at $path: ${error.message}');
+    }
+
+    return JsonReader.object(decoded, path);
+  }
+}
+===== HOME REPOSITORY =====
+import '../../domain/models/home_models.dart';
+import '../../domain/repositories/home_repository.dart';
+import '../datasources/home_fixtures_data_source.dart';
+import '../models/home_feed_dto.dart';
+import '../models/home_location_context_dto.dart';
+
+class HomeRepositoryImpl implements HomeRepository {
+  const HomeRepositoryImpl(this._dataSource);
+
+  final HomeFixtureDataSource _dataSource;
+
+  @override
+  Future<HomeLocationContext> fetchLocationContext() async {
+    final json = await _dataSource.loadLocationContext();
+
+    return HomeLocationContextDto.fromJson(json).toDomain();
+  }
+
+  @override
+  Future<HomeFeed> fetchHomeFeed() async {
+    final json = await _dataSource.loadHomeFeed();
+
+    return HomeFeedDto.fromJson(json).toDomain();
+  }
+}
+===== TOKEN COLORS =====
+import 'package:flutter/painting.dart';
+
+abstract final class FixbackColors {
+  // Brand
+  static const Color primary = Color(0xFF2563EB);
+  static const Color secondary = Color(0xFFDBEAFE);
+  static const Color onPrimary = Color(0xFFFFFFFF);
+
+  // Background and surfaces
+  static const Color background = Color(0xFFF8F5EC);
+  static const Color surface = Color(0xFFFFFFFF);
+  static const Color neutralSurface = Color(0xFFF3F4F6);
+
+  // Text
+  static const Color textPrimary = Color(0xFF292720);
+  static const Color textSecondary = Color(0xFF6B7280);
+  static const Color disabled = Color(0xFF9CA3AF);
+  static const Color onSurface = textPrimary;
+
+  // Borders
+  static const Color border = Color(0xFFD1D5DB);
+  static const Color borderSubtle = Color(0xFFE5E7EB);
+
+  // Semantic colors
+  static const Color success = Color(0xFF15803D);
+  static const Color warning = Color(0xFFB45309);
+  static const Color error = Color(0xFFB91C1C);
+  static const Color info = Color(0xFF2563EB);
+
+  // Semantic surfaces
+  static const Color successSurface = Color(0xFFDCFCE7);
+  static const Color warningSurface = Color(0xFFFEF3C7);
+  static const Color errorSurface = Color(0xFFFEE2E2);
+  static const Color infoSurface = Color(0xFFEFF6FF);
+
+  // Effects
+  static const Color shadow = Color(0x14000000);
+  static const Color shadowStrong = Color(0x24000000);
+}
+===== TOKEN SIZES =====
+abstract final class FixbackSizes {
+  // Spacing scale
+  static const double space1 = 4;
+  static const double space2 = 8;
+  static const double space3 = 12;
+  static const double space4 = 16;
+  static const double space5 = 24;
+  static const double space6 = 32;
+  static const double space7 = 40;
+  static const double space8 = 48;
+
+  // Border radius
+  static const double radiusSmall = 8;
+  static const double radiusMedium = 12;
+  static const double radiusLarge = 16;
+  static const double radiusXLarge = 24;
+  static const double radiusPill = 999;
+
+  // Icon dimensions
+  static const double iconSmall = 16;
+  static const double iconMedium = 20;
+  static const double iconLarge = 24;
+
+  // Shared dimensions
+  static const double minimumTouchTarget = 48;
+  static const double pagePadding = space4;
+  static const double cardPadding = space4;
+  static const double cardRadius = radiusLarge;
+  static const double modalRadius = radiusXLarge;
+  static const double contentMaxWidth = 640;
+}
+===== TOKEN TYPOGRAPHY =====
+import 'package:flutter/painting.dart';
+
+abstract final class FixbackTypography {
+  static const String fontFamily = 'Inter';
+
+  // Headings
+  static const TextStyle headingLargeStyle = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 28,
+    fontWeight: FontWeight.w700,
+    height: 1.2,
+    letterSpacing: -0.4,
+  );
+
+  static const TextStyle headingMediumStyle = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 24,
+    fontWeight: FontWeight.w700,
+    height: 1.25,
+  );
+
+  static const TextStyle headingSmallStyle = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 20,
+    fontWeight: FontWeight.w600,
+    height: 1.3,
+  );
+
+  // Titles
+  static const TextStyle titleLargeStyle = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 18,
+    fontWeight: FontWeight.w600,
+    height: 1.35,
+  );
+
+  static const TextStyle titleMediumStyle = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 16,
+    fontWeight: FontWeight.w600,
+    height: 1.4,
+  );
+
+  // Body
+  static const TextStyle bodyLargeStyle = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 16,
+    fontWeight: FontWeight.w400,
+    height: 1.5,
+  );
+
+  static const TextStyle bodyMediumStyle = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 14,
+    fontWeight: FontWeight.w400,
+    height: 1.5,
+  );
+
+  static const TextStyle bodySmallStyle = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 12,
+    fontWeight: FontWeight.w400,
+    height: 1.4,
+  );
+
+  // Labels
+  static const TextStyle labelLargeStyle = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 14,
+    fontWeight: FontWeight.w600,
+    height: 1.3,
+  );
+
+  static const TextStyle labelMediumStyle = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 12,
+    fontWeight: FontWeight.w500,
+    height: 1.3,
+  );
+
+  static const TextStyle labelSmallStyle = TextStyle(
+    fontFamily: fontFamily,
+    fontSize: 12,
+    fontWeight: FontWeight.w400,
+    height: 1.3,
+  );
+}
+===== TICKET CARD TOKENS =====
+import '../app_sizes.dart';
+
+abstract final class FixbackTicketCardTokens {
+  // Card
+  static const double padding = FixbackSizes.cardPadding;
+  static const double radius = FixbackSizes.cardRadius;
+  static const double borderWidth = 1;
+
+  // Image
+  static const double imageAspectRatio = 16 / 9;
+  static const double imageMaxHeight = 160;
+  static const double imagePlaceholderHeight = 72;
+
+  // Content
+  static const double sectionGap = FixbackSizes.space3;
+  static const double contentGap = FixbackSizes.space2;
+  static const int descriptionMaxLines = 2;
+  static const double descriptionAccentWidth = 3;
+
+  // Actions
+  static const double actionGap = FixbackSizes.space3;
+  static const double actionIconSize = FixbackSizes.iconMedium;
+  static const double actionMinimumHeight = FixbackSizes.minimumTouchTarget;
+}
+===== STATUS BADGE TOKENS =====
+import '../app_colors.dart';
+import '../app_sizes.dart';
+
+abstract final class FixbackStatusBadgeTokens {
+  // Dimensions
+  static const double minimumHeight = 28;
+  static const double horizontalPadding = FixbackSizes.space3;
+  static const double verticalPadding = FixbackSizes.space2;
+  static const double radius = FixbackSizes.radiusPill;
+
+  // Icon
+  static const double iconSize = 14;
+  static const double iconGap = FixbackSizes.space2;
+
+  // Processing
+  static const processingForeground = FixbackColors.info;
+  static const processingBackground = FixbackColors.infoSurface;
+
+  // Under repair
+  static const repairForeground = FixbackColors.warning;
+  static const repairBackground = FixbackColors.warningSurface;
+
+  // Resolved
+  static const resolvedForeground = FixbackColors.success;
+  static const resolvedBackground = FixbackColors.successSurface;
+}
+===== LOCATION SELECTOR TOKENS =====
+import '../app_sizes.dart';
+
+abstract final class FixbackLocationSelectorTokens {
+  // Sheet
+  static const double sheetRadius = FixbackSizes.modalRadius;
+  static const double sheetPadding = FixbackSizes.space4;
+
+  // Location actions
+  static const double actionTileMinimumHeight = 72;
+  static const double actionTileRadius = FixbackSizes.radiusMedium;
+  static const double actionTileGap = FixbackSizes.space3;
+
+  // Recent locations
+  static const double recentItemHeight = 56;
+  static const double recentItemGap = FixbackSizes.space2;
+
+  // Status filters
+  static const int statusGridColumns = 2;
+  static const double statusGridGap = FixbackSizes.space3;
+  static const double optionMinimumHeight = 40;
+  static const double optionHorizontalPadding = FixbackSizes.space3;
+
+  // Sorting
+  static const double sortOptionHeight = 40;
+  static const double sortOptionGap = FixbackSizes.space2;
+
+  // Sections
+  static const double sectionGap = FixbackSizes.space5;
+  static const double itemGap = FixbackSizes.space2;
+
+  // Apply action
+  static const double applyButtonHeight = FixbackSizes.minimumTouchTarget;
+}
+===== BOTTOM NAVIGATION TOKENS =====
+import '../app_colors.dart';
+import '../app_sizes.dart';
+
+abstract final class FixbackBottomNavigationTokens {
+  // Dock
+  static const double dockHeight = 68;
+  static const double dockMargin = FixbackSizes.space4;
+  static const double dockRadius = FixbackSizes.radiusPill;
+  static const double dockPadding = FixbackSizes.space2;
+
+  // Navigation items
+  static const double iconSize = FixbackSizes.iconMedium;
+  static const double itemGap = FixbackSizes.space1;
+  static const double itemMinimumHeight = FixbackSizes.minimumTouchTarget;
+
+  // Active and inactive states
+  static const activeColor = FixbackColors.primary;
+  static const inactiveColor = FixbackColors.textSecondary;
+
+  // Report action
+  static const double reportButtonSize = 56;
+  static const double reportButtonGap = FixbackSizes.space2;
+  static const reportButtonColor = FixbackColors.primary;
+  static const reportButtonForeground = FixbackColors.onPrimary;
+
+  // Effects
+  static const shadowColor = FixbackColors.shadow;
+}

@@ -1,0 +1,24 @@
+{
+  "data": {
+    "selected_location": {
+      "id": "LOC-001",
+      "name": "Mall Central Park",
+      "area_label": "Grogol • Jakarta Barat"
+    },
+    "presence": "IN_RANGE",
+    "recent_locations": [
+      {
+        "id": "LOC-002",
+        "name": "Mall Taman Anggrek",
+        "area_label": "Grogol • Jakarta Barat",
+        "last_visited_at": "2026-12-05T09:30:00Z"
+      },
+      {
+        "id": "LOC-003",
+        "name": "Central Park Residence",
+        "area_label": "Tanjung Duren • Jakarta Barat",
+        "last_visited_at": "2026-12-03T14:00:00Z"
+      }
+    ]
+  }
+}

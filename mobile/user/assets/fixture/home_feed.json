@@ -1,0 +1,92 @@
+{
+  "data": {
+    "generated_at": "2026-12-06T10:00:00Z",
+    "tickets": [
+      {
+        "id": "FB-2026-001",
+        "title": "Lampu parkir mati",
+        "description": "Beberapa lampu di area parkir lantai dasar mati sehingga visibilitas malam hari berkurang.",
+        "image_url": "assets/fixture/image/IM1.jpg",
+        "area_label": "Parkir Lantai Dasar • Mall Central Park",
+        "created_at": "2026-12-04T08:00:00Z",
+        "updated_at": "2026-12-06T09:30:00Z",
+        "status": "PROCESSING",
+        "contributors": [
+          {
+            "id": "USR-001",
+            "display_name": "Andi",
+            "avatar_url": null
+          },
+          {
+            "id": "USR-002",
+            "display_name": "Nadia",
+            "avatar_url": null
+          }
+        ],
+        "contributor_count": 4,
+        "contribution_count": 4,
+        "comment_count": 3,
+        "allowed_actions": {
+          "contribute": true,
+          "comment": true,
+          "share": true
+        }
+      },
+      {
+        "id": "FB-2026-002",
+        "title": "Tempat sampah rusak",
+        "description": "Tempat sampah di dekat pintu masuk mengalami kerusakan dan perlu segera diperbaiki.",
+        "image_url": "assets/fixture/image/IM2.jpg",
+        "area_label": "Pintu Masuk Utama • Tanjung Duren",
+        "created_at": "2026-12-01T06:30:00Z",
+        "updated_at": "2026-12-05T14:00:00Z",
+        "status": "UNDER_REPAIR",
+        "contributors": [
+          {
+            "id": "USR-003",
+            "display_name": "Raka",
+            "avatar_url": null
+          }
+        ],
+        "contributor_count": 2,
+        "contribution_count": 2,
+        "comment_count": 5,
+        "allowed_actions": {
+          "contribute": true,
+          "comment": true,
+          "share": true
+        }
+      },
+      {
+        "id": "FB-2026-003",
+        "title": "Pedestrian terhalang material",
+        "description": "Material konstruksi menghalangi sebagian jalur pedestrian dan mengurangi ruang pejalan kaki.",
+        "image_url": "assets/fixture/image/IM3.jpg",
+        "area_label": "Trotoar Sisi Barat • Grogol",
+        "created_at": "2026-11-27T10:00:00Z",
+        "updated_at": "2026-12-02T11:00:00Z",
+        "status": "RESOLVED",
+        "contributors": [
+          {
+            "id": "USR-004",
+            "display_name": "Dina",
+            "avatar_url": null
+          },
+          {
+            "id": "USR-005",
+            "display_name": "Fajar",
+            "avatar_url": null
+          }
+        ],
+        "contributor_count": 6,
+        "contribution_count": 6,
+        "comment_count": 8,
+        "allowed_actions": {
+          "contribute": false,
+          "comment": true,
+          "share": true
+        }
+      }
+    ]
+  }
+}
