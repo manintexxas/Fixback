@@ -1,6 +1,10 @@
+
 .env
 __pycache__/
 *.py[cod]
 .pytest_cache/
 .venv/
 venv/
+
+# Gambar pengujian lokal, tidak diunggah ke Git.
+tests/assets/lampung.jpg
