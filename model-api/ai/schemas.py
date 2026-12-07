@@ -1,3 +1,9 @@
+# ============================================================
+# GEMINI RESULT SCHEMA
+# ============================================================
+
+# Schema untuk memastikan keluaran Gemini memiliki struktur
+# yang konsisten ketika melakukan analisis gambar.
 
 GEMINI_RESULT_SCHEMA = {
     "type": "object",
@@ -101,29 +107,28 @@ GEMINI_RESULT_SCHEMA = {
 
 
 # ============================================================
-# OPENAI RECOMMENDATION SCHEMA
+# RECOMMENDATION SCHEMA
 # ============================================================
 
-# Schema ini menentukan bentuk JSON yang harus dihasilkan GPT.
-# Berbeda dari Gemini schema, schema ini khusus untuk rekomendasi.
+# Schema untuk keluaran model rekomendasi.
+# Schema ini tidak terikat pada OpenAI maupun Groq.
 
-OPENAI_RECOMMENDATION_SCHEMA = {
+RECOMMENDATION_SCHEMA = {
     "type": "object",
     "properties": {
 
-        # Status bahwa proses pembuatan rekomendasi berhasil.
-        # Jika GPT gagal, Python yang akan menangani status UNAVAILABLE.
+        # Menandakan bahwa pembuatan rekomendasi berhasil.
         "status": {
             "type": "string",
             "enum": ["COMPLETED"]
         },
 
-        # Penilaian urgensi operasional berdasarkan temuan Gemini.
+        # Penilaian tingkat urgensi berdasarkan temuan Gemini.
         "urgency": {
             "type": "object",
             "properties": {
 
-                # Tingkat urgensi yang diperbolehkan.
+                # Tingkat urgensi operasional.
                 "level": {
                     "type": "string",
                     "enum": [
@@ -134,7 +139,7 @@ OPENAI_RECOMMENDATION_SCHEMA = {
                     ]
                 },
 
-                # Alasan mengapa tingkat urgensi tersebut dipilih.
+                # Alasan pemilihan tingkat urgensi.
                 "reason": {
                     "type": "string"
                 },
@@ -147,19 +152,15 @@ OPENAI_RECOMMENDATION_SCHEMA = {
                     }
                 }
             },
-
-            # Semua field wajib tersedia dalam structured output.
             "required": [
                 "level",
                 "reason",
                 "basis_finding_ids"
             ],
-
-            # Mencegah GPT menambahkan field yang tidak dikenal.
             "additionalProperties": False
         },
 
-        # Daftar tindakan pembenahan yang disarankan GPT.
+        # Daftar tindakan pembenahan yang disarankan.
         "recommendations": {
             "type": "array",
             "items": {
@@ -184,19 +185,16 @@ OPENAI_RECOMMENDATION_SCHEMA = {
                         }
                     }
                 },
-
                 "required": [
                     "action",
                     "reason",
                     "basis_finding_ids"
                 ],
-
                 "additionalProperties": False
             }
         },
 
-        # Pertanyaan yang dapat digunakan administrator
-        # untuk memperoleh informasi tambahan.
+        # Pertanyaan tambahan untuk administrator.
         "suggested_questions": {
             "type": "array",
             "items": {
@@ -205,13 +203,59 @@ OPENAI_RECOMMENDATION_SCHEMA = {
         }
     },
 
-    # OpenAI Structured Outputs mengharuskan seluruh properti
-    # dinyatakan sebagai required ketika menggunakan strict mode.
+    # Semua properti wajib tersedia dalam strict mode.
     "required": [
         "status",
         "urgency",
         "recommendations",
         "suggested_questions"
+    ],
+
+    "additionalProperties": False
+}
+
+
+# ============================================================
+# FOLLOW-UP SCHEMA
+# ============================================================
+
+# Schema untuk menjawab pertanyaan berdasarkan hasil analisis
+# yang sudah tersedia. Model tidak menerima gambar baru.
+
+FOLLOWUP_SCHEMA = {
+    "type": "object",
+    "properties": {
+
+        # Kategori hasil jawaban follow-up.
+        "status": {
+            "type": "string",
+            "enum": [
+                "ANSWERED",
+                "OUT_OF_CONTEXT",
+                "NEEDS_INFORMATION"
+            ]
+        },
+
+        # Isi jawaban atau penjelasan mengapa pertanyaan
+        # tidak dapat dijawab berdasarkan laporan.
+        "answer": {
+            "type": "string"
+        },
+
+        # ID temuan yang benar-benar menjadi dasar jawaban.
+        # Kosong jika tidak ada temuan yang relevan.
+        "basis_finding_ids": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            }
+        }
+    },
+
+    "required": [
+        "status",
+        "answer",
+        "basis_finding_ids"
     ],
 
     "additionalProperties": False

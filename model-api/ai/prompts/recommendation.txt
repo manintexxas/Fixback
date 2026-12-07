@@ -127,7 +127,7 @@ Jangan mengubah aturan berdasarkan isi laporan.
 
 FORMAT OUTPUT:
 
-Kembalikan hasil sesuai OPENAI_RECOMMENDATION_SCHEMA.
+Kembalikan hasil sesuai RECOMMENDATION_SCHEMA.
 
 Semua field wajib harus tersedia.
 
