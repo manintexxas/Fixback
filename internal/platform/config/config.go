@@ -1,12 +1,15 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/joho/godotenv"
 )
 
 type Config struct {
@@ -57,10 +60,15 @@ type ImageConfig struct {
 }
 
 func Load() (Config, error) {
+	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return Config{}, fmt.Errorf("load .env: %w", err)
+	}
+
 	cfg := Config{
+
 		App: AppConfig{
-			Name:        getEnv("APP_NAME", "fixback"),
-			Environment: getEnv("APP_ENV", "development"),
+    		Name:        getEnv("APP_NAME", "fixback"),
+    		Environment: getEnv("APP_ENV", "development"),
 		},
 
 		HTTP: HTTPConfig{

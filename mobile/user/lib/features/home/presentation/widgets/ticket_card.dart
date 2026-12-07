@@ -256,7 +256,7 @@ class _ShareButton extends StatelessWidget {
                       ),
                     ),
                     child: Icon(
-                      Icons.ios_share_outlined,
+                      Icons.share_rounded,
                       size: FixbackSizes.iconMedium,
                       color: enabled
                           ? Colors.white

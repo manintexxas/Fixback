@@ -104,6 +104,27 @@ class HomeViewModel extends ChangeNotifier {
     setStatusFilter(TicketStatusFilter.all);
   }
 
+  void selectLocation(HomeLocation location) {
+    if (_disposed || _locationContext == null) return;
+
+    final currentContext = _locationContext!;
+
+    final recentLocations = [
+      RecentLocation(location: location, lastVisitedAt: DateTime.now().toUtc()),
+      ...currentContext.recentLocations.where(
+        (item) => item.location.id != location.id,
+      ),
+    ];
+
+    _locationContext = HomeLocationContext(
+      selectedLocation: location,
+      presence: LocationPresence.unknown,
+      recentLocations: recentLocations,
+    );
+
+    _notify();
+  }
+
   void _notify() {
     if (!_disposed) notifyListeners();
   }

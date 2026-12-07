@@ -1,0 +1,163 @@
+[1mdiff --git a/mobile/user/lib/features/home/presentation/viewmodels/home_viewmodel.dart b/mobile/user/lib/features/home/presentation/viewmodels/home_viewmodel.dart[m
+[1mindex 8cd4642..e347033 100644[m
+[1m--- a/mobile/user/lib/features/home/presentation/viewmodels/home_viewmodel.dart[m
+[1m+++ b/mobile/user/lib/features/home/presentation/viewmodels/home_viewmodel.dart[m
+[36m@@ -1,107 +1,82 @@[m
+ import 'package:flutter/foundation.dart';[m
+ [m
+[31m-import 'package:user/features/home/domain/models/home_models.dart';[m
+[31m-import 'package:user/features/home/domain/repositories/home_repository.dart';[m
+[32m+[m[32mimport 'package:user/core/network/api_exception.dart';[m[41m[m
+[32m+[m[32mimport 'package:user/features/location/domain/model/location_model.dart';[m[41m[m
+[32m+[m[32mimport 'package:user/features/location/domain/repositories/location_repositories.dart';[m[41m[m
+ [m
+[31m-class HomeViewModel extends ChangeNotifier {[m
+[31m-  HomeViewModel(this._repository);[m
+[32m+[m[32mclass LocationResolverViewModel extends ChangeNotifier {[m[41m[m
+[32m+[m[32m  LocationResolverViewModel(this._repository);[m[41m[m
+ [m
+[31m-  final HomeRepository _repository;[m
+[32m+[m[32m  final LocationRepository _repository;[m[41m[m
+ [m
+[31m-  HomeLocationContext? _locationContext;[m
+[31m-  HomeFeed? _feed;[m
+[31m-[m
+[31m-  bool _isLoading = false;[m
+[32m+[m[32m  bool _isResolving = false;[m[41m[m
+   bool _disposed = false;[m
+   String? _errorMessage;[m
+[32m+[m[32m  List<ApiValidationViolation> _violations = const [];[m[41m[m
+ [m
+[31m-  TicketStatusFilter _statusFilter = TicketStatusFilter.all;[m
+[31m-  TicketSortOrder _sortOrder = TicketSortOrder.latest;[m
+[31m-[m
+[31m-  bool get isLoading => _isLoading;[m
+[32m+[m[32m  bool get isResolving => _isResolving;[m[41m[m
+   String? get errorMessage => _errorMessage;[m
+ [m
+[31m-  HomeLocationContext? get locationContext => _locationContext;[m
+[31m-  HomeFeed? get feed => _feed;[m
+[31m-[m
+[31m-  TicketStatusFilter get statusFilter => _statusFilter;[m
+[31m-  TicketSortOrder get sortOrder => _sortOrder;[m
+[31m-[m
+[31m-  List<HomeTicket> get visibleTickets {[m
+[31m-    final filtered = (_feed?.tickets ?? const <HomeTicket>[])[m
+[31m-        .where(_matchesFilters)[m
+[31m-        .toList();[m
+[31m-[m
+[31m-    switch (_sortOrder) {[m
+[31m-      case TicketSortOrder.latest:[m
+[31m-        filtered.sort((a, b) => b.createdAt.compareTo(a.createdAt));[m
+[31m-[m
+[31m-      case TicketSortOrder.popular:[m
+[31m-        filtered.sort([m
+[31m-          (a, b) => b.contributorCount.compareTo(a.contributorCount),[m
+[31m-        );[m
+[31m-[m
+[31m-      case TicketSortOrder.longestWaiting:[m
+[31m-        filtered.sort((a, b) => a.createdAt.compareTo(b.createdAt));[m
+[31m-    }[m
+[31m-[m
+[31m-    return List.unmodifiable(filtered);[m
+[31m-  }[m
+[31m-[m
+[31m-  bool _matchesFilters(HomeTicket ticket) {[m
+[31m-    if (_sortOrder == TicketSortOrder.longestWaiting &&[m
+[31m-        ticket.status == TicketStatus.resolved) {[m
+[31m-      return false;[m
+[31m-    }[m
+[31m-[m
+[31m-    return switch (_statusFilter) {[m
+[31m-      TicketStatusFilter.all => true,[m
+[31m-      TicketStatusFilter.processing => ticket.status == TicketStatus.processing,[m
+[31m-      TicketStatusFilter.underRepair =>[m
+[31m-        ticket.status == TicketStatus.underRepair,[m
+[31m-      TicketStatusFilter.resolved => ticket.status == TicketStatus.resolved,[m
+[31m-    };[m
+[31m-  }[m
+[32m+[m[32m  List<ApiValidationViolation> get violations => _violations;[m[41m[m
+ [m
+[31m-  Future<void> load() async {[m
+[31m-    if (_isLoading || _disposed) return;[m
+[32m+[m[32m  Future<LocationCodeResolution?> resolve(String input) async {[m[41m[m
+[32m+[m[32m    if (_isResolving || _disposed) return null;[m[41m[m
+ [m
+[31m-    _isLoading = true;[m
+[32m+[m[32m    _isResolving = true;[m[41m[m
+     _errorMessage = null;[m
+[32m+[m[32m    _violations = const [];[m[41m[m
+     _notify();[m
+ [m
+     try {[m
+[31m-      final results = await Future.wait<Object>([[m
+[31m-        _repository.fetchLocationContext(),[m
+[31m-        _repository.fetchHomeFeed(),[m
+[31m-      ]);[m
+[31m-[m
+[31m-      _locationContext = results[0] as HomeLocationContext;[m
+[31m-      _feed = results[1] as HomeFeed;[m
+[32m+[m[32m      return await _repository.resolveCode(input);[m[41m[m
+[32m+[m[32m    } on ApiException catch (error) {[m[41m[m
+[32m+[m[32m      _errorMessage = _messageFor(error);[m[41m[m
+[32m+[m[32m      _violations = error.violations;[m[41m[m
+[32m+[m[32m      return null;[m[41m[m
+     } catch (_) {[m
+[31m-      _errorMessage = 'Data belum berhasil dimuat. Silakan coba lagi.';[m
+[32m+[m[32m      _errorMessage = 'Terjadi kesalahan. Silakan coba kembali.';[m[41m[m
+[32m+[m[32m      return null;[m[41m[m
+     } finally {[m
+[31m-      _isLoading = false;[m
+[32m+[m[32m      _isResolving = false;[m[41m[m
+       _notify();[m
+     }[m
+   }[m
+ [m
+[31m-  void setStatusFilter(TicketStatusFilter filter) {[m
+[31m-    if (_statusFilter == filter) return;[m
+[32m+[m[32m  void clearError() {[m[41m[m
+[32m+[m[32m    if (_disposed) return;[m[41m[m
+[32m+[m[32m    if (_errorMessage == null && _violations.isEmpty) return;[m[41m[m
+ [m
+[31m-    _statusFilter = filter;[m
+[32m+[m[32m    _errorMessage = null;[m[41m[m
+[32m+[m[32m    _violations = const [];[m[41m[m
+     _notify();[m
+   }[m
+ [m
+[31m-  void setSortOrder(TicketSortOrder order) {[m
+[31m-    if (_sortOrder == order) return;[m
+[32m+[m[32m  String _messageFor(ApiException error) {[m[41m[m
+[32m+[m[32m    if (error.statusCode == 429) {[m[41m[m
+[32m+[m[32m      return 'Terlalu banyak percobaan. Silakan coba lagi nanti.';[m[41m[m
+[32m+[m[32m    }[m[41m[m
+ [m
+[31m-    _sortOrder = order;[m
+[31m-    _notify();[m
+[31m-  }[m
+[32m+[m[32m    if (error.statusCode == 404) {[m[41m[m
+[32m+[m[32m      return 'Kode tidak ditemukan, sudah kedaluwarsa, dicabut, atau lokasinya tidak lagi terintegrasi.';[m[41m[m
+[32m+[m[32m    }[m[41m[m
+ [m
+[31m-  void resetStatusFilter() {[m
+[31m-    setStatusFilter(TicketStatusFilter.all);[m
+[32m+[m[32m    if (error.statusCode == 400) {[m[41m[m
+[32m+[m[32m      return 'Kode lokasi belum memenuhi ketentuan.';[m[41m[m
+[32m+[m[32m    }[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m    switch (error.type) {[m[41m[m
+[32m+[m[32m      case ApiFailureType.network:[m[41m[m
+[32m+[m[32m        return 'Tidak dapat terhubung ke server. Periksa koneksi internet.';[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m      case ApiFailureType.timeout:[m[41m[m
+[32m+[m[32m        return 'Server tidak merespons. Silakan coba kembali.';[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m      case ApiFailureType.invalidResponse:[m[41m[m
+[32m+[m[32m        return 'Respons server tidak dapat dibaca.';[m[41m[m
+[32m+[m[41m[m
+[32m+[m[32m      case ApiFailureType.server:[m[41m[m
+[32m+[m[32m        return 'Server gagal memproses kode lokasi.';[m[41m[m
+[32m+[m[32m    }[m[41m[m
+   }[m
+ [m
+   void _notify() {[m

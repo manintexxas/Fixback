@@ -1,6 +1,6 @@
 name: user
 description: "A new Flutter project."
-publish_to: 'none'
+publish_to: "none"
 version: 0.1.0+1
 
 environment:
@@ -10,6 +10,8 @@ dependencies:
   flutter:
     sdk: flutter
   material_ui: ^1.12.0
+  http: ^1.6.0
+  mobile_scanner: ^7.5.0
 
   fixback_tokens:
     path: ../../design-system/tokens
@@ -24,4 +26,3 @@ flutter:
   assets:
     - assets/fixture/
     - assets/fixture/image/
-

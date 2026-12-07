@@ -1,16 +1,21 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'package:fixback_tokens/fixback_tokens.dart';
+import 'package:user/features/home/presentation/viewmodels/home_viewmodel.dart';
+
 import 'package:user/features/home/domain/datasources/home_fixtures_data_source.dart';
 import 'package:user/features/home/domain/models/home_models.dart';
 import 'package:user/features/home/domain/repositories/home_repositories_impl.dart';
 import 'package:user/features/home/presentation/screens/ticket_detail_screen.dart';
-import 'package:user/features/home/presentation/viewmodels/home_viewmodel.dart';
 import 'package:user/features/home/presentation/widgets/home_filter_strip.dart';
 import 'package:user/features/home/presentation/widgets/home_header.dart';
 import 'package:user/features/home/presentation/widgets/location_switcher_sheet.dart';
 import 'package:user/features/home/presentation/widgets/ticket_feed.dart';
 import 'package:user/features/home/presentation/widgets/ticket_feed_skeleton.dart';
+
+import 'package:user/features/location/domain/model/location_model.dart';
+import 'package:user/features/location/location_module.dart';
+import 'package:user/features/location/presentation/widgets/resolved_location_sheet.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -21,6 +26,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   late final HomeViewModel _viewModel;
+  late final LocationModule _locationModule;
 
   final ScrollController _scrollController = ScrollController();
 
@@ -31,6 +37,7 @@ class _HomeScreenState extends State<HomeScreen> {
     const dataSource = HomeFixtureDataSource();
     const repository = HomeRepositoryImpl(dataSource);
 
+    _locationModule = LocationModule.create();
     _viewModel = HomeViewModel(repository);
     _viewModel.load();
   }
@@ -39,6 +46,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _scrollController.dispose();
     _viewModel.dispose();
+    _locationModule.dispose();
     super.dispose();
   }
 
@@ -87,27 +95,44 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _openLocationSwitcher(
     HomeLocationContext locationContext,
   ) async {
-    await showModalBottomSheet<void>(
+    final resolution = await showModalBottomSheet<LocationCodeResolution>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (_) => LocationSwitcherSheet(
-        selectedLocation: locationContext.selectedLocation,
-        recentLocations: locationContext.recentLocations,
-        onScanQr: () {
-          _showNotice('QR scanner belum diintegrasikan.');
-        },
-        onEnterCode: () {
-          _showNotice('Pemilihan lokasi melalui kode belum diintegrasikan.');
-        },
-        onLocationSelected: (location) {
-          _showNotice(
-            'Pergantian lokasi ke ${location.name} belum terintegrasi.',
-          );
-        },
+        locationContext: locationContext,
+        repository: _locationModule.repository,
+        onLocationSelected: _viewModel.selectLocation,
       ),
     );
+
+    if (!mounted || resolution == null) return;
+
+    await _confirmResolvedLocation(resolution);
+  }
+
+  Future<void> _confirmResolvedLocation(
+    LocationCodeResolution resolution,
+  ) async {
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: FixbackColors.surface,
+      builder: (_) => ResolvedLocationSheet(resolution: resolution),
+    );
+
+    if (!mounted || confirmed != true) return;
+
+    _viewModel.selectLocation(
+      HomeLocation(
+        id: resolution.locationId,
+        name: resolution.locationName,
+        areaLabel: resolution.accessPointName,
+      ),
+    );
+
+    _showNotice('Lokasi berhasil dipilih. Kehadiran belum diverifikasi.');
   }
 
   String get _emptyDescription {
@@ -183,7 +208,6 @@ class _HomeScreenState extends State<HomeScreen> {
                         )
                       : _HomeHeaderPlaceholder(loading: _viewModel.isLoading),
                 ),
-
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(
@@ -200,11 +224,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ),
-
-                // Initial loading: skeleton feed.
                 if (!hasData && _viewModel.isLoading)
                   const TicketFeedSkeleton()
-                // Initial loading failed: error state.
                 else if (!hasData && _viewModel.errorMessage != null)
                   SliverFillRemaining(
                     hasScrollBody: false,
@@ -216,7 +237,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       onAction: _viewModel.load,
                     ),
                   )
-                // No matching tickets.
                 else if (_viewModel.visibleTickets.isEmpty)
                   SliverFillRemaining(
                     hasScrollBody: false,
@@ -232,7 +252,6 @@ class _HomeScreenState extends State<HomeScreen> {
                           : null,
                     ),
                   )
-                // Existing feed remains visible during refresh.
                 else
                   TicketFeed(
                     tickets: _viewModel.visibleTickets,
