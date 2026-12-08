@@ -4,14 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'package:fixback_tokens/fixback_tokens.dart';
+import 'package:flutter/services.dart';
 import 'package:user/core/network/api_exception.dart';
 import 'package:user/features/home/domain/models/home_models.dart';
 import 'package:user/features/location/domain/model/location_model.dart'
     hide LocationPresence;
 import 'package:user/features/location/domain/repositories/location_repositories.dart';
 import 'package:user/features/location/presentation/viewmodel/location_viewmodel.dart';
-
-import 'package:flutter/services.dart';
 
 enum _LocationSheetMode { scan, code, history }
 
@@ -32,7 +31,7 @@ class LocationSwitcherSheet extends StatefulWidget {
 }
 
 class _LocationSwitcherSheetState extends State<LocationSwitcherSheet> {
-  static const double _connectionPanelHeight = 260;
+  static const double _connectionPanelHeight = 300;
 
   final GlobalKey<_LocationScannerPanelState> _scannerPanelKey =
       GlobalKey<_LocationScannerPanelState>();
@@ -665,6 +664,9 @@ class _LocationCodePanelState extends State<_LocationCodePanel> {
 
   String? _lastSubmittedCode;
 
+  // Prevent input changes while the resolve request is in progress.
+  bool _isSubmitting = false;
+
   @override
   void initState() {
     super.initState();
@@ -681,6 +683,8 @@ class _LocationCodePanelState extends State<_LocationCodePanel> {
   }
 
   void _onCodeChanged(String value) {
+    if (_isSubmitting) return;
+
     setState(() {});
 
     _viewModel.clearError();
@@ -699,19 +703,30 @@ class _LocationCodePanelState extends State<_LocationCodePanel> {
   }
 
   Future<void> _submit(String code) async {
-    if (_viewModel.isResolving) return;
+    if (_isSubmitting || _viewModel.isResolving) return;
 
-    final result = await _viewModel.resolve(code);
+    setState(() {
+      _isSubmitting = true;
+    });
 
-    if (!mounted) return;
+    try {
+      final result = await _viewModel.resolve(code);
 
-    if (result != null) {
-      Navigator.of(context).pop<LocationCodeResolution>(result);
-      return;
+      if (!mounted) return;
+
+      if (result != null) {
+        Navigator.of(context).pop<LocationCodeResolution>(result);
+        return;
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _controller.clear();
+          _lastSubmittedCode = null;
+          _isSubmitting = false;
+        });
+      }
     }
-
-    // Allow another attempt after an error without requiring a different code.
-    _lastSubmittedCode = null;
   }
 
   Widget _buildStatus() {
@@ -758,31 +773,47 @@ class _LocationCodePanelState extends State<_LocationCodePanel> {
     );
   }
 
-  Widget _buildCodeBoxes() {
-    final code = _controller.text;
+  
+Widget _buildCodeBoxes() {
+  final code = _controller.text;
 
-    return Semantics(
-      label: 'Kode lokasi, enam karakter',
-      textField: true,
-      child: SizedBox(
-        height: 58,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Center(
-              child: SizedBox(
-                width: 258,
-                height: 44,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: List.generate(6, (index) {
-                    final hasCharacter = index < code.length;
-                    final isCurrent = index == code.length && code.length < 6;
+  return Semantics(
+    label: 'Kode lokasi, enam karakter',
+    textField: true,
+    child: SizedBox(
+      height: 58,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const preferredWidth = 258.0;
+          const preferredGap = 6.0;
 
-                    return Padding(
-                      padding: EdgeInsets.only(right: index == 5 ? 0 : 6),
-                      child: SizedBox(
-                        width: 38,
+          final availableWidth = constraints.maxWidth;
+          final groupWidth = availableWidth.isFinite
+              ? availableWidth.clamp(0.0, preferredWidth).toDouble()
+              : preferredWidth;
+
+          final gap = groupWidth >= preferredWidth
+              ? preferredGap
+              : (groupWidth * 0.02).clamp(1.0, preferredGap).toDouble();
+
+          final boxWidth = (groupWidth - (gap * 5)) / 6;
+
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Center(
+                child: SizedBox(
+                  width: groupWidth,
+                  height: 44,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: List.generate(6, (index) {
+                      final hasCharacter = index < code.length;
+                      final isCurrent =
+                          index == code.length && code.length < 6;
+
+                      return SizedBox(
+                        width: boxWidth,
                         height: 44,
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 120),
@@ -799,60 +830,71 @@ class _LocationCodePanelState extends State<_LocationCodePanel> {
                             ),
                           ),
                           alignment: Alignment.center,
-                          child: Text(
-                            hasCharacter ? code[index] : '',
-                            style: FixbackTypography.titleMediumStyle.copyWith(
-                              color: FixbackColors.textPrimary,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 18,
-                            ),
-                          ),
+                          child: hasCharacter
+                              ? FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    code[index],
+                                    style: FixbackTypography.titleMediumStyle
+                                        .copyWith(
+                                      color: FixbackColors.textPrimary,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 18,
+                                    ),
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
                         ),
-                      ),
-                    );
-                  }),
+                      );
+                    }),
+                  ),
                 ),
               ),
-            ),
-            Positioned.fill(
-              child: TextField(
-                controller: _controller,
-                autofocus: true,
-                inputFormatters: const [_UppercaseAsciiLocationCodeFormatter()],
-                textCapitalization: TextCapitalization.characters,
-                autocorrect: false,
-                enableSuggestions: false,
-                maxLines: 1,
-                maxLength: 6,
-                maxLengthEnforcement: MaxLengthEnforcement.enforced,
-                showCursor: false,
-                textAlign: TextAlign.center,
-                textAlignVertical: TextAlignVertical.center,
-                style: const TextStyle(
-                  color: Colors.transparent,
-                  fontSize: 1,
-                  height: 1,
+              Positioned.fill(
+                child: TextField(
+                  controller: _controller,
+                  autofocus: true,
+                  enabled: !_isSubmitting,
+                  inputFormatters: const [
+                    _UppercaseAsciiLocationCodeFormatter(),
+                  ],
+                  textCapitalization: TextCapitalization.characters,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  maxLines: 1,
+                  maxLength: 6,
+                  maxLengthEnforcement: MaxLengthEnforcement.enforced,
+                  showCursor: false,
+                  textAlign: TextAlign.center,
+                  textAlignVertical: TextAlignVertical.center,
+                  style: const TextStyle(
+                    color: Colors.transparent,
+                    fontSize: 1,
+                    height: 1,
+                  ),
+                  cursorColor: Colors.transparent,
+                  decoration: const InputDecoration(
+                    isCollapsed: true,
+                    filled: false,
+                    fillColor: Colors.transparent,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    counterText: '',
+                    contentPadding: EdgeInsets.zero,
+                    constraints: BoxConstraints.tightFor(height: 58),
+                  ),
+                  onChanged: _onCodeChanged,
                 ),
-                cursorColor: Colors.transparent,
-                decoration: const InputDecoration(
-                  isCollapsed: true,
-                  filled: false,
-                  fillColor: Colors.transparent,
-                  border: InputBorder.none,
-                  enabledBorder: InputBorder.none,
-                  focusedBorder: InputBorder.none,
-                  counterText: '',
-                  contentPadding: EdgeInsets.zero,
-                  constraints: BoxConstraints.tightFor(height: 58),
-                ),
-                onChanged: _onCodeChanged,
               ),
-            ),
-          ],
-        ),
+            ],
+          );
+        },
       ),
-    );
-  }
+    ),
+  );
+}
+
 
   @override
   Widget build(BuildContext context) {

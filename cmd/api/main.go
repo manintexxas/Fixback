@@ -124,9 +124,15 @@ func run() error {
 		_, _ = fmt.Fprintln(w, `{"status":"ready"}`)
 	})
 
+	var serverHandler http.Handler = mux
+
+	if cfg.App.Environment == "development" {
+		serverHandler = withDevelopmentCORS(mux)
+	}
+
 	server := &http.Server{
 		Addr:         net.JoinHostPort(cfg.HTTP.Host, strconv.Itoa(cfg.HTTP.Port)),
-		Handler:      mux,
+		Handler:      serverHandler,
 		ReadTimeout:  cfg.HTTP.ReadTimeout,
 		WriteTimeout: cfg.HTTP.WriteTimeout,
 		IdleTimeout:  cfg.HTTP.IdleTimeout,
