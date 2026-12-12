@@ -10,7 +10,7 @@ import 'auth_password_field.dart';
 import 'auth_text_link.dart';
 import 'auth_username_field.dart';
 
-enum LoginResult { success, invalidCredentials, tooManyActions, failure }
+enum LoginResult { success, failure }
 
 typedef LoginSubmitCallback = Future<LoginResult> Function(
   String username,
@@ -20,25 +20,28 @@ typedef LoginSubmitCallback = Future<LoginResult> Function(
 class LoginForm extends StatefulWidget {
   const LoginForm({
     required this.onLogin,
+    required this.onLoginCompleted,
     required this.onSignUp,
     required this.onForgotPassword,
     required this.onGoogleSignIn,
     required this.onAppleSignIn,
-    this.isCompact = false,
     this.isLoading = false,
+    this.isSuccess = false,
     this.isRateLimited = false,
     this.remainingSeconds = 0,
     super.key,
   });
 
   final LoginSubmitCallback onLogin;
+  final VoidCallback onLoginCompleted;
+
   final VoidCallback onSignUp;
   final VoidCallback onForgotPassword;
   final VoidCallback onGoogleSignIn;
   final VoidCallback onAppleSignIn;
 
-  final bool isCompact;
   final bool isLoading;
+  final bool isSuccess;
   final bool isRateLimited;
   final int remainingSeconds;
 
@@ -48,6 +51,8 @@ class LoginForm extends StatefulWidget {
 
 class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
   static const Duration _resetPulseDuration = Duration(milliseconds: 220);
+
+  static const Duration _buttonMorphDuration = Duration(milliseconds: 250);
 
   // Username state.
   final _usernameController = TextEditingController();
@@ -74,8 +79,13 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
   // Autofill is opt-in.
   bool _rememberMe = false;
 
+  // Rate-limit transition state.
+  Timer? _rateLimitLabelTimer;
+  bool _showRateLimitLabel = true;
+
   bool get _canSubmit {
     return !widget.isLoading &&
+        !widget.isSuccess &&
         !widget.isRateLimited &&
         _usernameController.text.trim().isNotEmpty &&
         _passwordController.text.length >= 8;
@@ -108,8 +118,40 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
     );
   }
 
+  @override
+  void didUpdateWidget(covariant LoginForm oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    final wasMorphing = oldWidget.isLoading || oldWidget.isSuccess;
+
+    final isMorphing = widget.isLoading || widget.isSuccess;
+
+    if (!widget.isRateLimited) {
+      _rateLimitLabelTimer?.cancel();
+      _showRateLimitLabel = true;
+      return;
+    }
+
+    // Wait until the compact button has expanded.
+    if (wasMorphing && !isMorphing) {
+      _rateLimitLabelTimer?.cancel();
+      _showRateLimitLabel = false;
+
+      _rateLimitLabelTimer = Timer(_buttonMorphDuration, () {
+        if (!mounted || !widget.isRateLimited) return;
+
+        setState(() {
+          _showRateLimitLabel = true;
+        });
+      });
+    }
+  }
+
   void _setRememberMe(bool value) {
-    if (!mounted || widget.isLoading || widget.isRateLimited) {
+    if (!mounted ||
+        widget.isLoading ||
+        widget.isSuccess ||
+        widget.isRateLimited) {
       return;
     }
 
@@ -125,7 +167,6 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
   void _clearCredentialsWithPulse({
     bool clearUsername = true,
     bool clearPassword = true,
-    bool rebuild = true,
   }) {
     if (!mounted) return;
 
@@ -160,9 +201,7 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
       _highlightPasswordReset = hadPassword;
     }
 
-    if (rebuild) {
-      setState(() {});
-    }
+    setState(() {});
 
     if (hadUsername) {
       unawaited(_playUsernameReset(_usernameResetGeneration));
@@ -222,7 +261,10 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
   }
 
   void _onUsernameChanged(String value) {
-    if (!mounted || widget.isRateLimited || widget.isLoading) {
+    if (!mounted ||
+        widget.isRateLimited ||
+        widget.isLoading ||
+        widget.isSuccess) {
       return;
     }
 
@@ -230,7 +272,10 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
   }
 
   void _onPasswordChanged(String value) {
-    if (!mounted || widget.isRateLimited || widget.isLoading) {
+    if (!mounted ||
+        widget.isRateLimited ||
+        widget.isLoading ||
+        widget.isSuccess) {
       return;
     }
 
@@ -238,7 +283,10 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
   }
 
   void _togglePasswordVisibility() {
-    if (!mounted || widget.isRateLimited || widget.isLoading) {
+    if (!mounted ||
+        widget.isRateLimited ||
+        widget.isLoading ||
+        widget.isSuccess) {
       return;
     }
 
@@ -255,11 +303,12 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
     final shouldRemember = _rememberMe;
     var result = LoginResult.failure;
 
+    final username = _usernameController.text.trim().toLowerCase();
+
+    final password = _passwordController.text;
+
     try {
-      result = await widget.onLogin(
-        _usernameController.text.trim(),
-        _passwordController.text,
-      );
+      result = await widget.onLogin(username, password);
     } catch (error, stackTrace) {
       debugPrint('Login submission failed: $error');
       debugPrintStack(stackTrace: stackTrace);
@@ -270,23 +319,184 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
         );
       }
     }
+
+    // Complete authentication only after autofill has finished.
+    if (!mounted || result != LoginResult.success) {
+      return;
+    }
+
+    widget.onLoginCompleted();
   }
 
-  String _countdownLabel() {
+  Widget _buildCountdownLabel(BuildContext context) {
     final minutes = widget.remainingSeconds ~/ 60;
     final seconds = widget.remainingSeconds % 60;
 
     final mm = minutes.toString().padLeft(2, '0');
     final ss = seconds.toString().padLeft(2, '0');
 
-    return 'TRY AGAIN IN $mm:$ss';
+    final colors = FixbackColors.of(context);
+
+    final labelStyle = FixbackTypography.labelLargeStyle.copyWith(
+      fontSize: 11,
+      fontWeight: FontWeight.w500,
+      color: colors.textSecondary,
+      letterSpacing: 0.15,
+    );
+
+    final timerStyle = FixbackTypography.labelLargeStyle.copyWith(
+      fontSize: 16,
+      fontWeight: FontWeight.w700,
+      color: colors.warning,
+      letterSpacing: 0.3,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    return Semantics(
+      label: 'Try again in $mm:$ss',
+      child: ExcludeSemantics(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Text('TRY AGAIN IN', style: labelStyle),
+            const SizedBox(width: 8),
+            _RollingDigit(digit: mm[0], style: timerStyle),
+            const SizedBox(width: 2),
+            _RollingDigit(digit: mm[1], style: timerStyle),
+            const SizedBox(width: 2),
+            Text(':', style: timerStyle),
+            const SizedBox(width: 2),
+            _RollingDigit(digit: ss[0], style: timerStyle),
+            const SizedBox(width: 2),
+            _RollingDigit(digit: ss[1], style: timerStyle),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLoginButton(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = FixbackColors.of(context);
+
+    final isMorphing = widget.isLoading || widget.isSuccess;
+
+    final buttonBackground = widget.isRateLimited
+        ? colors.warningContainer
+        : theme.colorScheme.primary;
+
+    final buttonForeground = widget.isRateLimited
+        ? colors.textSecondary
+        : theme.colorScheme.onPrimary;
+
+    final disabledButtonBackground = widget.isRateLimited || isMorphing
+        ? buttonBackground
+        : Color.lerp(colors.surfaceContainer, theme.colorScheme.primary, 0.45)!;
+
+    final buttonShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(
+        isMorphing
+            ? AuthFieldFrame.controlHeight / 2
+            : FixbackSizes.radiusMedium,
+      ),
+    );
+
+    Widget buttonContent;
+
+    if (widget.isSuccess) {
+      buttonContent = _SuccessCheckmark(
+        key: const ValueKey('login-success'),
+        color: theme.colorScheme.onPrimary,
+      );
+    } else if (widget.isLoading) {
+      buttonContent = SizedBox(
+        key: const ValueKey('login-loading'),
+        width: 20,
+        height: 20,
+        child: CircularProgressIndicator(
+          strokeWidth: 3.0,
+          color: theme.colorScheme.onPrimary,
+        ),
+      );
+    } else if (widget.isRateLimited && _showRateLimitLabel) {
+      buttonContent = KeyedSubtree(
+        key: const ValueKey('login-rate-limit'),
+        child: _buildCountdownLabel(context),
+      );
+    } else if (widget.isRateLimited) {
+      buttonContent = Icon(
+        Icons.hourglass_empty_rounded,
+        key: const ValueKey('login-rate-limit-expanding'),
+        size: 18,
+        color: colors.warning,
+      );
+    } else {
+      buttonContent = Text(
+        'LOGIN',
+        key: const ValueKey('login-label'),
+        style: FixbackTypography.labelLargeStyle.copyWith(
+          color: theme.colorScheme.onPrimary,
+          letterSpacing: 0.5,
+        ),
+      );
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Animate only between finite widths.
+        final fullWidth = constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+
+        final targetWidth = isMorphing
+            ? AuthFieldFrame.controlHeight
+            : fullWidth;
+
+        return Align(
+          alignment: Alignment.center,
+          child: AnimatedContainer(
+            duration: _buttonMorphDuration,
+            curve: Curves.easeInOutCubic,
+            width: targetWidth,
+            height: AuthFieldFrame.controlHeight,
+            child: FilledButton(
+              key: const ValueKey('login-submit'),
+              onPressed: _canSubmit ? () => unawaited(_submit()) : null,
+              style: FilledButton.styleFrom(
+                backgroundColor: buttonBackground,
+                foregroundColor: buttonForeground,
+                disabledBackgroundColor: disabledButtonBackground,
+                disabledForegroundColor: buttonForeground,
+                minimumSize: const Size.fromHeight(
+                  AuthFieldFrame.controlHeight,
+                ),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: EdgeInsets.zero,
+                elevation: 0,
+                animationDuration: _buttonMorphDuration,
+                shape: buttonShape,
+              ),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                switchInCurve: Curves.easeOut,
+                switchOutCurve: Curves.easeIn,
+                child: buttonContent,
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Widget _buildRememberMeControl(BuildContext context) {
     final theme = Theme.of(context);
     final colors = FixbackColors.of(context);
 
-    final enabled = !widget.isLoading && !widget.isRateLimited;
+    final enabled =
+        !widget.isLoading && !widget.isSuccess && !widget.isRateLimited;
 
     return Semantics(
       label: 'Remember me',
@@ -345,7 +555,8 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
     final theme = Theme.of(context);
     final colors = FixbackColors.of(context);
 
-    final enabled = !widget.isLoading && !widget.isRateLimited;
+    final enabled =
+        !widget.isLoading && !widget.isSuccess && !widget.isRateLimited;
 
     return Wrap(
       alignment: WrapAlignment.center,
@@ -382,6 +593,8 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _rateLimitLabelTimer?.cancel();
+
     _usernameResetController.dispose();
     _passwordResetController.dispose();
 
@@ -396,10 +609,10 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = FixbackColors.of(context);
+    final inputsEnabled =
+        !widget.isRateLimited && !widget.isLoading && !widget.isSuccess;
 
-    final inputsEnabled = !widget.isRateLimited && !widget.isLoading;
+    final forgotPasswordEnabled = !widget.isLoading && !widget.isSuccess;
 
     return AutofillGroup(
       onDisposeAction: AutofillContextAction.cancel,
@@ -453,7 +666,7 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
               _buildRememberMeControl(context),
               const Spacer(),
               AbsorbPointer(
-                absorbing: !inputsEnabled,
+                absorbing: !forgotPasswordEnabled,
                 child: AuthTextLink(
                   label: 'Forgot password?',
                   highlighted: widget.isRateLimited,
@@ -465,75 +678,7 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
 
           const SizedBox(height: 20),
 
-          SizedBox(
-            height: AuthFieldFrame.controlHeight,
-            width: double.infinity,
-            child: FilledButton(
-              key: const ValueKey('login-submit'),
-              onPressed: _canSubmit ? () => unawaited(_submit()) : null,
-              style: FilledButton.styleFrom(
-                backgroundColor: theme.colorScheme.primary,
-                foregroundColor: theme.colorScheme.onPrimary,
-                disabledBackgroundColor: Color.lerp(
-                  colors.surfaceContainer,
-                  theme.colorScheme.primary,
-                  0.45,
-                )!,
-                disabledForegroundColor: theme.colorScheme.onPrimary,
-                minimumSize: const Size.fromHeight(
-                  AuthFieldFrame.controlHeight,
-                ),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                padding: EdgeInsets.zero,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(
-                    FixbackSizes.radiusMedium,
-                  ),
-                ),
-              ),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                switchInCurve: Curves.easeOut,
-                switchOutCurve: Curves.easeIn,
-                child: widget.isLoading
-                    ? Row(
-                        key: const ValueKey('login-loading'),
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: theme.colorScheme.onPrimary,
-                            ),
-                          ),
-                          const SizedBox(width: FixbackSizes.space2),
-                          Text(
-                            'PLEASE WAIT',
-                            style: FixbackTypography.labelLargeStyle.copyWith(
-                              color: theme.colorScheme.onPrimary,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ],
-                      )
-                    : Text(
-                        widget.isRateLimited ? _countdownLabel() : 'LOGIN',
-                        key: ValueKey(
-                          widget.isRateLimited
-                              ? widget.remainingSeconds
-                              : 'login-label',
-                        ),
-                        style: FixbackTypography.labelLargeStyle.copyWith(
-                          color: theme.colorScheme.onPrimary,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-              ),
-            ),
-          ),
+          _buildLoginButton(context),
 
           const SizedBox(height: 20),
 
@@ -573,7 +718,8 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
   }
 
   Widget _buildAlternativeMethods() {
-    final isEnabled = !widget.isRateLimited && !widget.isLoading;
+    final isEnabled =
+        !widget.isRateLimited && !widget.isLoading && !widget.isSuccess;
 
     return Row(
       children: [
@@ -596,5 +742,107 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
         ),
       ],
     );
+  }
+}
+
+class _RollingDigit extends StatelessWidget {
+  const _RollingDigit({required this.digit, required this.style});
+
+  final String digit;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final currentKey = ValueKey<String>(digit);
+
+    return SizedBox(
+      width: 12,
+      height: 22,
+      child: ClipRect(
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 260),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          layoutBuilder: (currentChild, previousChildren) {
+            return Stack(
+              alignment: Alignment.center,
+              children: [...previousChildren, ?currentChild],
+            );
+          },
+          transitionBuilder: (child, animation) {
+            final isIncoming = child.key == currentKey;
+
+            final startOffset = isIncoming
+                ? const Offset(0, 1)
+                : const Offset(0, -1);
+
+            final curvedAnimation = CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeOutCubic,
+            );
+
+            final position = Tween<Offset>(
+              begin: startOffset,
+              end: Offset.zero,
+            ).animate(curvedAnimation);
+
+            return FadeTransition(
+              opacity: animation,
+              child: SlideTransition(position: position, child: child),
+            );
+          },
+          child: Text(
+            digit,
+            key: currentKey,
+            maxLines: 1,
+            textAlign: TextAlign.center,
+            style: style,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SuccessCheckmark extends StatelessWidget {
+  const _SuccessCheckmark({required this.color, super.key});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 24,
+      height: 24,
+      child: CustomPaint(painter: _SuccessCheckmarkPainter(color)),
+    );
+  }
+}
+
+class _SuccessCheckmarkPainter extends CustomPainter {
+  const _SuccessCheckmarkPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()
+      ..moveTo(size.width * 0.18, size.height * 0.52)
+      ..lineTo(size.width * 0.42, size.height * 0.76)
+      ..lineTo(size.width * 0.84, size.height * 0.24);
+
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.5
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SuccessCheckmarkPainter oldDelegate) {
+    return oldDelegate.color != color;
   }
 }

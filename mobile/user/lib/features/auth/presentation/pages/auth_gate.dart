@@ -17,6 +17,8 @@ class AuthGate extends StatefulWidget {
 }
 
 class _AuthGateState extends State<AuthGate> {
+  static const Duration _transitionDuration = Duration(milliseconds: 320);
+
   @override
   void initState() {
     super.initState();
@@ -24,33 +26,79 @@ class _AuthGateState extends State<AuthGate> {
     unawaited(widget.controller.restoreSession());
   }
 
+  Widget _buildCurrentPage(AuthStatus status) {
+    switch (status) {
+      case AuthStatus.restoring:
+        return const _SessionLoadingPage(key: ValueKey('session-restoring'));
+
+      case AuthStatus.signedOut:
+      case AuthStatus.loginPending:
+        return LoginPage(
+          key: const ValueKey('auth-login'),
+          authController: widget.controller,
+        );
+
+      case AuthStatus.signedIn:
+        return AuthenticatedPage(
+          key: const ValueKey('auth-authenticated'),
+          controller: widget.controller,
+        );
+
+      case AuthStatus.unavailable:
+        return _SessionUnavailablePage(
+          key: const ValueKey('session-unavailable'),
+          onRetry: widget.controller.restoreSession,
+        );
+    }
+  }
+
+  Widget _transitionBuilder(Widget child, Animation<double> animation) {
+    final curvedAnimation = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+
+    final slideAnimation = Tween<Offset>(
+      begin: const Offset(0, 0.025),
+      end: Offset.zero,
+    ).animate(curvedAnimation);
+
+    return FadeTransition(
+      opacity: curvedAnimation,
+      child: SlideTransition(position: slideAnimation, child: child),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
       animation: widget.controller,
       builder: (context, _) {
-        switch (widget.controller.status) {
-          case AuthStatus.restoring:
-            return const _SessionLoadingPage();
-
-          case AuthStatus.signedOut:
-            return LoginPage(authController: widget.controller);
-
-          case AuthStatus.signedIn:
-            return AuthenticatedPage(controller: widget.controller);
-
-          case AuthStatus.unavailable:
-            return _SessionUnavailablePage(
-              onRetry: widget.controller.restoreSession,
+        return AnimatedSwitcher(
+          duration: _transitionDuration,
+          reverseDuration: _transitionDuration,
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: _transitionBuilder,
+          layoutBuilder: (currentChild, previousChildren) {
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                ...previousChildren,
+                ?currentChild,
+              ],
             );
-        }
+          },
+          child: _buildCurrentPage(widget.controller.status),
+        );
       },
     );
   }
 }
 
 class _SessionLoadingPage extends StatelessWidget {
-  const _SessionLoadingPage();
+  const _SessionLoadingPage({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +112,7 @@ class _SessionLoadingPage extends StatelessWidget {
 }
 
 class _SessionUnavailablePage extends StatelessWidget {
-  const _SessionUnavailablePage({required this.onRetry});
+  const _SessionUnavailablePage({required this.onRetry, super.key});
 
   final VoidCallback onRetry;
 

@@ -8,16 +8,11 @@ class AuthNotificationData {
     required this.title,
     required this.message,
     this.tone = AuthNotificationTone.info,
-    this.actionLabel,
-    this.onAction,
   });
 
   final String title;
   final String message;
   final AuthNotificationTone tone;
-
-  final String? actionLabel;
-  final VoidCallback? onAction;
 }
 
 class AuthFloatingNotification extends StatelessWidget {
@@ -147,9 +142,7 @@ class AuthFloatingNotification extends StatelessWidget {
                       size: FixbackSizes.iconMedium,
                     ),
                   ),
-
                   const SizedBox(width: FixbackSizes.space3),
-
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -161,9 +154,7 @@ class AuthFloatingNotification extends StatelessWidget {
                             color: theme.colorScheme.onSurface,
                           ),
                         ),
-
                         const SizedBox(height: 2),
-
                         Text(
                           data.message,
                           style: FixbackTypography.bodySmallStyle.copyWith(
@@ -173,7 +164,6 @@ class AuthFloatingNotification extends StatelessWidget {
                       ],
                     ),
                   ),
-
                   IconButton(
                     onPressed: onDismiss,
                     tooltip: 'Dismiss notification',

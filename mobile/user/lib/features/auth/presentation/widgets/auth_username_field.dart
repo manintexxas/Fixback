@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'auth_field_frame.dart';
@@ -49,6 +50,7 @@ class AuthUsernameField extends StatelessWidget {
           enabled: enabled,
           textInputAction: textInputAction,
           autofillHints: autofillHints,
+          inputFormatters: const [_LowercaseUsernameFormatter()],
           autocorrect: false,
           enableSuggestions: true,
           textCapitalization: TextCapitalization.none,
@@ -65,6 +67,50 @@ class AuthUsernameField extends StatelessWidget {
           decoration: decoration,
         );
       },
+    );
+  }
+}
+
+class _LowercaseUsernameFormatter extends TextInputFormatter {
+  const _LowercaseUsernameFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    // Avoid modifying an active IME composing region.
+    if (!newValue.composing.isCollapsed) {
+      return newValue;
+    }
+
+    final lowerText = newValue.text.toLowerCase();
+
+    if (lowerText == newValue.text) {
+      return newValue;
+    }
+
+    int mapOffset(int offset) {
+      if (offset < 0) {
+        return lowerText.length;
+      }
+
+      final safeOffset = offset.clamp(0, newValue.text.length).toInt();
+
+      return newValue.text.substring(0, safeOffset).toLowerCase().length;
+    }
+
+    final selection = newValue.selection;
+
+    return newValue.copyWith(
+      text: lowerText,
+      selection: TextSelection(
+        baseOffset: mapOffset(selection.baseOffset),
+        extentOffset: mapOffset(selection.extentOffset),
+        affinity: selection.affinity,
+        isDirectional: selection.isDirectional,
+      ),
+      composing: TextRange.empty,
     );
   }
 }

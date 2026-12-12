@@ -17,63 +17,80 @@ class AuthTextLink extends StatefulWidget {
   State<AuthTextLink> createState() => _AuthTextLinkState();
 }
 
-class _AuthTextLinkState extends State<AuthTextLink>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulseController;
-  late final Animation<double> _pulse;
-
+class _AuthTextLinkState extends State<AuthTextLink> {
   bool _isHovered = false;
   bool _isPressed = false;
   bool _isFocused = false;
 
   @override
-  void initState() {
-    super.initState();
-
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1100),
-    );
-
-    _pulse = CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut);
-
-    _syncPulse();
-  }
-
-  void _syncPulse() {
-    if (widget.highlighted) {
-      _pulseController
-        ..value = 0
-        ..repeat(reverse: true);
-    } else {
-      _pulseController
-        ..stop()
-        ..value = 0;
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant AuthTextLink oldWidget) {
-    super.didUpdateWidget(oldWidget);
-
-    if (oldWidget.highlighted != widget.highlighted) {
-      _syncPulse();
-    }
-  }
-
-  @override
-  void dispose() {
-    _pulseController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+
     final primary = theme.colorScheme.primary;
     final onSurface = theme.colorScheme.onSurface;
 
-    final emphasizedColor = Color.lerp(primary, onSurface, 0.22)!;
+    final isLightMode = theme.colorScheme.brightness == Brightness.light;
+
+    final primaryHsl = HSLColor.fromColor(primary);
+
+    // Increase saturation only while rate limiting is active.
+    final emphasizedColor = widget.highlighted
+        ? primaryHsl
+              .withSaturation(
+                (primaryHsl.saturation * 1.45).clamp(0.0, 1.0).toDouble(),
+              )
+              .withLightness(
+                (primaryHsl.lightness * (isLightMode ? 0.94 : 1.04))
+                    .clamp(0.0, 0.92)
+                    .toDouble(),
+              )
+              .toColor()
+        : primary;
+
+    final isInteracting = _isHovered || _isPressed || _isFocused;
+
+    final interactionColor = isInteracting
+        ? Color.lerp(emphasizedColor, onSurface, 0.12)!
+        : emphasizedColor;
+
+    final List<Shadow> glowShadows;
+
+    if (!widget.highlighted) {
+      glowShadows = const [];
+    } else if (isLightMode) {
+      glowShadows = [
+        Shadow(
+          color: emphasizedColor.withValues(alpha: 0.30),
+          blurRadius: 5,
+          offset: Offset.zero,
+        ),
+        Shadow(
+          color: emphasizedColor.withValues(alpha: 0.18),
+          blurRadius: 11,
+          offset: Offset.zero,
+        ),
+      ];
+    } else {
+      glowShadows = [
+        Shadow(
+          color: emphasizedColor.withValues(alpha: 0.32),
+          blurRadius: 6,
+          offset: Offset.zero,
+        ),
+        Shadow(
+          color: emphasizedColor.withValues(alpha: 0.22),
+          blurRadius: 13,
+          offset: Offset.zero,
+        ),
+      ];
+    }
+
+    final linkStyle = FixbackTypography.labelMediumStyle.copyWith(
+      color: interactionColor,
+      fontWeight: widget.highlighted ? FontWeight.w700 : FontWeight.w500,
+      decoration: TextDecoration.none,
+      shadows: glowShadows,
+    );
 
     return Material(
       color: Colors.transparent,
@@ -81,17 +98,23 @@ class _AuthTextLinkState extends State<AuthTextLink>
         onTap: widget.onPressed,
         onHover: (value) {
           if (_isHovered != value) {
-            setState(() => _isHovered = value);
+            setState(() {
+              _isHovered = value;
+            });
           }
         },
         onHighlightChanged: (value) {
           if (_isPressed != value) {
-            setState(() => _isPressed = value);
+            setState(() {
+              _isPressed = value;
+            });
           }
         },
         onFocusChange: (value) {
           if (_isFocused != value) {
-            setState(() => _isFocused = value);
+            setState(() {
+              _isFocused = value;
+            });
           }
         },
         mouseCursor: SystemMouseCursors.click,
@@ -106,33 +129,14 @@ class _AuthTextLinkState extends State<AuthTextLink>
             padding: const EdgeInsets.symmetric(
               horizontal: FixbackSizes.space1,
             ),
-            child: AnimatedBuilder(
-              animation: _pulse,
-              builder: (context, child) {
-                final pulseColor = widget.highlighted
-                    ? Color.lerp(primary, emphasizedColor, _pulse.value)!
-                    : primary;
-
-                final interactionColor = _isHovered || _isPressed || _isFocused
-                    ? Color.lerp(pulseColor, onSurface, 0.22)!
-                    : pulseColor;
-
-                return Center(
-                  widthFactor: 1,
-                  child: AnimatedDefaultTextStyle(
-                    duration: const Duration(milliseconds: 160),
-                    curve: Curves.easeInOut,
-                    style: FixbackTypography.labelMediumStyle.copyWith(
-                      color: interactionColor,
-                      fontWeight: widget.highlighted
-                          ? FontWeight.w600
-                          : FontWeight.w500,
-                      decoration: TextDecoration.none,
-                    ),
-                    child: Text(widget.label),
-                  ),
-                );
-              },
+            child: Center(
+              widthFactor: 1,
+              child: AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeInOutCubic,
+                style: linkStyle,
+                child: Text(widget.label),
+              ),
             ),
           ),
         ),

@@ -11,10 +11,7 @@ import '../widgets/auth_floating_notfication.dart';
 import '../widgets/login_form.dart';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({
-    this.authController,
-    super.key,
-  });
+  const LoginPage({this.authController, super.key});
 
   final AuthController? authController;
 
@@ -22,16 +19,19 @@ class LoginPage extends StatefulWidget {
   State<LoginPage> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends State<LoginPage>
-    with WidgetsBindingObserver {
-  final GlobalKey<LoginFormState> _loginFormKey =
-      GlobalKey<LoginFormState>();
+class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
+  static const Duration _minimumLoadingDuration = Duration(milliseconds: 400);
+
+  static const Duration _successTransitionDelay = Duration(milliseconds: 900);
+
+  final GlobalKey<LoginFormState> _loginFormKey = GlobalKey<LoginFormState>();
 
   AuthNotificationData? _notification;
 
   bool _notificationVisible = false;
   bool _isRateLimited = false;
   bool _isSubmitting = false;
+  bool _isLoginSuccess = false;
 
   int _remainingSeconds = 0;
 
@@ -76,12 +76,18 @@ class _LoginPageState extends State<LoginPage>
     super.dispose();
   }
 
+  Future<void> _ensureMinimumLoadingDuration(Stopwatch loadingClock) async {
+    final remaining = _minimumLoadingDuration - loadingClock.elapsed;
+
+    if (remaining > Duration.zero) {
+      await Future<void>.delayed(remaining);
+    }
+  }
+
   void _showNotification({
     required String title,
     required String message,
     AuthNotificationTone tone = AuthNotificationTone.info,
-    String? actionLabel,
-    VoidCallback? onAction,
   }) {
     _autoDismissTimer?.cancel();
     _removeNotificationTimer?.cancel();
@@ -91,17 +97,12 @@ class _LoginPageState extends State<LoginPage>
         title: title,
         message: message,
         tone: tone,
-        actionLabel: actionLabel,
-        onAction: onAction,
       );
 
       _notificationVisible = true;
     });
 
-    _autoDismissTimer = Timer(
-      const Duration(seconds: 4),
-      _dismissNotification,
-    );
+    _autoDismissTimer = Timer(const Duration(seconds: 4), _dismissNotification);
   }
 
   void _handleInvalidCredentials() {
@@ -109,7 +110,8 @@ class _LoginPageState extends State<LoginPage>
 
     _showNotification(
       title: 'Invalid credentials',
-      message: 'Your username or password is incorrect. '
+      message:
+          'Your username or password is incorrect. '
           'Please try again.',
       tone: AuthNotificationTone.warning,
     );
@@ -131,12 +133,12 @@ class _LoginPageState extends State<LoginPage>
       _rateLimitUntil = deadline;
       _remainingSeconds = safeSeconds;
 
-      _notification = AuthNotificationData(
+      _notification = const AuthNotificationData(
         title: 'Too Many Attempts',
-        message: 'Too many login attempts. Please try again later.',
+        message:
+            'Too many login attempts. '
+            'Please wait before trying again.',
         tone: AuthNotificationTone.warning,
-        actionLabel: 'Forgot your password?',
-        onAction: _handleForgotPassword,
       );
 
       _notificationVisible = true;
@@ -144,10 +146,7 @@ class _LoginPageState extends State<LoginPage>
 
     _restartRateLimitTicker();
 
-    _autoDismissTimer = Timer(
-      const Duration(seconds: 4),
-      _dismissNotification,
-    );
+    _autoDismissTimer = Timer(const Duration(seconds: 4), _dismissNotification);
   }
 
   void _restartRateLimitTicker() {
@@ -222,22 +221,16 @@ class _LoginPageState extends State<LoginPage>
 
     _removeNotificationTimer?.cancel();
 
-    _removeNotificationTimer = Timer(
-      const Duration(milliseconds: 300),
-      () {
-        if (!mounted || _notificationVisible) return;
+    _removeNotificationTimer = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted || _notificationVisible) return;
 
-        setState(() {
-          _notification = null;
-        });
-      },
-    );
+      setState(() {
+        _notification = null;
+      });
+    });
   }
 
-  Future<LoginResult> _handleLogin(
-    String username,
-    String password,
-  ) async {
+  Future<LoginResult> _handleLogin(String username, String password) async {
     if (_isSubmitting || _isRateLimited) {
       return LoginResult.failure;
     }
@@ -254,40 +247,61 @@ class _LoginPageState extends State<LoginPage>
       return LoginResult.failure;
     }
 
+    final loadingClock = Stopwatch()..start();
+
     setState(() {
       _isSubmitting = true;
+      _isLoginSuccess = false;
     });
 
+    var loginPrepared = false;
+
     try {
-      await controller.login(
-        username: username,
-        password: password,
+      await controller.login(username: username, password: password);
+
+      loginPrepared = true;
+
+      await _ensureMinimumLoadingDuration(loadingClock);
+
+      if (!mounted) {
+        return LoginResult.success;
+      }
+
+      setState(() {
+        _isLoginSuccess = true;
+      });
+
+      _showNotification(
+        title: 'Login successful',
+        message: 'Welcome back! You have successfully signed in.',
+        tone: AuthNotificationTone.success,
       );
+
+      await Future<void>.delayed(_successTransitionDelay);
 
       return LoginResult.success;
     } on ApiException catch (error) {
+      await _ensureMinimumLoadingDuration(loadingClock);
+
       if (!mounted) return LoginResult.failure;
 
-      if (error.isRateLimited ||
-          error.code == 'too_many_requests') {
-        _startRateLimitCountdown(
-          error.retryAfterSeconds ?? 1,
-        );
+      if (error.isRateLimited || error.code == 'too_many_requests') {
+        _startRateLimitCountdown(error.retryAfterSeconds ?? 1);
 
-        return LoginResult.tooManyActions;
+        return LoginResult.failure;
       }
 
-      if (error.code == 'invalid_credentials' ||
-          error.statusCode == 401) {
+      if (error.code == 'invalid_credentials' || error.statusCode == 401) {
         _handleInvalidCredentials();
 
-        return LoginResult.invalidCredentials;
+        return LoginResult.failure;
       }
 
       if (error.isRequestTimeout) {
         _showNotification(
           title: 'Request timed out',
-          message: 'The server took too long to respond. '
+          message:
+              'The server took too long to respond. '
               'Please try again.',
           tone: AuthNotificationTone.warning,
         );
@@ -298,7 +312,8 @@ class _LoginPageState extends State<LoginPage>
       if (error.isNetworkFailure) {
         _showNotification(
           title: 'Connection problem',
-          message: 'Unable to reach the server. '
+          message:
+              'Unable to reach the server. '
               'Check your connection and try again.',
           tone: AuthNotificationTone.error,
         );
@@ -308,17 +323,21 @@ class _LoginPageState extends State<LoginPage>
 
       _showNotification(
         title: 'Login unavailable',
-        message: 'Unable to complete your login request. '
+        message:
+            'Unable to complete your login request. '
             'Please try again later.',
         tone: AuthNotificationTone.error,
       );
 
       return LoginResult.failure;
     } catch (_) {
+      await _ensureMinimumLoadingDuration(loadingClock);
+
       if (mounted) {
         _showNotification(
           title: 'Login failed',
-          message: 'An unexpected error occurred. '
+          message:
+              'An unexpected error occurred. '
               'Please try again.',
           tone: AuthNotificationTone.error,
         );
@@ -326,12 +345,19 @@ class _LoginPageState extends State<LoginPage>
 
       return LoginResult.failure;
     } finally {
-      if (mounted) {
+      // Keep the success state until LoginForm finishes autofill
+      // and calls completeLogin().
+      if (mounted && !loginPrepared) {
         setState(() {
           _isSubmitting = false;
+          _isLoginSuccess = false;
         });
       }
     }
+  }
+
+  void _completeLogin() {
+    widget.authController?.completeLogin();
   }
 
   void _handleSignUp() {
@@ -415,18 +441,18 @@ class _LoginPageState extends State<LoginPage>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            maxWidth: 380,
-                          ),
+                          constraints: const BoxConstraints(maxWidth: 380),
                           child: SizedBox(
                             width: double.infinity,
                             child: _LoginCard(
                               isCompact: isCompact,
                               formKey: _loginFormKey,
                               isLoading: _isSubmitting,
+                              isSuccess: _isLoginSuccess,
                               isRateLimited: _isRateLimited,
                               remainingSeconds: _remainingSeconds,
                               onLogin: _handleLogin,
+                              onLoginCompleted: _completeLogin,
                               onSignUp: _handleSignUp,
                               onForgotPassword: _handleForgotPassword,
                               onGoogleSignIn: _handleGoogleSignIn,
@@ -494,9 +520,11 @@ class _LoginCard extends StatelessWidget {
     required this.isCompact,
     required this.formKey,
     required this.isLoading,
+    required this.isSuccess,
     required this.isRateLimited,
     required this.remainingSeconds,
     required this.onLogin,
+    required this.onLoginCompleted,
     required this.onSignUp,
     required this.onForgotPassword,
     required this.onGoogleSignIn,
@@ -508,10 +536,12 @@ class _LoginCard extends StatelessWidget {
   final GlobalKey<LoginFormState> formKey;
 
   final bool isLoading;
+  final bool isSuccess;
   final bool isRateLimited;
   final int remainingSeconds;
 
   final LoginSubmitCallback onLogin;
+  final VoidCallback onLoginCompleted;
 
   final VoidCallback onSignUp;
   final VoidCallback onForgotPassword;
@@ -529,10 +559,7 @@ class _LoginCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(FixbackSizes.radiusLarge),
-        border: Border.all(
-          color: colors.borderSubtle,
-          width: 1,
-        ),
+        border: Border.all(color: colors.borderSubtle, width: 1),
         boxShadow: [
           BoxShadow(
             color: colors.shadow,
@@ -552,17 +579,16 @@ class _LoginCard extends StatelessWidget {
             child: AuthBrandHeader(isCompact: isCompact),
           ),
           SizedBox(
-            height: isCompact
-                ? FixbackSizes.space2
-                : FixbackSizes.space3,
+            height: isCompact ? FixbackSizes.space2 : FixbackSizes.space3,
           ),
           LoginForm(
             key: formKey,
-            isCompact: isCompact,
             isLoading: isLoading,
+            isSuccess: isSuccess,
             isRateLimited: isRateLimited,
             remainingSeconds: remainingSeconds,
             onLogin: onLogin,
+            onLoginCompleted: onLoginCompleted,
             onSignUp: onSignUp,
             onForgotPassword: onForgotPassword,
             onGoogleSignIn: onGoogleSignIn,

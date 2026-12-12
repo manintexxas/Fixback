@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../data/auth_repository.dart';
 import '../data/auth_session.dart';
 
-enum AuthStatus { restoring, signedOut, signedIn, unavailable }
+enum AuthStatus { restoring, signedOut, loginPending, signedIn, unavailable }
 
 class AuthController extends ChangeNotifier {
   AuthController({required this._repository});
@@ -11,10 +11,11 @@ class AuthController extends ChangeNotifier {
   final AuthRepository _repository;
 
   AuthStatus _status = AuthStatus.restoring;
+
   AuthSession? _session;
+  AuthSession? _pendingSession;
 
   bool _isBusy = false;
-  Object? _lastError;
 
   AuthStatus get status => _status;
 
@@ -22,14 +23,12 @@ class AuthController extends ChangeNotifier {
 
   bool get isBusy => _isBusy;
 
-  Object? get lastError => _lastError;
-
   Future<void> restoreSession() async {
     if (_isBusy) return;
 
     _isBusy = true;
     _status = AuthStatus.restoring;
-    _lastError = null;
+    _pendingSession = null;
 
     notifyListeners();
 
@@ -37,10 +36,10 @@ class AuthController extends ChangeNotifier {
       _session = await _repository.restoreSession();
 
       _status = _session == null ? AuthStatus.signedOut : AuthStatus.signedIn;
-    } catch (error) {
+    } catch (_) {
       _session = null;
+      _pendingSession = null;
       _status = AuthStatus.unavailable;
-      _lastError = error;
     } finally {
       _isBusy = false;
       notifyListeners();
@@ -51,24 +50,24 @@ class AuthController extends ChangeNotifier {
     required String username,
     required String password,
   }) async {
-    if (_isBusy) {
+    if (_isBusy || _status == AuthStatus.loginPending) {
       throw StateError('Authentication operation is already running.');
     }
 
     _isBusy = true;
-    _lastError = null;
+    _pendingSession = null;
 
     notifyListeners();
 
     try {
-      _session = await _repository.login(
+      _pendingSession = await _repository.login(
         username: username,
         password: password,
       );
 
-      _status = AuthStatus.signedIn;
-    } catch (error) {
-      _lastError = error;
+      _status = AuthStatus.loginPending;
+    } catch (_) {
+      _pendingSession = null;
       rethrow;
     } finally {
       _isBusy = false;
@@ -76,11 +75,24 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  void completeLogin() {
+    final pendingSession = _pendingSession;
+
+    if (_status != AuthStatus.loginPending || pendingSession == null) {
+      throw StateError('No pending login session is available.');
+    }
+
+    _session = pendingSession;
+    _pendingSession = null;
+    _status = AuthStatus.signedIn;
+
+    notifyListeners();
+  }
+
   Future<void> logout() async {
     if (_isBusy) return;
 
     _isBusy = true;
-    _lastError = null;
 
     notifyListeners();
 
@@ -88,10 +100,10 @@ class AuthController extends ChangeNotifier {
       await _repository.logout();
 
       _session = null;
+      _pendingSession = null;
       _status = AuthStatus.signedOut;
-    } catch (error) {
+    } catch (_) {
       // Keep the local session when the server cannot confirm revocation.
-      _lastError = error;
       rethrow;
     } finally {
       _isBusy = false;
