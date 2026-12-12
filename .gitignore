@@ -480,3 +480,7 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+# FIXBACK generated artifacts
+/api.exe
+/design-system/.dart_tool/
+/design-system/build/

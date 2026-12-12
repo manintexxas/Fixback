@@ -1,6 +1,7 @@
 package observability
 
 import (
+	"net/http"
 	"sync/atomic"
 	"time"
 )
@@ -11,14 +12,17 @@ import (
 type AuthRequestMetrics struct {
 	base *AuthMetrics
 
-	timedOut  atomic.Uint64
-	cancelled atomic.Uint64
+	timedOut      atomic.Uint64
+	cancelled     atomic.Uint64
+	loginTimedOut atomic.Uint64
 }
 
 type AuthRequestSnapshot struct {
 	AuthRequestsTimedOut  uint64
 	AuthRequestsCancelled uint64
-	Login                 AuthSnapshot
+	LoginRequestsTimedOut uint64
+
+	Login AuthSnapshot
 }
 
 func NewAuthRequestMetrics(base *AuthMetrics) *AuthRequestMetrics {
@@ -31,15 +35,25 @@ func (m *AuthRequestMetrics) RecordLoginHTTPRequest(
 	statusCode int,
 	duration time.Duration,
 ) {
-	if m == nil || m.base == nil {
+	if m == nil {
 		return
+	}
+
+	if statusCode == http.StatusGatewayTimeout {
+		m.loginTimedOut.Add(1)
 	}
 
 	// 499 is an internal-only marker for client cancellation, not an HTTP
 	// response status. Preserve duration data without counting it as an
 	// ordinary or unknown HTTP response.
 	if statusCode == 499 {
-		m.base.httpLoginDuration.observe(duration)
+		if m.base != nil {
+			m.base.httpLoginDuration.observe(duration)
+		}
+		return
+	}
+
+	if m.base == nil {
 		return
 	}
 
@@ -76,6 +90,7 @@ func (m *AuthRequestMetrics) Snapshot() AuthRequestSnapshot {
 	return AuthRequestSnapshot{
 		AuthRequestsTimedOut:  m.timedOut.Load(),
 		AuthRequestsCancelled: m.cancelled.Load(),
+		LoginRequestsTimedOut: m.loginTimedOut.Load(),
 		Login:                 loginSnapshot,
 	}
 }

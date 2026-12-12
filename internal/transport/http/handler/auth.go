@@ -50,6 +50,11 @@ type loginHTTPMetrics interface {
 	RecordLoginHTTPRequest(statusCode int, duration time.Duration)
 }
 
+type authRequestLifecycleMetrics interface {
+	RecordAuthRequestTimeout()
+	RecordAuthRequestCanceled()
+}
+
 type AuthHandler struct {
 	login          loginAuthenticator
 	sessions       sessionManager
@@ -155,6 +160,8 @@ func (h *AuthHandler) requestTimeoutMiddleware() gin.HandlerFunc {
 		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 
+		h.recordRequestLifecycle(ctx)
+
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) &&
 			!c.Writer.Written() {
 			c.JSON(
@@ -162,6 +169,25 @@ func (h *AuthHandler) requestTimeoutMiddleware() gin.HandlerFunc {
 				gin.H{"error": "request_timeout"},
 			)
 		}
+	}
+}
+
+func (h *AuthHandler) recordRequestLifecycle(ctx context.Context) {
+	if h.httpMetrics == nil {
+		return
+	}
+
+	metrics, ok := h.httpMetrics.(authRequestLifecycleMetrics)
+	if !ok {
+		return
+	}
+
+	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		metrics.RecordAuthRequestTimeout()
+
+	case errors.Is(ctx.Err(), context.Canceled):
+		metrics.RecordAuthRequestCanceled()
 	}
 }
 
@@ -255,8 +281,14 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		}
 
 		statusCode := c.Writer.Status()
-		if errors.Is(c.Request.Context().Err(), context.Canceled) {
+
+		switch {
+		case errors.Is(c.Request.Context().Err(), context.Canceled):
+			// Internal-only marker. This is not an HTTP response status.
 			statusCode = 499
+
+		case errors.Is(c.Request.Context().Err(), context.DeadlineExceeded):
+			statusCode = http.StatusGatewayTimeout
 		}
 
 		h.httpMetrics.RecordLoginHTTPRequest(
@@ -390,8 +422,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 			attemptCompleted = true
 
 			if completeErr != nil {
-				h.logger.ErrorContext(
-					c.Request.Context(),
+				h.logger.Error(
 					"auth.login.rate_limiter_completion_failed",
 					"component", "authentication",
 					"reason_code", "RATE_LIMITER_COMPLETION_FAILED",
@@ -424,8 +455,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 			attemptCompleted = true
 
 			if completeErr != nil {
-				h.logger.ErrorContext(
-					c.Request.Context(),
+				h.logger.Error(
 					"auth.login.rate_limiter_completion_failed",
 					"component", "authentication",
 					"reason_code", "RATE_LIMITER_COMPLETION_FAILED",
@@ -444,8 +474,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 			attemptCompleted = true
 
 			if completeErr != nil {
-				h.logger.ErrorContext(
-					c.Request.Context(),
+				h.logger.Error(
 					"auth.login.rate_limiter_completion_failed",
 					"component", "authentication",
 					"reason_code", "RATE_LIMITER_COMPLETION_FAILED",
