@@ -36,7 +36,7 @@ func DevelopmentCORS(next http.Handler) http.Handler {
 
 			w.Header().Set(
 				"Access-Control-Allow-Headers",
-				"Accept, Content-Type",
+				"Accept, Authorization, Content-Type",
 			)
 
 			w.Header().Set(

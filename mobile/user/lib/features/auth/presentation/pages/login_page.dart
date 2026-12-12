@@ -3,29 +3,29 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
+import '../../../../core/network/api_exception.dart';
+import '../../application/auth_controller.dart';
 import '../widgets/auth_ambient_background.dart';
 import '../widgets/auth_brand_header.dart';
 import '../widgets/auth_floating_notfication.dart';
 import '../widgets/login_form.dart';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+  const LoginPage({
+    this.authController,
+    super.key,
+  });
+
+  final AuthController? authController;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
-  // Temporary UI simulation.
-  // Replace with backend response and lockout duration during integration.
-  static const Duration _visualRequestDuration = Duration(milliseconds: 900);
-
-  static const Duration _visualRateLimitDuration = Duration(seconds: 30);
-
-  // Change this value to test other response paths.
-  static const LoginResult _visualLoginResult = LoginResult.tooManyActions;
-
-  final GlobalKey<LoginFormState> _loginFormKey = GlobalKey<LoginFormState>();
+class _LoginPageState extends State<LoginPage>
+    with WidgetsBindingObserver {
+  final GlobalKey<LoginFormState> _loginFormKey =
+      GlobalKey<LoginFormState>();
 
   AuthNotificationData? _notification;
 
@@ -98,62 +98,38 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
       _notificationVisible = true;
     });
 
-    _autoDismissTimer = Timer(const Duration(seconds: 4), _dismissNotification);
+    _autoDismissTimer = Timer(
+      const Duration(seconds: 4),
+      _dismissNotification,
+    );
   }
 
   void _handleInvalidCredentials() {
-    // Keep username and clear password only.
     _loginFormKey.currentState?.clearPassword();
 
     _showNotification(
       title: 'Invalid credentials',
-      message: 'Your username or password is incorrect. Please try again.',
+      message: 'Your username or password is incorrect. '
+          'Please try again.',
       tone: AuthNotificationTone.warning,
     );
   }
 
-  void _handleLoginResponse(LoginResult result) {
-    switch (result) {
-      case LoginResult.success:
-        _showNotification(
-          title: 'Login successful',
-          message: 'You have signed in successfully.',
-          tone: AuthNotificationTone.success,
-        );
-        return;
-
-      case LoginResult.invalidCredentials:
-        _handleInvalidCredentials();
-        return;
-
-      case LoginResult.tooManyActions:
-        _startRateLimitVisualPreview();
-        return;
-
-      case LoginResult.failure:
-        _showNotification(
-          title: 'Login failed',
-          message: 'Unable to complete your login request. Please try again.',
-          tone: AuthNotificationTone.error,
-        );
-        return;
-    }
-  }
-
-  void _startRateLimitVisualPreview() {
+  void _startRateLimitCountdown(int retryAfterSeconds) {
     _rateLimitTimer?.cancel();
     _autoDismissTimer?.cancel();
     _removeNotificationTimer?.cancel();
 
-    final deadline = DateTime.now().add(_visualRateLimitDuration);
+    final safeSeconds = retryAfterSeconds.clamp(1, 86400).toInt();
+    final duration = Duration(seconds: safeSeconds);
+    final deadline = DateTime.now().add(duration);
 
-    // Clear username, password, and Remember Me immediately.
     _loginFormKey.currentState?.clearCredentials();
 
     setState(() {
       _isRateLimited = true;
       _rateLimitUntil = deadline;
-      _remainingSeconds = _visualRateLimitDuration.inSeconds;
+      _remainingSeconds = safeSeconds;
 
       _notification = AuthNotificationData(
         title: 'Too Many Attempts',
@@ -168,7 +144,10 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
     _restartRateLimitTicker();
 
-    _autoDismissTimer = Timer(const Duration(seconds: 4), _dismissNotification);
+    _autoDismissTimer = Timer(
+      const Duration(seconds: 4),
+      _dismissNotification,
+    );
   }
 
   void _restartRateLimitTicker() {
@@ -190,7 +169,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     final deadline = _rateLimitUntil;
 
     if (deadline == null) {
-      _finishRateLimitPreview();
+      _finishRateLimit();
       return;
     }
 
@@ -203,7 +182,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
         : (remainingMilliseconds + 999) ~/ 1000;
 
     if (remaining <= 0) {
-      _finishRateLimitPreview();
+      _finishRateLimit();
       return;
     }
 
@@ -214,13 +193,12 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     }
   }
 
-  void _finishRateLimitPreview() {
+  void _finishRateLimit() {
     if (!mounted) return;
 
     _rateLimitTimer?.cancel();
     _rateLimitUntil = null;
 
-    // Ensure both controllers are empty before unlocking the form.
     _loginFormKey.currentState?.clearCredentials();
 
     setState(() {
@@ -244,17 +222,35 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
     _removeNotificationTimer?.cancel();
 
-    _removeNotificationTimer = Timer(const Duration(milliseconds: 300), () {
-      if (!mounted || _notificationVisible) return;
+    _removeNotificationTimer = Timer(
+      const Duration(milliseconds: 300),
+      () {
+        if (!mounted || _notificationVisible) return;
 
-      setState(() {
-        _notification = null;
-      });
-    });
+        setState(() {
+          _notification = null;
+        });
+      },
+    );
   }
 
-  Future<LoginResult> _handleLogin(String username, String password) async {
+  Future<LoginResult> _handleLogin(
+    String username,
+    String password,
+  ) async {
     if (_isSubmitting || _isRateLimited) {
+      return LoginResult.failure;
+    }
+
+    final controller = widget.authController;
+
+    if (controller == null) {
+      _showNotification(
+        title: 'Authentication unavailable',
+        message: 'The authentication service is not configured.',
+        tone: AuthNotificationTone.error,
+      );
+
       return LoginResult.failure;
     }
 
@@ -263,25 +259,67 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     });
 
     try {
-      // Temporary request simulation.
-      // Replace with the actual awaited backend request.
-      await Future<void>.delayed(_visualRequestDuration);
+      await controller.login(
+        username: username,
+        password: password,
+      );
 
+      return LoginResult.success;
+    } on ApiException catch (error) {
       if (!mounted) return LoginResult.failure;
 
-      final result = _visualLoginResult;
+      if (error.isRateLimited ||
+          error.code == 'too_many_requests') {
+        _startRateLimitCountdown(
+          error.retryAfterSeconds ?? 1,
+        );
 
-      _handleLoginResponse(result);
+        return LoginResult.tooManyActions;
+      }
 
-      return result;
-    } catch (error, stackTrace) {
-      debugPrint('Login request failed: $error');
-      debugPrintStack(stackTrace: stackTrace);
+      if (error.code == 'invalid_credentials' ||
+          error.statusCode == 401) {
+        _handleInvalidCredentials();
 
-      if (mounted) {
+        return LoginResult.invalidCredentials;
+      }
+
+      if (error.isRequestTimeout) {
+        _showNotification(
+          title: 'Request timed out',
+          message: 'The server took too long to respond. '
+              'Please try again.',
+          tone: AuthNotificationTone.warning,
+        );
+
+        return LoginResult.failure;
+      }
+
+      if (error.isNetworkFailure) {
         _showNotification(
           title: 'Connection problem',
-          message: 'Unable to reach the server. Please try again.',
+          message: 'Unable to reach the server. '
+              'Check your connection and try again.',
+          tone: AuthNotificationTone.error,
+        );
+
+        return LoginResult.failure;
+      }
+
+      _showNotification(
+        title: 'Login unavailable',
+        message: 'Unable to complete your login request. '
+            'Please try again later.',
+        tone: AuthNotificationTone.error,
+      );
+
+      return LoginResult.failure;
+    } catch (_) {
+      if (mounted) {
+        _showNotification(
+          title: 'Login failed',
+          message: 'An unexpected error occurred. '
+              'Please try again.',
           tone: AuthNotificationTone.error,
         );
       }
@@ -310,7 +348,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
     _showNotification(
       title: 'Password recovery',
-      message: 'Password recovery is not connected in this prototype.',
+      message: 'Password recovery is not connected yet.',
     );
   }
 
@@ -343,7 +381,6 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
         fit: StackFit.expand,
         children: [
           const AuthAmbientBackground(),
-
           SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -378,7 +415,9 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 380),
+                          constraints: const BoxConstraints(
+                            maxWidth: 380,
+                          ),
                           child: SizedBox(
                             width: double.infinity,
                             child: _LoginCard(
@@ -395,13 +434,11 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                             ),
                           ),
                         ),
-
                         SizedBox(
                           height: isCompact
                               ? FixbackSizes.space6
                               : FixbackSizes.space7,
                         ),
-
                         Text(
                           '© 2026 FIXBACK',
                           textAlign: TextAlign.center,
@@ -417,7 +454,6 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
               },
             ),
           ),
-
           if (_notification != null)
             Positioned(
               top: 0,
@@ -493,7 +529,10 @@ class _LoginCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(FixbackSizes.radiusLarge),
-        border: Border.all(color: colors.borderSubtle, width: 1),
+        border: Border.all(
+          color: colors.borderSubtle,
+          width: 1,
+        ),
         boxShadow: [
           BoxShadow(
             color: colors.shadow,
@@ -512,11 +551,11 @@ class _LoginCard extends StatelessWidget {
             opacity: isLoading ? 0.45 : 1,
             child: AuthBrandHeader(isCompact: isCompact),
           ),
-
           SizedBox(
-            height: isCompact ? FixbackSizes.space2 : FixbackSizes.space3,
+            height: isCompact
+                ? FixbackSizes.space2
+                : FixbackSizes.space3,
           ),
-
           LoginForm(
             key: formKey,
             isCompact: isCompact,
