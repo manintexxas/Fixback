@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS public.refresh_sessions_token_hash_uq;

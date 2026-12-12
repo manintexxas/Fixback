@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS public.users_username_active_ci_uidx;

@@ -1,0 +1,2 @@
+-- Active: 1796614802250@@127.0.0.1@5432@fixback_app
+DROP TABLE IF EXISTS users;

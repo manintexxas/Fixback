@@ -19,6 +19,7 @@ type Config struct {
 	Storage  StorageConfig
 	Upload   UploadConfig
 	Image    ImageConfig
+	Auth     AuthConfig
 }
 
 type AppConfig struct {
@@ -67,8 +68,8 @@ func Load() (Config, error) {
 	cfg := Config{
 
 		App: AppConfig{
-    		Name:        getEnv("APP_NAME", "fixback"),
-    		Environment: getEnv("APP_ENV", "development"),
+			Name:        getEnv("APP_NAME", "fixback"),
+			Environment: getEnv("APP_ENV", "development"),
 		},
 
 		HTTP: HTTPConfig{
@@ -105,7 +106,11 @@ func Load() (Config, error) {
 		},
 	}
 
-	var err error
+	authConfig, err := loadAuthConfig()
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.Auth = authConfig
 
 	if cfg.HTTP.Port, err = getEnvInt("HTTP_PORT", cfg.HTTP.Port); err != nil {
 		return Config{}, err

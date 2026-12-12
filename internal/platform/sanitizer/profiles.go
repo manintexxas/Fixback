@@ -4,6 +4,7 @@ type ProfileName string
 
 const (
 	ProfileAlphaNumericCode6 ProfileName = "alphanumeric_code_6"
+	ProfileUsername          ProfileName = "username"
 )
 
 type CharacterSet uint8
@@ -74,7 +75,18 @@ func DefaultProfiles() map[ProfileName]Profile {
 	code.Rules.MinLength = 6
 	code.Rules.MaxLength = 6
 
+	username := NewProfile(
+		CharacterUppercase |
+			CharacterLowercase |
+			CharacterNumbers |
+			CharacterSymbols,
+	)
+
+	username.Rules.MinLength = 1
+	username.Rules.MaxLength = 64
+
 	return map[ProfileName]Profile{
 		ProfileAlphaNumericCode6: code,
+		ProfileUsername:          username,
 	}
 }

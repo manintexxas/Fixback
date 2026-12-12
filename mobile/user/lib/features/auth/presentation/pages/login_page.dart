@@ -1,0 +1,536 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:fixback_tokens/fixback_tokens.dart';
+
+import '../widgets/auth_ambient_background.dart';
+import '../widgets/auth_brand_header.dart';
+import '../widgets/auth_floating_notfication.dart';
+import '../widgets/login_form.dart';
+
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
+
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
+  // Temporary UI simulation.
+  // Replace with backend response and lockout duration during integration.
+  static const Duration _visualRequestDuration = Duration(milliseconds: 900);
+
+  static const Duration _visualRateLimitDuration = Duration(seconds: 30);
+
+  // Change this value to test other response paths.
+  static const LoginResult _visualLoginResult = LoginResult.tooManyActions;
+
+  final GlobalKey<LoginFormState> _loginFormKey = GlobalKey<LoginFormState>();
+
+  AuthNotificationData? _notification;
+
+  bool _notificationVisible = false;
+  bool _isRateLimited = false;
+  bool _isSubmitting = false;
+
+  int _remainingSeconds = 0;
+
+  DateTime? _rateLimitUntil;
+
+  Timer? _rateLimitTimer;
+  Timer? _autoDismissTimer;
+  Timer? _removeNotificationTimer;
+
+  @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _handleAppResumed();
+    }
+  }
+
+  void _handleAppResumed() {
+    if (!mounted || !_isRateLimited) return;
+
+    _restartRateLimitTicker();
+
+    if (_isRateLimited) {
+      _loginFormKey.currentState?.clearCredentials();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+
+    _rateLimitTimer?.cancel();
+    _autoDismissTimer?.cancel();
+    _removeNotificationTimer?.cancel();
+
+    super.dispose();
+  }
+
+  void _showNotification({
+    required String title,
+    required String message,
+    AuthNotificationTone tone = AuthNotificationTone.info,
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    _autoDismissTimer?.cancel();
+    _removeNotificationTimer?.cancel();
+
+    setState(() {
+      _notification = AuthNotificationData(
+        title: title,
+        message: message,
+        tone: tone,
+        actionLabel: actionLabel,
+        onAction: onAction,
+      );
+
+      _notificationVisible = true;
+    });
+
+    _autoDismissTimer = Timer(const Duration(seconds: 4), _dismissNotification);
+  }
+
+  void _handleInvalidCredentials() {
+    // Keep username and clear password only.
+    _loginFormKey.currentState?.clearPassword();
+
+    _showNotification(
+      title: 'Invalid credentials',
+      message: 'Your username or password is incorrect. Please try again.',
+      tone: AuthNotificationTone.warning,
+    );
+  }
+
+  void _handleLoginResponse(LoginResult result) {
+    switch (result) {
+      case LoginResult.success:
+        _showNotification(
+          title: 'Login successful',
+          message: 'You have signed in successfully.',
+          tone: AuthNotificationTone.success,
+        );
+        return;
+
+      case LoginResult.invalidCredentials:
+        _handleInvalidCredentials();
+        return;
+
+      case LoginResult.tooManyActions:
+        _startRateLimitVisualPreview();
+        return;
+
+      case LoginResult.failure:
+        _showNotification(
+          title: 'Login failed',
+          message: 'Unable to complete your login request. Please try again.',
+          tone: AuthNotificationTone.error,
+        );
+        return;
+    }
+  }
+
+  void _startRateLimitVisualPreview() {
+    _rateLimitTimer?.cancel();
+    _autoDismissTimer?.cancel();
+    _removeNotificationTimer?.cancel();
+
+    final deadline = DateTime.now().add(_visualRateLimitDuration);
+
+    // Clear username, password, and Remember Me immediately.
+    _loginFormKey.currentState?.clearCredentials();
+
+    setState(() {
+      _isRateLimited = true;
+      _rateLimitUntil = deadline;
+      _remainingSeconds = _visualRateLimitDuration.inSeconds;
+
+      _notification = AuthNotificationData(
+        title: 'Too Many Attempts',
+        message: 'Too many login attempts. Please try again later.',
+        tone: AuthNotificationTone.warning,
+        actionLabel: 'Forgot your password?',
+        onAction: _handleForgotPassword,
+      );
+
+      _notificationVisible = true;
+    });
+
+    _restartRateLimitTicker();
+
+    _autoDismissTimer = Timer(const Duration(seconds: 4), _dismissNotification);
+  }
+
+  void _restartRateLimitTicker() {
+    _rateLimitTimer?.cancel();
+
+    _synchronizeRateLimit();
+
+    if (!mounted || !_isRateLimited) return;
+
+    _rateLimitTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _synchronizeRateLimit(),
+    );
+  }
+
+  void _synchronizeRateLimit() {
+    if (!mounted || !_isRateLimited) return;
+
+    final deadline = _rateLimitUntil;
+
+    if (deadline == null) {
+      _finishRateLimitPreview();
+      return;
+    }
+
+    final remainingMilliseconds = deadline
+        .difference(DateTime.now())
+        .inMilliseconds;
+
+    final remaining = remainingMilliseconds <= 0
+        ? 0
+        : (remainingMilliseconds + 999) ~/ 1000;
+
+    if (remaining <= 0) {
+      _finishRateLimitPreview();
+      return;
+    }
+
+    if (_remainingSeconds != remaining) {
+      setState(() {
+        _remainingSeconds = remaining;
+      });
+    }
+  }
+
+  void _finishRateLimitPreview() {
+    if (!mounted) return;
+
+    _rateLimitTimer?.cancel();
+    _rateLimitUntil = null;
+
+    // Ensure both controllers are empty before unlocking the form.
+    _loginFormKey.currentState?.clearCredentials();
+
+    setState(() {
+      _isRateLimited = false;
+      _remainingSeconds = 0;
+    });
+
+    if (_notification?.title == 'Too Many Attempts') {
+      _dismissNotification();
+    }
+  }
+
+  void _dismissNotification() {
+    _autoDismissTimer?.cancel();
+
+    if (!_notificationVisible) return;
+
+    setState(() {
+      _notificationVisible = false;
+    });
+
+    _removeNotificationTimer?.cancel();
+
+    _removeNotificationTimer = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted || _notificationVisible) return;
+
+      setState(() {
+        _notification = null;
+      });
+    });
+  }
+
+  Future<LoginResult> _handleLogin(String username, String password) async {
+    if (_isSubmitting || _isRateLimited) {
+      return LoginResult.failure;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+    });
+
+    try {
+      // Temporary request simulation.
+      // Replace with the actual awaited backend request.
+      await Future<void>.delayed(_visualRequestDuration);
+
+      if (!mounted) return LoginResult.failure;
+
+      final result = _visualLoginResult;
+
+      _handleLoginResponse(result);
+
+      return result;
+    } catch (error, stackTrace) {
+      debugPrint('Login request failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+
+      if (mounted) {
+        _showNotification(
+          title: 'Connection problem',
+          message: 'Unable to reach the server. Please try again.',
+          tone: AuthNotificationTone.error,
+        );
+      }
+
+      return LoginResult.failure;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+        });
+      }
+    }
+  }
+
+  void _handleSignUp() {
+    if (_isSubmitting || _isRateLimited) return;
+
+    _showNotification(
+      title: 'Sign up unavailable',
+      message: 'Account registration is not available yet.',
+    );
+  }
+
+  void _handleForgotPassword() {
+    if (_isSubmitting) return;
+
+    _showNotification(
+      title: 'Password recovery',
+      message: 'Password recovery is not connected in this prototype.',
+    );
+  }
+
+  void _handleGoogleSignIn() {
+    if (_isSubmitting || _isRateLimited) return;
+
+    _showNotification(
+      title: 'Google sign-in',
+      message: 'Google authentication is not connected yet.',
+    );
+  }
+
+  void _handleAppleSignIn() {
+    if (_isSubmitting || _isRateLimited) return;
+
+    _showNotification(
+      title: 'Apple sign-in',
+      message: 'Apple authentication is not connected yet.',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = FixbackColors.of(context);
+
+    return Scaffold(
+      backgroundColor: colors.canvas,
+      resizeToAvoidBottomInset: true,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          const AuthAmbientBackground(),
+
+          SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final isCompact = constraints.maxHeight < 680;
+
+                final horizontalPadding = constraints.maxWidth < 360
+                    ? FixbackSizes.space3
+                    : FixbackSizes.space4;
+
+                final verticalPadding = isCompact
+                    ? FixbackSizes.space2
+                    : FixbackSizes.space4;
+
+                final minimumContentHeight =
+                    (constraints.maxHeight - verticalPadding * 2)
+                        .clamp(0.0, double.infinity)
+                        .toDouble();
+
+                return SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: horizontalPadding,
+                    vertical: verticalPadding,
+                  ),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: minimumContentHeight,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 380),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: _LoginCard(
+                              isCompact: isCompact,
+                              formKey: _loginFormKey,
+                              isLoading: _isSubmitting,
+                              isRateLimited: _isRateLimited,
+                              remainingSeconds: _remainingSeconds,
+                              onLogin: _handleLogin,
+                              onSignUp: _handleSignUp,
+                              onForgotPassword: _handleForgotPassword,
+                              onGoogleSignIn: _handleGoogleSignIn,
+                              onAppleSignIn: _handleAppleSignIn,
+                            ),
+                          ),
+                        ),
+
+                        SizedBox(
+                          height: isCompact
+                              ? FixbackSizes.space6
+                              : FixbackSizes.space7,
+                        ),
+
+                        Text(
+                          '© 2026 FIXBACK',
+                          textAlign: TextAlign.center,
+                          style: FixbackTypography.labelSmallStyle.copyWith(
+                            color: colors.textSecondary,
+                            letterSpacing: 0.3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+
+          if (_notification != null)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: SafeArea(
+                bottom: false,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: FixbackSizes.space3,
+                        vertical: FixbackSizes.space2,
+                      ),
+                      child: AbsorbPointer(
+                        absorbing: _isSubmitting,
+                        child: AuthFloatingNotification(
+                          key: ValueKey(_notification),
+                          data: _notification!,
+                          visible: _notificationVisible,
+                          onDismiss: _dismissNotification,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LoginCard extends StatelessWidget {
+  const _LoginCard({
+    required this.isCompact,
+    required this.formKey,
+    required this.isLoading,
+    required this.isRateLimited,
+    required this.remainingSeconds,
+    required this.onLogin,
+    required this.onSignUp,
+    required this.onForgotPassword,
+    required this.onGoogleSignIn,
+    required this.onAppleSignIn,
+  });
+
+  final bool isCompact;
+
+  final GlobalKey<LoginFormState> formKey;
+
+  final bool isLoading;
+  final bool isRateLimited;
+  final int remainingSeconds;
+
+  final LoginSubmitCallback onLogin;
+
+  final VoidCallback onSignUp;
+  final VoidCallback onForgotPassword;
+  final VoidCallback onGoogleSignIn;
+  final VoidCallback onAppleSignIn;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = FixbackColors.of(context);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(FixbackSizes.space4),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(FixbackSizes.radiusLarge),
+        border: Border.all(color: colors.borderSubtle, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: colors.shadow,
+            blurRadius: 24,
+            spreadRadius: -7,
+            offset: const Offset(0, 9),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AnimatedOpacity(
+            duration: const Duration(milliseconds: 160),
+            opacity: isLoading ? 0.45 : 1,
+            child: AuthBrandHeader(isCompact: isCompact),
+          ),
+
+          SizedBox(
+            height: isCompact ? FixbackSizes.space2 : FixbackSizes.space3,
+          ),
+
+          LoginForm(
+            key: formKey,
+            isCompact: isCompact,
+            isLoading: isLoading,
+            isRateLimited: isRateLimited,
+            remainingSeconds: remainingSeconds,
+            onLogin: onLogin,
+            onSignUp: onSignUp,
+            onForgotPassword: onForgotPassword,
+            onGoogleSignIn: onGoogleSignIn,
+            onAppleSignIn: onAppleSignIn,
+          ),
+        ],
+      ),
+    );
+  }
+}
