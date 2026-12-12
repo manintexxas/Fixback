@@ -23,23 +23,31 @@ func NewLoginService(
 
 	usernameValidator, err := sanitizer.NewUsernameValidator()
 	if err != nil {
-		return nil, nil, fmt.Errorf("initialize username validator: %w", err)
+		return nil, nil, fmt.Errorf(
+			"initialize username validator: %w",
+			err,
+		)
 	}
 
 	repository := postgres.NewAuthRepository(pool)
 	passwordManager := password.NewArgon2id()
 	authLogger := logger.New(environment)
+
 	authMetrics := observability.NewAuthMetrics()
+	loginMetrics := observability.NewLoginMetricsAdapter(authMetrics)
 
 	loginService, err := auth.NewLoginService(
 		repository,
 		passwordManager,
 		usernameValidator,
 		authLogger,
-		authMetrics,
+		loginMetrics,
 	)
 	if err != nil {
-		return nil, nil, fmt.Errorf("initialize login service: %w", err)
+		return nil, nil, fmt.Errorf(
+			"initialize login service: %w",
+			err,
+		)
 	}
 
 	return loginService, authMetrics, nil

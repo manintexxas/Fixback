@@ -35,18 +35,20 @@ func main() {
 }
 
 func run() error {
-	// Load application configuration.
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	// Validate authentication secrets before starting the application.
 	if err := cfg.Auth.Validate(); err != nil {
 		return fmt.Errorf("validate authentication secrets: %w", err)
 	}
 
-	// Initialize database connection.
+	rateLimitSettings, err := config.LoadLoginRateLimitConfig()
+	if err != nil {
+		return fmt.Errorf("load login rate limit config: %w", err)
+	}
+
 	dbCtx, cancelDB := context.WithTimeout(
 		context.Background(),
 		10*time.Second,
@@ -74,7 +76,6 @@ func run() error {
 		currentUser,
 	)
 
-	// Preserve existing Location delivery handlers.
 	locationMux := http.NewServeMux()
 
 	mockConfig, mockEnabled, err := mockgps.LoadConfigFromEnv()
@@ -121,10 +122,11 @@ func run() error {
 		return fmt.Errorf("register location API: %w", err)
 	}
 
-	// Initialize logger.
 	appLogger := platformlogger.New(cfg.App.Environment)
 
-	// Initialize username validator.
+	loginMetrics := observability.NewAuthMetrics()
+	loginServiceMetrics := observability.NewLoginMetricsAdapter(loginMetrics)
+
 	usernameValidator, err := sanitizer.NewUsernameValidator()
 	if err != nil {
 		return fmt.Errorf(
@@ -133,22 +135,42 @@ func run() error {
 		)
 	}
 
-	// Initialize login metrics.
-	loginMetrics := observability.NewAuthMetrics()
-
-	// Initialize existing Batch 2 login service.
 	loginService, err := appauth.NewLoginService(
 		postgres.NewAuthRepository(pool),
 		password.NewArgon2id(),
 		usernameValidator,
 		appLogger,
-		loginMetrics,
+		loginServiceMetrics,
 	)
 	if err != nil {
 		return fmt.Errorf("initialize login service: %w", err)
 	}
 
-	// Initialize access JWT manager.
+	rateLimiterConfig := appauth.LoginRateLimitConfig{
+		PairLimit:    rateLimitSettings.PairLimit,
+		PairWindow:   rateLimitSettings.PairWindow,
+		PairCooldown: rateLimitSettings.PairCooldown,
+
+		IPLimit:        rateLimitSettings.IPLimit,
+		IPWindow:       rateLimitSettings.IPWindow,
+		IPBaseCooldown: rateLimitSettings.IPBaseCooldown,
+		IPMaxCooldown:  rateLimitSettings.IPMaxCooldown,
+
+		IPEscalationReset: rateLimitSettings.IPEscalationReset,
+
+		CleanupInterval: rateLimitSettings.CleanupInterval,
+		MaxEntries:      rateLimitSettings.MaxEntries,
+	}
+
+	loginRateLimiter, err := appauth.NewInMemoryLoginRateLimiter(
+		rateLimiterConfig,
+		appLogger,
+		loginMetrics,
+	)
+	if err != nil {
+		return fmt.Errorf("initialize login rate limiter: %w", err)
+	}
+
 	accessTokens, err := token.NewJWTManager(
 		cfg.Auth.JWTSigningKey,
 		"fixback",
@@ -161,7 +183,6 @@ func run() error {
 		)
 	}
 
-	// Initialize refresh token manager.
 	refreshTokens, err := token.NewRefreshTokenManager(
 		cfg.Auth.RefreshTokenPepper,
 	)
@@ -172,7 +193,6 @@ func run() error {
 		)
 	}
 
-	// Initialize persistent session service.
 	sessionService, err := appauth.NewSessionService(
 		postgres.NewSessionRepository(pool),
 		accessTokens,
@@ -186,19 +206,18 @@ func run() error {
 		)
 	}
 
-	// Initialize the existing API router.
-	// Location routes remain available through the legacy handler.
 	apiHandler := apirouter.New(
 		cfg.App.Environment,
 		locationMux,
 		pool,
 	)
 
-	// Register authentication routes on the same Gin engine.
 	authAPI, err := authhandler.NewAuthHandler(
 		loginService,
 		sessionService,
 		accessTokens,
+		loginRateLimiter,
+		loginMetrics,
 		appLogger,
 	)
 	if err != nil {
@@ -210,14 +229,12 @@ func run() error {
 
 	authAPI.RegisterRoutes(apiHandler)
 
-	// Preserve Development CORS.
 	var serverHandler http.Handler = apiHandler
 
 	if cfg.App.Environment == "development" {
 		serverHandler = withDevelopmentCORS(apiHandler)
 	}
 
-	// Initialize HTTP server.
 	server := &http.Server{
 		Addr: net.JoinHostPort(
 			cfg.HTTP.Host,
@@ -229,7 +246,6 @@ func run() error {
 		IdleTimeout:  cfg.HTTP.IdleTimeout,
 	}
 
-	// Handle graceful shutdown.
 	serverCtx, stop := signal.NotifyContext(
 		context.Background(),
 		os.Interrupt,

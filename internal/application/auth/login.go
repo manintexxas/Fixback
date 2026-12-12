@@ -59,6 +59,7 @@ type LoginMetrics interface {
 		validation time.Duration,
 		repository time.Duration,
 		password time.Duration,
+		normalize time.Duration,
 	)
 }
 
@@ -121,10 +122,11 @@ func (s *LoginService) Authenticate(
 	started := time.Now()
 
 	var (
-		validationDuration time.Duration
-		repositoryDuration time.Duration
-		passwordDuration   time.Duration
-		violationCount     int
+		normalizationDuration time.Duration
+		validationDuration    time.Duration
+		repositoryDuration    time.Duration
+		passwordDuration      time.Duration
+		violationCount        int
 	)
 
 	outcome := outcomeInternal
@@ -141,6 +143,7 @@ func (s *LoginService) Authenticate(
 				validationDuration,
 				repositoryDuration,
 				passwordDuration,
+				normalizationDuration,
 			)
 		}
 
@@ -149,6 +152,7 @@ func (s *LoginService) Authenticate(
 			outcome,
 			reason,
 			totalDuration,
+			normalizationDuration,
 			validationDuration,
 			repositoryDuration,
 			passwordDuration,
@@ -165,10 +169,16 @@ func (s *LoginService) Authenticate(
 		return identity.User{}, ErrInvalidCredentials
 	}
 
+	normalizationStarted := time.Now()
+
+	canonicalUsername := identity.NormalizeUsername(username)
+
+	normalizationDuration = time.Since(normalizationStarted)
+
 	validationStarted := time.Now()
 
 	validUsername, violations, err :=
-		s.usernames.ValidateUsername(username)
+		s.usernames.ValidateUsername(canonicalUsername)
 
 	validationDuration = time.Since(validationStarted)
 	violationCount = violations
@@ -192,7 +202,7 @@ func (s *LoginService) Authenticate(
 
 	repositoryStarted := time.Now()
 
-	user, err := s.users.FindByUsername(ctx, username)
+	user, err := s.users.FindByUsername(ctx, canonicalUsername)
 
 	repositoryDuration = time.Since(repositoryStarted)
 
@@ -260,6 +270,7 @@ func (s *LoginService) logResult(
 	outcome string,
 	reason string,
 	total time.Duration,
+	normalization time.Duration,
 	validation time.Duration,
 	repository time.Duration,
 	password time.Duration,
@@ -288,6 +299,7 @@ func (s *LoginService) logResult(
 		"username_length_runes", usernameRunes,
 		"username_validation_violations", violations,
 		"duration_ms", float64(total.Microseconds()) / 1000,
+		"username_normalization_duration_ms", float64(normalization.Microseconds()) / 1000,
 		"validation_duration_ms", float64(validation.Microseconds()) / 1000,
 		"repository_duration_ms", float64(repository.Microseconds()) / 1000,
 		"password_verification_duration_ms", float64(password.Microseconds()) / 1000,
