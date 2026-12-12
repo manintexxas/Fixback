@@ -19,8 +19,14 @@ type batch2UserRepositoryMock struct {
 	usernames []string
 }
 
-func newBatch2UserRepositoryMock(user identity.User, err error) *batch2UserRepositoryMock {
-	return &batch2UserRepositoryMock{user: user, err: err}
+func newBatch2UserRepositoryMock(
+	user identity.User,
+	err error,
+) *batch2UserRepositoryMock {
+	return &batch2UserRepositoryMock{
+		user: user,
+		err:  err,
+	}
 }
 
 func (m *batch2UserRepositoryMock) FindByUsername(
@@ -28,10 +34,13 @@ func (m *batch2UserRepositoryMock) FindByUsername(
 	username string,
 ) (identity.User, error) {
 	m.mu.Lock()
+
 	m.calls++
 	m.usernames = append(m.usernames, username)
+
 	user := m.user
 	err := m.err
+
 	m.mu.Unlock()
 
 	if ctxErr := ctx.Err(); ctxErr != nil {
@@ -76,21 +85,33 @@ func newBatch2PasswordManagerMock() *batch2PasswordManagerMock {
 	}
 }
 
-func (m *batch2PasswordManagerMock) Hash(plain string) (string, error) {
+func (m *batch2PasswordManagerMock) Hash(
+	plain string,
+) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	m.hashCalls++
+
 	return m.hashResult, m.hashErr
 }
 
-func (m *batch2PasswordManagerMock) Verify(encoded, plain string) (bool, error) {
+func (m *batch2PasswordManagerMock) Verify(
+	encoded string,
+	plain string,
+) (bool, error) {
 	m.mu.Lock()
-	m.verifyCalls = append(m.verifyCalls, batch2PasswordVerifyCall{
-		encoded: encoded,
-		plain:   plain,
-	})
+
+	m.verifyCalls = append(
+		m.verifyCalls,
+		batch2PasswordVerifyCall{
+			encoded: encoded,
+			plain:   plain,
+		},
+	)
+
 	verifyFn := m.verifyFn
+
 	m.mu.Unlock()
 
 	if verifyFn == nil {
@@ -100,11 +121,17 @@ func (m *batch2PasswordManagerMock) Verify(encoded, plain string) (bool, error) 
 	return verifyFn(encoded, plain)
 }
 
-func (m *batch2PasswordManagerMock) snapshot() (int, []batch2PasswordVerifyCall) {
+func (m *batch2PasswordManagerMock) snapshot() (
+	int,
+	[]batch2PasswordVerifyCall,
+) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	return m.hashCalls, append([]batch2PasswordVerifyCall(nil), m.verifyCalls...)
+	return m.hashCalls, append(
+		[]batch2PasswordVerifyCall(nil),
+		m.verifyCalls...,
+	)
 }
 
 type batch2UsernamePolicyMock struct {
@@ -121,12 +148,15 @@ func newBatch2UsernamePolicyMock() *batch2UsernamePolicyMock {
 	return &batch2UsernamePolicyMock{valid: true}
 }
 
-func (m *batch2UsernamePolicyMock) ValidateUsername(input string) (bool, int, error) {
+func (m *batch2UsernamePolicyMock) ValidateUsername(
+	input string,
+) (bool, int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
 	m.calls++
 	m.inputs = append(m.inputs, input)
+
 	return m.valid, m.violations, m.err
 }
 
@@ -138,12 +168,13 @@ func (m *batch2UsernamePolicyMock) snapshot() (int, []string) {
 }
 
 type batch2MetricsCall struct {
-	outcome    string
-	reason     string
-	total      time.Duration
-	validation time.Duration
-	repository time.Duration
-	password   time.Duration
+	outcome       string
+	reason        string
+	total         time.Duration
+	normalization time.Duration
+	validation    time.Duration
+	repository    time.Duration
+	password      time.Duration
 }
 
 type batch2LoginMetricsSpy struct {
@@ -155,6 +186,7 @@ func (m *batch2LoginMetricsSpy) RecordLogin(
 	outcome string,
 	reason string,
 	total time.Duration,
+	normalization time.Duration,
 	validation time.Duration,
 	repository time.Duration,
 	password time.Duration,
@@ -162,14 +194,18 @@ func (m *batch2LoginMetricsSpy) RecordLogin(
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
-	m.calls = append(m.calls, batch2MetricsCall{
-		outcome:    outcome,
-		reason:     reason,
-		total:      total,
-		validation: validation,
-		repository: repository,
-		password:   password,
-	})
+	m.calls = append(
+		m.calls,
+		batch2MetricsCall{
+			outcome:       outcome,
+			reason:        reason,
+			total:         total,
+			normalization: normalization,
+			validation:    validation,
+			repository:    repository,
+			password:      password,
+		},
+	)
 }
 
 func (m *batch2LoginMetricsSpy) snapshot() []batch2MetricsCall {
@@ -191,7 +227,7 @@ type batch2LoginHarness struct {
 func newBatch2LoginHarness() (*batch2LoginHarness, error) {
 	user := identity.User{
 		ID:           "batch-2-user-id",
-		Username:     "OriginalCaseUser",
+		Username:     "originalcaseuser",
 		PasswordHash: "batch-2-stored-password-hash",
 		Status:       identity.AccountStatusActive,
 	}
@@ -204,9 +240,14 @@ func newBatch2LoginHarness() (*batch2LoginHarness, error) {
 		logBuffer: &bytes.Buffer{},
 	}
 
-	logger := slog.New(slog.NewTextHandler(h.logBuffer, &slog.HandlerOptions{
-		Level: slog.LevelDebug,
-	}))
+	logger := slog.New(
+		slog.NewTextHandler(
+			h.logBuffer,
+			&slog.HandlerOptions{
+				Level: slog.LevelDebug,
+			},
+		),
+	)
 
 	service, err := auth.NewLoginService(
 		h.users,
@@ -220,5 +261,6 @@ func newBatch2LoginHarness() (*batch2LoginHarness, error) {
 	}
 
 	h.service = service
+
 	return h, nil
 }
