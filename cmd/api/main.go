@@ -49,6 +49,29 @@ func run() error {
 		return fmt.Errorf("load login rate limit config: %w", err)
 	}
 
+	authTimeoutSettings, err := config.LoadAuthTimeoutConfig()
+	if err != nil {
+		return fmt.Errorf("load authentication timeout config: %w", err)
+	}
+
+	if err := authTimeoutSettings.ValidateHTTPWriteTimeout(
+		cfg.HTTP.WriteTimeout,
+	); err != nil {
+		return fmt.Errorf(
+			"validate authentication write timeout configuration: %w",
+			err,
+		)
+	}
+
+	if err := authTimeoutSettings.ValidateShutdownTimeout(
+		cfg.HTTP.ShutdownTimeout,
+	); err != nil {
+		return fmt.Errorf(
+			"validate authentication shutdown timeout configuration: %w",
+			err,
+		)
+	}
+
 	dbCtx, cancelDB := context.WithTimeout(
 		context.Background(),
 		10*time.Second,
@@ -126,6 +149,7 @@ func run() error {
 
 	loginMetrics := observability.NewAuthMetrics()
 	loginServiceMetrics := observability.NewLoginMetricsAdapter(loginMetrics)
+	authRequestMetrics := observability.NewAuthRequestMetrics(loginMetrics)
 
 	usernameValidator, err := sanitizer.NewUsernameValidator()
 	if err != nil {
@@ -217,8 +241,9 @@ func run() error {
 		sessionService,
 		accessTokens,
 		loginRateLimiter,
-		loginMetrics,
+		authRequestMetrics,
 		appLogger,
+		authTimeoutSettings.RequestTimeout,
 	)
 	if err != nil {
 		return fmt.Errorf(
@@ -274,7 +299,20 @@ func run() error {
 		defer cancel()
 
 		if err := server.Shutdown(shutdownCtx); err != nil {
-			return fmt.Errorf("shutdown HTTP server: %w", err)
+			// Shutdown stops accepting new connections but may leave active
+			// handlers running after its deadline. Force-close those connections
+			// so their request contexts are canceled before dependencies close.
+			if closeErr := server.Close(); closeErr != nil {
+				return errors.Join(
+					fmt.Errorf("graceful HTTP shutdown: %w", err),
+					fmt.Errorf("force-close HTTP server: %w", closeErr),
+				)
+			}
+
+			return fmt.Errorf(
+				"graceful HTTP shutdown timed out; active connections were force-closed: %w",
+				err,
+			)
 		}
 
 		log.Println("API server stopped")

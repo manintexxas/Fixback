@@ -17,6 +17,8 @@ var (
 	ErrSessionUnavailable  = errors.New("session service unavailable")
 )
 
+const interruptedSessionCleanupTimeout = 2 * time.Second
+
 type NewSessionRecord struct {
 	ID        string
 	UserID    string
@@ -109,6 +111,10 @@ func (s *SessionService) Start(
 	ctx context.Context,
 	userID string,
 ) (TokenPair, error) {
+	if err := ctx.Err(); err != nil {
+		return TokenPair{}, err
+	}
+
 	if userID == "" {
 		return TokenPair{}, ErrSessionUnavailable
 	}
@@ -117,25 +123,46 @@ func (s *SessionService) Start(
 
 	sessionID, err := newSessionID()
 	if err != nil {
-		return TokenPair{}, fmt.Errorf("%w: create session ID: %v", ErrSessionUnavailable, err)
+		return TokenPair{}, fmt.Errorf(
+			"%w: create session ID: %v",
+			ErrSessionUnavailable,
+			err,
+		)
 	}
 
 	familyID, err := newSessionID()
 	if err != nil {
-		return TokenPair{}, fmt.Errorf("%w: create session family ID: %v", ErrSessionUnavailable, err)
+		return TokenPair{}, fmt.Errorf(
+			"%w: create session family ID: %v",
+			ErrSessionUnavailable,
+			err,
+		)
 	}
 
 	tokenID, err := newSessionID()
 	if err != nil {
-		return TokenPair{}, fmt.Errorf("%w: create access token ID: %v", ErrSessionUnavailable, err)
+		return TokenPair{}, fmt.Errorf(
+			"%w: create access token ID: %v",
+			ErrSessionUnavailable,
+			err,
+		)
 	}
 
 	refreshToken, refreshHash, err := s.refresh.Generate()
 	if err != nil {
-		return TokenPair{}, fmt.Errorf("%w: create refresh token: %v", ErrSessionUnavailable, err)
+		return TokenPair{}, fmt.Errorf(
+			"%w: create refresh token: %v",
+			ErrSessionUnavailable,
+			err,
+		)
 	}
 
-	accessToken := s.access.Issue(userID, familyID, tokenID, now)
+	accessToken := s.access.Issue(
+		userID,
+		familyID,
+		tokenID,
+		now,
+	)
 
 	record := NewSessionRecord{
 		ID:        sessionID,
@@ -145,10 +172,37 @@ func (s *SessionService) Start(
 		CreatedAt: now,
 	}
 
+	if err := ctx.Err(); err != nil {
+		return TokenPair{}, err
+	}
+
 	if err := s.repository.Create(ctx, record); err != nil {
 		if errors.Is(err, ErrAccountInactive) {
 			return TokenPair{}, ErrAccountInactive
 		}
+
+		if isContextTermination(err) || ctx.Err() != nil {
+			s.revokePossiblyCommittedSession(
+				ctx,
+				refreshHash,
+				"SESSION_CREATE_INTERRUPTED",
+			)
+
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return TokenPair{}, ctxErr
+			}
+
+			return TokenPair{}, err
+		}
+
+		// A connection failure during COMMIT can leave the outcome ambiguous.
+		// Revoking by the generated hash is safe: it is a no-op if no row was
+		// committed, and it prevents an unreachable session if it was.
+		s.revokePossiblyCommittedSession(
+			ctx,
+			refreshHash,
+			"SESSION_CREATE_UNCERTAIN_RESULT",
+		)
 
 		s.logger.ErrorContext(
 			ctx,
@@ -157,6 +211,16 @@ func (s *SessionService) Start(
 		)
 
 		return TokenPair{}, ErrSessionUnavailable
+	}
+
+	if err := ctx.Err(); err != nil {
+		s.revokePossiblyCommittedSession(
+			ctx,
+			refreshHash,
+			"SESSION_CREATE_RESPONSE_INTERRUPTED",
+		)
+
+		return TokenPair{}, err
 	}
 
 	s.logger.InfoContext(
@@ -173,6 +237,10 @@ func (s *SessionService) Refresh(
 	ctx context.Context,
 	currentRefreshToken string,
 ) (TokenPair, error) {
+	if err := ctx.Err(); err != nil {
+		return TokenPair{}, err
+	}
+
 	currentHash, err := s.refresh.Hash(currentRefreshToken)
 	if err != nil {
 		return TokenPair{}, ErrInvalidRefreshToken
@@ -182,17 +250,33 @@ func (s *SessionService) Refresh(
 
 	nextID, err := newSessionID()
 	if err != nil {
-		return TokenPair{}, fmt.Errorf("%w: create rotated session ID: %v", ErrSessionUnavailable, err)
+		return TokenPair{}, fmt.Errorf(
+			"%w: create rotated session ID: %v",
+			ErrSessionUnavailable,
+			err,
+		)
 	}
 
 	tokenID, err := newSessionID()
 	if err != nil {
-		return TokenPair{}, fmt.Errorf("%w: create access token ID: %v", ErrSessionUnavailable, err)
+		return TokenPair{}, fmt.Errorf(
+			"%w: create access token ID: %v",
+			ErrSessionUnavailable,
+			err,
+		)
 	}
 
 	nextRefreshToken, nextRefreshHash, err := s.refresh.Generate()
 	if err != nil {
-		return TokenPair{}, fmt.Errorf("%w: create rotated refresh token: %v", ErrSessionUnavailable, err)
+		return TokenPair{}, fmt.Errorf(
+			"%w: create rotated refresh token: %v",
+			ErrSessionUnavailable,
+			err,
+		)
+	}
+
+	if err := ctx.Err(); err != nil {
+		return TokenPair{}, err
 	}
 
 	identity, err := s.repository.Rotate(
@@ -203,6 +287,20 @@ func (s *SessionService) Refresh(
 		now,
 	)
 	if err != nil {
+		if isContextTermination(err) || ctx.Err() != nil {
+			s.revokePossiblyCommittedSession(
+				ctx,
+				nextRefreshHash,
+				"SESSION_REFRESH_INTERRUPTED",
+			)
+
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return TokenPair{}, ctxErr
+			}
+
+			return TokenPair{}, err
+		}
+
 		switch {
 		case errors.Is(err, ErrInvalidRefreshToken):
 			return TokenPair{}, ErrInvalidRefreshToken
@@ -214,19 +312,39 @@ func (s *SessionService) Refresh(
 				"user_id", identity.UserID,
 				"session_family_id", identity.FamilyID,
 			)
+
 			return TokenPair{}, ErrRefreshTokenReuse
 
 		case errors.Is(err, ErrAccountInactive):
 			return TokenPair{}, ErrAccountInactive
 
 		default:
+			// A transport failure during COMMIT may have persisted the rotated
+			// token even when the client did not receive the acknowledgement.
+			s.revokePossiblyCommittedSession(
+				ctx,
+				nextRefreshHash,
+				"SESSION_REFRESH_UNCERTAIN_RESULT",
+			)
+
 			s.logger.ErrorContext(
 				ctx,
 				"auth.session.refresh_failed",
 				"reason_code", "SESSION_REFRESH_FAILED",
 			)
+
 			return TokenPair{}, ErrSessionUnavailable
 		}
+	}
+
+	if err := ctx.Err(); err != nil {
+		s.revokePossiblyCommittedSession(
+			ctx,
+			nextRefreshHash,
+			"SESSION_REFRESH_RESPONSE_INTERRUPTED",
+		)
+
+		return TokenPair{}, err
 	}
 
 	accessToken := s.access.Issue(
@@ -235,6 +353,16 @@ func (s *SessionService) Refresh(
 		tokenID,
 		now,
 	)
+
+	if err := ctx.Err(); err != nil {
+		s.revokePossiblyCommittedSession(
+			ctx,
+			nextRefreshHash,
+			"SESSION_REFRESH_RESPONSE_INTERRUPTED",
+		)
+
+		return TokenPair{}, err
+	}
 
 	s.logger.InfoContext(
 		ctx,
@@ -252,9 +380,17 @@ func (s *SessionService) Logout(
 	ctx context.Context,
 	refreshToken string,
 ) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	tokenHash, err := s.refresh.Hash(refreshToken)
 	if err != nil {
 		return nil
+	}
+
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 
 	if err := s.repository.RevokeByTokenHash(
@@ -262,11 +398,20 @@ func (s *SessionService) Logout(
 		tokenHash,
 		time.Now().UTC(),
 	); err != nil {
+		if isContextTermination(err) || ctx.Err() != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return ctxErr
+			}
+
+			return err
+		}
+
 		s.logger.ErrorContext(
 			ctx,
 			"auth.session.logout_failed",
 			"reason_code", "SESSION_LOGOUT_FAILED",
 		)
+
 		return ErrSessionUnavailable
 	}
 
@@ -277,6 +422,10 @@ func (s *SessionService) LogoutAll(
 	ctx context.Context,
 	userID string,
 ) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	if userID == "" {
 		return ErrSessionUnavailable
 	}
@@ -286,11 +435,20 @@ func (s *SessionService) LogoutAll(
 		userID,
 		time.Now().UTC(),
 	); err != nil {
+		if isContextTermination(err) || ctx.Err() != nil {
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return ctxErr
+			}
+
+			return err
+		}
+
 		s.logger.ErrorContext(
 			ctx,
 			"auth.session.logout_all_failed",
 			"reason_code", "SESSION_LOGOUT_ALL_FAILED",
 		)
+
 		return ErrSessionUnavailable
 	}
 
@@ -301,6 +459,35 @@ func (s *SessionService) LogoutAll(
 	)
 
 	return nil
+}
+
+func (s *SessionService) revokePossiblyCommittedSession(
+	requestCtx context.Context,
+	tokenHash []byte,
+	reasonCode string,
+) {
+	cleanupCtx, cancel := context.WithTimeout(
+		context.WithoutCancel(requestCtx),
+		interruptedSessionCleanupTimeout,
+	)
+	defer cancel()
+
+	if err := s.repository.RevokeByTokenHash(
+		cleanupCtx,
+		tokenHash,
+		time.Now().UTC(),
+	); err != nil {
+		s.logger.ErrorContext(
+			cleanupCtx,
+			"auth.session.interrupted_operation_cleanup_failed",
+			"reason_code", reasonCode,
+		)
+	}
+}
+
+func isContextTermination(err error) bool {
+	return errors.Is(err, context.Canceled) ||
+		errors.Is(err, context.DeadlineExceeded)
 }
 
 func (s *SessionService) newTokenPair(

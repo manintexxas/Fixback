@@ -140,10 +140,10 @@ func (s *LoginService) Authenticate(
 				outcome,
 				reason,
 				totalDuration,
+				normalizationDuration,
 				validationDuration,
 				repositoryDuration,
 				passwordDuration,
-				normalizationDuration,
 			)
 		}
 
