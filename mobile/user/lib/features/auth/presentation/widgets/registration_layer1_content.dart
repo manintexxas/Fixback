@@ -63,7 +63,6 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
     return _isValidEmailSyntax(_emailController.text.trim());
   }
 
-  // Empty or invalid email must not enable Continue.
   bool get _canContinue {
     return _isEmailValid && !_isProcessing;
   }
@@ -431,7 +430,7 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
                           'CONTINUE',
                           key: const ValueKey('registration-continue-label'),
                           style: FixbackTypography.labelLargeStyle.copyWith(
-                            color: _canContinue
+                            color: (_canContinue || _isProcessing)
                                 ? theme.colorScheme.onPrimary
                                 : colors.textSecondary,
                             letterSpacing: 0.5,
@@ -486,7 +485,9 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
           enabled: !_isProcessing,
           onChanged: _handleEmailChanged,
           onFieldSubmitted: (_) {
-            unawaited(_handleContinue());
+            if (_canContinue) {
+              unawaited(_handleContinue());
+            }
           },
         ),
 

@@ -63,7 +63,7 @@ class AuthEmailField extends StatelessWidget {
               minLines: 1,
               maxLines: 1,
               expands: false,
-              inputFormatters: [LengthLimitingTextInputFormatter(254)],
+              inputFormatters: const [_LowercaseEmailFormatter()],
               onChanged: onChanged,
               onSubmitted: onFieldSubmitted,
               style: FixbackTypography.bodyMediumStyle.copyWith(
@@ -94,6 +94,50 @@ class AuthEmailField extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _LowercaseEmailFormatter extends TextInputFormatter {
+  const _LowercaseEmailFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    // Avoid modifying an active IME composing region.
+    if (!newValue.composing.isCollapsed) {
+      return newValue;
+    }
+
+    final lowerText = newValue.text.toLowerCase();
+
+    if (lowerText == newValue.text) {
+      return newValue;
+    }
+
+    int mapOffset(int offset) {
+      if (offset < 0) {
+        return lowerText.length;
+      }
+
+      final safeOffset = offset.clamp(0, newValue.text.length).toInt();
+
+      return newValue.text.substring(0, safeOffset).toLowerCase().length;
+    }
+
+    final selection = newValue.selection;
+
+    return newValue.copyWith(
+      text: lowerText,
+      selection: TextSelection(
+        baseOffset: mapOffset(selection.baseOffset),
+        extentOffset: mapOffset(selection.extentOffset),
+        affinity: selection.affinity,
+        isDirectional: selection.isDirectional,
+      ),
+      composing: TextRange.empty,
     );
   }
 }
