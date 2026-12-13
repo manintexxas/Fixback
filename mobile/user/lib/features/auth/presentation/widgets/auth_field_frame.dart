@@ -79,7 +79,7 @@ class AuthFieldFrame extends StatelessWidget {
                   ),
                 ),
               ),
-              if (labelAction != null) labelAction!,
+              ?labelAction,
             ],
           ),
         ),

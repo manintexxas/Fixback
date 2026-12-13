@@ -17,6 +17,8 @@ import '../widgets/registration_otp_debug_fixture.dart';
 import '../widgets/forgot_account_layer1_content.dart';
 import '../widgets/forgot_account_layer2_content.dart';
 import '../widgets/forgot_account_otp_debug_fixture.dart';
+import '../widgets/forgot_account_layer3_content.dart';
+import '../widgets/forgot_account_layer3_debug_fixture.dart';
 
 enum _AuthView {
   login,
@@ -25,6 +27,7 @@ enum _AuthView {
   registrationDetails,
   forgotAccount,
   forgotAccountVerification,
+  forgotAccountUpdate,
 }
 
 class LoginPage extends StatefulWidget {
@@ -74,6 +77,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   String _registrationUsername = '';
 
   String _forgotAccountEmail = '';
+  String _forgotAccountRecoveryGrant = '';
 
   @override
   void initState() {
@@ -543,8 +547,10 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
     _forgotAccountReturnView = returnView;
     _forgotAccountEmail = initialEmail.trim().toLowerCase();
+    _forgotAccountRecoveryGrant = '';
 
     ForgotAccountOtpDebugFixture.reset();
+    ForgotAccountLayer3DebugFixture.reset();
 
     setState(() {
       _authView = _AuthView.forgotAccount;
@@ -568,6 +574,11 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     if (_authView != _AuthView.forgotAccount) return;
 
     _dismissNotification();
+
+    _forgotAccountRecoveryGrant = '';
+
+    ForgotAccountOtpDebugFixture.reset();
+    ForgotAccountLayer3DebugFixture.reset();
 
     setState(() {
       _authView = _forgotAccountReturnView;
@@ -604,7 +615,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     });
   }
 
-  // Exit the complete recovery flow and return to its entry point.
+  // Exit the complete recovery flow from Layer 2.
   void _handleForgotAccountExit() {
     if (_authView != _AuthView.forgotAccountVerification) {
       return;
@@ -612,27 +623,78 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
     _dismissNotification();
 
+    _forgotAccountRecoveryGrant = '';
+
     ForgotAccountOtpDebugFixture.reset();
+    ForgotAccountLayer3DebugFixture.reset();
 
     setState(() {
       _authView = _forgotAccountReturnView;
     });
   }
 
-  // Layer 2 success.
-  // Layer 3 will consume the verified email when implemented.
-  void _handleForgotAccountVerified(String email) {
+  // Forgot Account Layer 2 -> Forgot Account Layer 3.
+  void _handleForgotAccountVerified(String email, String recoveryGrant) {
     if (_authView != _AuthView.forgotAccountVerification) {
       return;
     }
 
-    _forgotAccountEmail = email.trim().toLowerCase();
+    final normalizedGrant = recoveryGrant.trim();
 
-    _showNotification(
-      title: 'Email verified',
-      message: 'Your email has been successfully verified.',
-      tone: AuthNotificationTone.success,
-    );
+    if (normalizedGrant.isEmpty) {
+      _showNotification(
+        title: 'Recovery unavailable',
+        message: 'We could not start account recovery. Please try again.',
+        tone: AuthNotificationTone.error,
+      );
+      return;
+    }
+
+    _dismissNotification();
+
+    _forgotAccountEmail = email.trim().toLowerCase();
+    _forgotAccountRecoveryGrant = normalizedGrant;
+
+    setState(() {
+      _authView = _AuthView.forgotAccountUpdate;
+    });
+  }
+
+  // Forgot Account Layer 3 exit.
+  void _handleForgotAccountUpdateExit() {
+    if (_authView != _AuthView.forgotAccountUpdate) {
+      return;
+    }
+
+    _dismissNotification();
+
+    _forgotAccountRecoveryGrant = '';
+
+    ForgotAccountOtpDebugFixture.reset();
+    ForgotAccountLayer3DebugFixture.reset();
+
+    setState(() {
+      _authView = _forgotAccountReturnView;
+    });
+  }
+
+  // Forgot Account Layer 3 completed.
+  void _handleForgotAccountUpdateCompleted() {
+    if (_authView != _AuthView.forgotAccountUpdate) {
+      return;
+    }
+
+    _dismissNotification();
+
+    _forgotAccountRecoveryGrant = '';
+    _forgotAccountEmail = '';
+
+    ForgotAccountOtpDebugFixture.reset();
+    ForgotAccountLayer3DebugFixture.reset();
+
+    setState(() {
+      _authView = _AuthView.login;
+    });
   }
 
   // Account Not Found -> Create Account -> Registration Layer 1.
@@ -641,7 +703,10 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
     _dismissNotification();
 
+    _forgotAccountRecoveryGrant = '';
+
     ForgotAccountOtpDebugFixture.reset();
+    ForgotAccountLayer3DebugFixture.reset();
 
     _registrationEmail = email.trim().toLowerCase();
     _registrationUsername = '';
@@ -759,6 +824,20 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
           onExit: _handleForgotAccountExit,
           onVerified: _handleForgotAccountVerified,
           onRequestTimeout: _handleForgotAccountRequestTimeout,
+        );
+
+      case _AuthView.forgotAccountUpdate:
+        return ForgotAccountLayer3Content(
+          key: const ValueKey('auth-forgot-account-layer-3'),
+          recoveryGrant: _forgotAccountRecoveryGrant,
+          loadCurrentUsername:
+              ForgotAccountLayer3DebugFixture.loadCurrentUsername,
+          updateCredential: ForgotAccountLayer3DebugFixture.updateCredential,
+          isCompact: isCompact,
+          cardAnchorKey: _authCardKey,
+          onExit: _handleForgotAccountUpdateExit,
+          onCompleted: _handleForgotAccountUpdateCompleted,
+          onNotification: _handleRegistrationNotification,
         );
     }
   }

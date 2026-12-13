@@ -17,7 +17,10 @@ import 'registration_layer2_otp_field.dart';
 
 enum _RecoveryExitAction { cancel, exit }
 
-typedef ForgotAccountLayer2Callback = void Function(String email);
+typedef ForgotAccountLayer2Callback = void Function(
+  String email,
+  String recoveryGrant,
+);
 
 class ForgotAccountLayer2Content extends StatefulWidget {
   const ForgotAccountLayer2Content({
@@ -476,10 +479,16 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
 
         await Future<void>.delayed(_successHold);
 
-        if (!mounted) return;
+        final recoveryGrant = result.recoveryGrant;
 
-        widget.onVerified(widget.email);
-        return;
+        if (recoveryGrant == null || recoveryGrant.isEmpty) {
+          _showOtpRequestError(
+            'We could not start account recovery. Please try again.',
+          );
+          return;
+        }
+
+        widget.onVerified(widget.email, recoveryGrant);
     }
   }
 

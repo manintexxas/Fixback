@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'forgot_account_layer3_debug_fixture.dart';
+
 enum ForgotAccountOtpVerificationStatus {
   verified,
   invalid,
@@ -11,11 +13,18 @@ class ForgotAccountOtpVerificationResult {
   const ForgotAccountOtpVerificationResult._({
     required this.status,
     this.retryAfter = Duration.zero,
+    this.recoveryGrant,
   });
 
-  const ForgotAccountOtpVerificationResult.verified()
-    : this._(status: ForgotAccountOtpVerificationStatus.verified);
+  final String? recoveryGrant;
 
+  const ForgotAccountOtpVerificationResult.verified({
+    required String recoveryGrant,
+  }) : this._(
+         status: ForgotAccountOtpVerificationStatus.verified,
+         recoveryGrant: recoveryGrant,
+       );
+       
   const ForgotAccountOtpVerificationResult.invalid()
     : this._(status: ForgotAccountOtpVerificationStatus.invalid);
 
@@ -155,7 +164,9 @@ abstract final class ForgotAccountOtpDebugFixture {
     }
 
     if (code == validCode) {
-      return const ForgotAccountOtpVerificationResult.verified();
+      return const ForgotAccountOtpVerificationResult.verified(
+        recoveryGrant: ForgotAccountLayer3DebugFixture.recoveryGrant,
+      );
     }
 
     if (code == expiredCode) {
