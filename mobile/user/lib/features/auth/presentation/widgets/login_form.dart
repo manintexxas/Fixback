@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
+import 'auth_countdown_display.dart';
 import 'auth_field_frame.dart';
 import 'auth_method_button.dart';
+import 'auth_morphing_button.dart';
 import 'auth_password_field.dart';
 import 'auth_text_link.dart';
 import 'auth_username_field.dart';
@@ -52,7 +54,7 @@ class LoginForm extends StatefulWidget {
 class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
   static const Duration _resetPulseDuration = Duration(milliseconds: 220);
 
-  static const Duration _buttonMorphDuration = Duration(milliseconds: 250);
+  static const Duration _buttonMorphDuration = AuthMorphingButton.morphDuration;
 
   // Username state.
   final _usernameController = TextEditingController();
@@ -304,7 +306,6 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
     var result = LoginResult.failure;
 
     final username = _usernameController.text.trim().toLowerCase();
-
     final password = _passwordController.text;
 
     try {
@@ -362,15 +363,10 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
           children: [
             Text('TRY AGAIN IN', style: labelStyle),
             const SizedBox(width: 8),
-            _RollingDigit(digit: mm[0], style: timerStyle),
-            const SizedBox(width: 2),
-            _RollingDigit(digit: mm[1], style: timerStyle),
-            const SizedBox(width: 2),
-            Text(':', style: timerStyle),
-            const SizedBox(width: 2),
-            _RollingDigit(digit: ss[0], style: timerStyle),
-            const SizedBox(width: 2),
-            _RollingDigit(digit: ss[1], style: timerStyle),
+            AuthRollingCountdownDigits(
+              seconds: widget.remainingSeconds,
+              style: timerStyle,
+            ),
           ],
         ),
       ),
@@ -381,8 +377,6 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
     final theme = Theme.of(context);
     final colors = FixbackColors.of(context);
 
-    final isMorphing = widget.isLoading || widget.isSuccess;
-
     final buttonBackground = widget.isRateLimited
         ? colors.warningContainer
         : theme.colorScheme.primary;
@@ -391,49 +385,26 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
         ? colors.textSecondary
         : theme.colorScheme.onPrimary;
 
-    final disabledButtonBackground = widget.isRateLimited || isMorphing
+    final disabledButtonBackground = widget.isRateLimited
         ? buttonBackground
         : Color.lerp(colors.surfaceContainer, theme.colorScheme.primary, 0.45)!;
 
-    final buttonShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(
-        isMorphing
-            ? AuthFieldFrame.controlHeight / 2
-            : FixbackSizes.radiusMedium,
-      ),
-    );
+    late final Widget idleChild;
 
-    Widget buttonContent;
-
-    if (widget.isSuccess) {
-      buttonContent = _SuccessCheckmark(
-        key: const ValueKey('login-success'),
-        color: theme.colorScheme.onPrimary,
-      );
-    } else if (widget.isLoading) {
-      buttonContent = SizedBox(
-        key: const ValueKey('login-loading'),
-        width: 20,
-        height: 20,
-        child: CircularProgressIndicator(
-          strokeWidth: 3.0,
-          color: theme.colorScheme.onPrimary,
-        ),
-      );
-    } else if (widget.isRateLimited && _showRateLimitLabel) {
-      buttonContent = KeyedSubtree(
+    if (widget.isRateLimited && _showRateLimitLabel) {
+      idleChild = KeyedSubtree(
         key: const ValueKey('login-rate-limit'),
         child: _buildCountdownLabel(context),
       );
     } else if (widget.isRateLimited) {
-      buttonContent = Icon(
+      idleChild = Icon(
         Icons.hourglass_empty_rounded,
         key: const ValueKey('login-rate-limit-expanding'),
         size: 18,
         color: colors.warning,
       );
     } else {
-      buttonContent = Text(
+      idleChild = Text(
         'LOGIN',
         key: const ValueKey('login-label'),
         style: FixbackTypography.labelLargeStyle.copyWith(
@@ -443,51 +414,32 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
       );
     }
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // Animate only between finite widths.
-        final fullWidth = constraints.hasBoundedWidth
-            ? constraints.maxWidth
-            : MediaQuery.sizeOf(context).width;
-
-        final targetWidth = isMorphing
-            ? AuthFieldFrame.controlHeight
-            : fullWidth;
-
-        return Align(
-          alignment: Alignment.center,
-          child: AnimatedContainer(
-            duration: _buttonMorphDuration,
-            curve: Curves.easeInOutCubic,
-            width: targetWidth,
-            height: AuthFieldFrame.controlHeight,
-            child: FilledButton(
-              key: const ValueKey('login-submit'),
-              onPressed: _canSubmit ? () => unawaited(_submit()) : null,
-              style: FilledButton.styleFrom(
-                backgroundColor: buttonBackground,
-                foregroundColor: buttonForeground,
-                disabledBackgroundColor: disabledButtonBackground,
-                disabledForegroundColor: buttonForeground,
-                minimumSize: const Size.fromHeight(
-                  AuthFieldFrame.controlHeight,
-                ),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                padding: EdgeInsets.zero,
-                elevation: 0,
-                animationDuration: _buttonMorphDuration,
-                shape: buttonShape,
-              ),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                switchInCurve: Curves.easeOut,
-                switchOutCurve: Curves.easeIn,
-                child: buttonContent,
-              ),
-            ),
+    return SizedBox(
+      height: AuthFieldFrame.controlHeight,
+      width: double.infinity,
+      child: AuthMorphingButton(
+        buttonKey: const ValueKey('login-submit'),
+        isLoading: widget.isLoading,
+        isSuccess: widget.isSuccess,
+        isEnabled: _canSubmit,
+        onPressed: () => unawaited(_submit()),
+        idleBackgroundColor: buttonBackground,
+        idleForegroundColor: buttonForeground,
+        disabledIdleBackgroundColor: disabledButtonBackground,
+        disabledIdleForegroundColor: buttonForeground,
+        morphBackgroundColor: theme.colorScheme.primary,
+        morphForegroundColor: theme.colorScheme.onPrimary,
+        idleChild: idleChild,
+        loadingChild: SizedBox(
+          width: 20,
+          height: 20,
+          child: CircularProgressIndicator(
+            strokeWidth: 3,
+            color: theme.colorScheme.onPrimary,
           ),
-        );
-      },
+        ),
+        successChild: AuthSuccessCheckmark(color: theme.colorScheme.onPrimary),
+      ),
     );
   }
 
@@ -742,107 +694,5 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
         ),
       ],
     );
-  }
-}
-
-class _RollingDigit extends StatelessWidget {
-  const _RollingDigit({required this.digit, required this.style});
-
-  final String digit;
-  final TextStyle style;
-
-  @override
-  Widget build(BuildContext context) {
-    final currentKey = ValueKey<String>(digit);
-
-    return SizedBox(
-      width: 12,
-      height: 22,
-      child: ClipRect(
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 260),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          layoutBuilder: (currentChild, previousChildren) {
-            return Stack(
-              alignment: Alignment.center,
-              children: [...previousChildren, ?currentChild],
-            );
-          },
-          transitionBuilder: (child, animation) {
-            final isIncoming = child.key == currentKey;
-
-            final startOffset = isIncoming
-                ? const Offset(0, 1)
-                : const Offset(0, -1);
-
-            final curvedAnimation = CurvedAnimation(
-              parent: animation,
-              curve: Curves.easeOutCubic,
-            );
-
-            final position = Tween<Offset>(
-              begin: startOffset,
-              end: Offset.zero,
-            ).animate(curvedAnimation);
-
-            return FadeTransition(
-              opacity: animation,
-              child: SlideTransition(position: position, child: child),
-            );
-          },
-          child: Text(
-            digit,
-            key: currentKey,
-            maxLines: 1,
-            textAlign: TextAlign.center,
-            style: style,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _SuccessCheckmark extends StatelessWidget {
-  const _SuccessCheckmark({required this.color, super.key});
-
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 24,
-      height: 24,
-      child: CustomPaint(painter: _SuccessCheckmarkPainter(color)),
-    );
-  }
-}
-
-class _SuccessCheckmarkPainter extends CustomPainter {
-  const _SuccessCheckmarkPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final path = Path()
-      ..moveTo(size.width * 0.18, size.height * 0.52)
-      ..lineTo(size.width * 0.42, size.height * 0.76)
-      ..lineTo(size.width * 0.84, size.height * 0.24);
-
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.5
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _SuccessCheckmarkPainter oldDelegate) {
-    return oldDelegate.color != color;
   }
 }

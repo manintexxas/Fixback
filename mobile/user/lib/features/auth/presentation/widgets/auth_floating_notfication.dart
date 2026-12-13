@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
+import 'auth_surface_decoration.dart';
+
 enum AuthNotificationTone { info, warning, error, success }
 
 class AuthNotificationData {
@@ -109,20 +111,9 @@ class AuthFloatingNotification extends StatelessWidget {
                 horizontal: FixbackSizes.space3,
                 vertical: FixbackSizes.space2,
               ),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
-                borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
-                border: Border.all(
-                  color: foreground.withValues(alpha: 0.28),
-                  width: 1,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: colors.shadow,
-                    blurRadius: 22,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
+              decoration: AuthSurfaceDecoration.notificationLike(
+                context,
+                foregroundColor: foreground,
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -142,7 +133,9 @@ class AuthFloatingNotification extends StatelessWidget {
                       size: FixbackSizes.iconMedium,
                     ),
                   ),
+
                   const SizedBox(width: FixbackSizes.space3),
+
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -154,7 +147,9 @@ class AuthFloatingNotification extends StatelessWidget {
                             color: theme.colorScheme.onSurface,
                           ),
                         ),
+
                         const SizedBox(height: 2),
+
                         Text(
                           data.message,
                           style: FixbackTypography.bodySmallStyle.copyWith(
@@ -164,6 +159,7 @@ class AuthFloatingNotification extends StatelessWidget {
                       ],
                     ),
                   ),
+
                   IconButton(
                     onPressed: onDismiss,
                     tooltip: 'Dismiss notification',

@@ -8,6 +8,7 @@ import '../../application/auth_controller.dart';
 import '../widgets/auth_ambient_background.dart';
 import '../widgets/auth_brand_header.dart';
 import '../widgets/auth_floating_notfication.dart';
+import '../widgets/auth_icon_action_button.dart';
 import '../widgets/login_form.dart';
 import '../widgets/registration_layer1_content.dart';
 import '../widgets/registration_layer2_content.dart';
@@ -191,7 +192,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
     _rateLimitTimer = Timer.periodic(
       const Duration(seconds: 1),
-      () => _synchronizeRateLimit(),
+      (_) => _synchronizeRateLimit(),
     );
   }
 
@@ -893,7 +894,9 @@ class _AccountRecoveryContent extends StatelessWidget {
               color: theme.colorScheme.onSurface,
             ),
           ),
+
           const SizedBox(height: FixbackSizes.space1),
+
           Text(
             description,
             style: FixbackTypography.bodySmallStyle.copyWith(
@@ -913,10 +916,11 @@ class _AccountRecoveryContent extends StatelessWidget {
       children: [
         Align(
           alignment: Alignment.centerLeft,
-          child: IconButton(
-            onPressed: onBack,
+          child: AuthIconActionButton(
+            icon: Icons.arrow_back_rounded,
             tooltip: 'Back',
-            icon: const Icon(Icons.arrow_back_rounded),
+            semanticLabel: 'Back to previous page',
+            onPressed: onBack,
           ),
         ),
 
