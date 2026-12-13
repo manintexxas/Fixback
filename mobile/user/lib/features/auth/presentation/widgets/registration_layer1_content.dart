@@ -20,6 +20,8 @@ class RegistrationLayer1Content extends StatefulWidget {
     required this.onBack,
     required this.onContinue,
     required this.onForgotAccount,
+    this.initialEmail = '',
+    this.onEmailChanged,
     this.cardAnchorKey,
     this.checkEmailConflict,
     this.isCompact = false,
@@ -29,6 +31,9 @@ class RegistrationLayer1Content extends StatefulWidget {
   final VoidCallback onBack;
   final RegistrationContinueCallback onContinue;
   final VoidCallback onForgotAccount;
+
+  final String initialEmail;
+  final ValueChanged<String>? onEmailChanged;
 
   final GlobalKey? cardAnchorKey;
   final RegistrationEmailConflictChecker? checkEmailConflict;
@@ -49,7 +54,7 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
 
   static const Duration _pauseAfterModalClose = Duration(milliseconds: 80);
 
-  final TextEditingController _emailController = TextEditingController();
+  late final TextEditingController _emailController;
 
   final FocusNode _emailFocusNode = FocusNode();
 
@@ -80,10 +85,16 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
   }
 
   @override
+  void initState() {
+    super.initState();
+
+    _emailController = TextEditingController(text: widget.initialEmail);
+  }
+
+  @override
   void dispose() {
     _emailController.dispose();
     _emailFocusNode.dispose();
-
     super.dispose();
   }
 
@@ -122,7 +133,9 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
 
     for (final label in labels) {
       if (label.isEmpty || label.length > 63) return false;
-      if (label.startsWith('-') || label.endsWith('-')) return false;
+      if (label.startsWith('-') || label.endsWith('-')) {
+        return false;
+      }
 
       if (!RegExp(r'^[A-Za-z0-9-]+$').hasMatch(label)) {
         return false;
@@ -133,6 +146,8 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
   }
 
   void _handleEmailChanged(String value) {
+    widget.onEmailChanged?.call(value);
+
     setState(() {
       _emailError = null;
     });
@@ -149,7 +164,7 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
   Future<void> _handleContinue() async {
     if (_isProcessing) return;
 
-    final email = _emailController.text.trim();
+    final email = _emailController.text.trim().toLowerCase();
 
     if (!_isValidEmailSyntax(email)) {
       setState(() {
@@ -201,7 +216,6 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
     if (!mounted) return;
 
     if (alreadyExists) {
-      // Keep the process locked, but restore the button to full width.
       setState(() {
         _isCheckingEmail = false;
         _isCheckSuccessful = false;
@@ -233,7 +247,6 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
         return;
       }
 
-      // Exit only closes the modal. Layer 1 stays mounted.
       setState(() {
         _isProcessing = false;
       });
@@ -241,7 +254,6 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
       return;
     }
 
-    // Available email: show the success state.
     setState(() {
       _isCheckSuccessful = true;
     });
@@ -250,7 +262,6 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
 
     if (!mounted) return;
 
-    // Keep processing locked while the button expands again.
     setState(() {
       _isCheckingEmail = false;
       _isCheckSuccessful = false;
@@ -269,7 +280,6 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
 
   Offset? _getCardCenterInOverlay() {
     final cardContext = widget.cardAnchorKey?.currentContext;
-
     final cardObject = cardContext?.findRenderObject();
 
     if (cardObject is! RenderBox || !cardObject.hasSize) {
@@ -277,12 +287,9 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
     }
 
     final overlayState = Overlay.of(context, rootOverlay: true);
-
     final overlayObject = overlayState.context.findRenderObject();
 
-    if (overlayObject == null) {
-      return null;
-    }
+    if (overlayObject == null) return null;
 
     return cardObject.localToGlobal(
       cardObject.size.center(Offset.zero),
@@ -478,7 +485,7 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
         AuthEmailField(
           controller: _emailController,
           focusNode: _emailFocusNode,
-          placeholder: 'your_name@example.com',
+          placeholder: 'example@mail.com',
           inputKey: const ValueKey('registration-email-input'),
           textInputAction: TextInputAction.done,
           errorText: _emailError,
@@ -575,38 +582,35 @@ class _AccountAlreadyExistsDialog extends StatelessWidget {
   final VoidCallback onRecovery;
 
   Widget _buildInformationOption({
+    required BuildContext context,
     required String title,
     required String description,
   }) {
+    final theme = Theme.of(context);
+    final colors = FixbackColors.of(context);
+
     return Semantics(
       container: true,
       label: '$title. $description',
       child: ExcludeSemantics(
-        child: Builder(
-          builder: (context) {
-            final theme = Theme.of(context);
-            final colors = FixbackColors.of(context);
-
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: FixbackTypography.labelLargeStyle.copyWith(
-                    color: theme.colorScheme.onSurface,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: FixbackSizes.space1),
-                Text(
-                  description,
-                  style: FixbackTypography.bodySmallStyle.copyWith(
-                    color: colors.textSecondary,
-                  ),
-                ),
-              ],
-            );
-          },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: FixbackTypography.labelLargeStyle.copyWith(
+                color: theme.colorScheme.onSurface,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: FixbackSizes.space1),
+            Text(
+              description,
+              style: FixbackTypography.bodySmallStyle.copyWith(
+                color: colors.textSecondary,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -700,15 +704,11 @@ class _AccountAlreadyExistsDialog extends StatelessWidget {
                           ),
                         ),
                       ),
-
                       const Spacer(),
-
                       _buildExitButton(context),
                     ],
                   ),
-
                   const SizedBox(height: FixbackSizes.space5),
-
                   Semantics(
                     header: true,
                     child: Text(
@@ -719,36 +719,30 @@ class _AccountAlreadyExistsDialog extends StatelessWidget {
                       ),
                     ),
                   ),
-
                   const SizedBox(height: FixbackSizes.space2),
-
                   Text(
                     'Choose how you would like to continue:',
                     style: FixbackTypography.bodySmallStyle.copyWith(
                       color: colors.textSecondary,
                     ),
                   ),
-
                   const SizedBox(height: FixbackSizes.space4),
-
                   _buildInformationOption(
+                    context: context,
                     title: 'Login',
                     description:
                         'Navigate to sign in using your existing FIXBACK '
                         'username and password.',
                   ),
-
                   const SizedBox(height: FixbackSizes.space3),
-
                   _buildInformationOption(
+                    context: context,
                     title: 'Recovery',
                     description:
                         'Navigate to account recovery to retrieve your '
                         'username or reset your password.',
                   ),
-
                   const SizedBox(height: FixbackSizes.space5),
-
                   Row(
                     children: [
                       Expanded(
@@ -781,9 +775,7 @@ class _AccountAlreadyExistsDialog extends StatelessWidget {
                           ),
                         ),
                       ),
-
                       const SizedBox(width: FixbackSizes.space2),
-
                       Expanded(
                         child: FilledButton(
                           key: const ValueKey('account-exists-recovery'),

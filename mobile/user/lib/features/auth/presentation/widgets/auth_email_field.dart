@@ -24,7 +24,6 @@ class AuthEmailField extends StatelessWidget {
 
   final String? placeholder;
   final Key? inputKey;
-
   final FocusNode? focusNode;
 
   final ValueChanged<String>? onChanged;
@@ -63,7 +62,10 @@ class AuthEmailField extends StatelessWidget {
               minLines: 1,
               maxLines: 1,
               expands: false,
-              inputFormatters: const [_LowercaseEmailFormatter()],
+              inputFormatters: [
+                LengthLimitingTextInputFormatter(254),
+                const _LowercaseEmailFormatter(),
+              ],
               onChanged: onChanged,
               onSubmitted: onFieldSubmitted,
               style: FixbackTypography.bodyMediumStyle.copyWith(
@@ -75,9 +77,7 @@ class AuthEmailField extends StatelessWidget {
             );
           },
         ),
-
         const SizedBox(height: FixbackSizes.space1),
-
         if (errorText != null)
           Text(
             errorText!,
@@ -106,7 +106,6 @@ class _LowercaseEmailFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    // Avoid modifying an active IME composing region.
     if (!newValue.composing.isCollapsed) {
       return newValue;
     }
@@ -118,9 +117,7 @@ class _LowercaseEmailFormatter extends TextInputFormatter {
     }
 
     int mapOffset(int offset) {
-      if (offset < 0) {
-        return lowerText.length;
-      }
+      if (offset < 0) return lowerText.length;
 
       final safeOffset = offset.clamp(0, newValue.text.length).toInt();
 

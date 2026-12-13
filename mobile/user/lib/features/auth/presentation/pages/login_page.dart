@@ -10,8 +10,10 @@ import '../widgets/auth_brand_header.dart';
 import '../widgets/auth_floating_notfication.dart';
 import '../widgets/login_form.dart';
 import '../widgets/registration_layer1_content.dart';
+import '../widgets/registration_layer2_content.dart';
+import '../widgets/registration_otp_debug_fixture.dart';
 
-enum _AuthView { login, registration, recovery }
+enum _AuthView { login, registration, registrationVerification, recovery }
 
 class LoginPage extends StatefulWidget {
   const LoginPage({this.authController, super.key});
@@ -29,7 +31,6 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
   final GlobalKey<LoginFormState> _loginFormKey = GlobalKey<LoginFormState>();
 
-  // Used by the registration modal to locate the card's actual center.
   final GlobalKey _authCardKey = GlobalKey();
 
   _AuthView _authView = _AuthView.login;
@@ -49,6 +50,8 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   Timer? _rateLimitTimer;
   Timer? _autoDismissTimer;
   Timer? _removeNotificationTimer;
+
+  String _registrationEmail = '';
 
   @override
   void initState() {
@@ -188,7 +191,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
     _rateLimitTimer = Timer.periodic(
       const Duration(seconds: 1),
-      (_) => _synchronizeRateLimit(),
+      () => _synchronizeRateLimit(),
     );
   }
 
@@ -355,7 +358,6 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
       return LoginResult.failure;
     } finally {
-      // Keep success state until LoginForm completes autofill.
       if (mounted && !loginPrepared) {
         setState(() {
           _isSubmitting = false;
@@ -371,9 +373,16 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
   void _handleSignUp() {
     if (_isSubmitting || _isRateLimited) return;
-    if (_authView == _AuthView.registration) return;
+
+    if (_authView == _AuthView.registration ||
+        _authView == _AuthView.registrationVerification) {
+      return;
+    }
 
     _dismissNotification();
+
+    _registrationEmail = '';
+    RegistrationOtpDebugFixture.reset();
 
     setState(() {
       _authView = _AuthView.registration;
@@ -385,19 +394,54 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
     _dismissNotification();
 
+    _registrationEmail = '';
+
     setState(() {
       _authView = _AuthView.login;
     });
   }
 
+  void _handleRegistrationEmailChanged(String email) {
+    _registrationEmail = email;
+  }
+
   void _handleRegistrationContinue(String email) {
+    _dismissNotification();
+
+    setState(() {
+      _registrationEmail = email.trim().toLowerCase();
+      _authView = _AuthView.registrationVerification;
+    });
+  }
+
+  void _handleRegistrationLayer2Back() {
+    if (_authView != _AuthView.registrationVerification) return;
+
+    _dismissNotification();
+
+    setState(() {
+      _authView = _AuthView.registration;
+    });
+  }
+
+  void _handleRegistrationDiscard() {
+    _dismissNotification();
+
+    RegistrationOtpDebugFixture.reset();
+    _registrationEmail = '';
+
+    setState(() {
+      _authView = _AuthView.login;
+    });
+  }
+
+  void _handleRegistrationVerified() {
     _showNotification(
-      title: 'Email verification is not connected yet',
+      title: 'Email verified',
       message:
-          'The email format is valid. '
-          'Email availability and verification will be connected '
-          'after the registration interface is complete.',
-      tone: AuthNotificationTone.info,
+          'Email verification is complete. '
+          'Account details will be added in the next registration layer.',
+      tone: AuthNotificationTone.success,
     );
   }
 
@@ -493,9 +537,22 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
           key: const ValueKey('auth-registration-layer-1'),
           isCompact: isCompact,
           cardAnchorKey: _authCardKey,
+          initialEmail: _registrationEmail,
+          onEmailChanged: _handleRegistrationEmailChanged,
           onBack: _handleRegistrationBack,
           onContinue: _handleRegistrationContinue,
           onForgotAccount: _handleRegistrationRecovery,
+        );
+
+      case _AuthView.registrationVerification:
+        return RegistrationLayer2Content(
+          key: const ValueKey('auth-registration-layer-2'),
+          email: _registrationEmail,
+          isCompact: isCompact,
+          cardAnchorKey: _authCardKey,
+          onBack: _handleRegistrationLayer2Back,
+          onDiscard: _handleRegistrationDiscard,
+          onVerified: _handleRegistrationVerified,
         );
 
       case _AuthView.recovery:
@@ -706,7 +763,6 @@ class _AuthCardState extends State<_AuthCard> {
 
     _transitionRunning = true;
 
-    // Phase 1: fade out the current content.
     setState(() {
       _contentVisible = false;
     });
@@ -715,13 +771,10 @@ class _AuthCardState extends State<_AuthCard> {
 
     if (!mounted || generation != _transitionGeneration) return;
 
-    // Breathing gap after fade out.
     await Future<void>.delayed(_pauseAfterFadeOut);
 
     if (!mounted || generation != _transitionGeneration) return;
 
-    // Phase 2: replace content while invisible.
-    // AnimatedSize starts resizing from the top edge.
     setState(() {
       _displayedView = targetView;
       _displayedContent = targetContent;
@@ -731,12 +784,10 @@ class _AuthCardState extends State<_AuthCard> {
 
     if (!mounted || generation != _transitionGeneration) return;
 
-    // Breathing gap after resize.
     await Future<void>.delayed(_pauseAfterResize);
 
     if (!mounted || generation != _transitionGeneration) return;
 
-    // Phase 3: fade in the destination content.
     setState(() {
       _contentVisible = true;
     });
@@ -983,10 +1034,7 @@ class _LoginContent extends StatelessWidget {
         AnimatedOpacity(
           duration: const Duration(milliseconds: 160),
           curve: Curves.easeOutCubic,
-
-          // Reduced intensity: previous value was 0.45.
           opacity: isLoading ? 0.82 : 1,
-
           child: AuthBrandHeader(isCompact: isCompact),
         ),
 
