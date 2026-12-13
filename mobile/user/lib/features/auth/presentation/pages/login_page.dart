@@ -491,9 +491,13 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
     _dismissNotification();
 
-    // Keep the current email prefilled so the user can edit it.
-    // The username remains in this parent state.
-    // Layer 3 is disposed, so both password fields are cleared.
+    // Start with an empty email field.
+    // Preserve username for the next verification attempt.
+    _registrationEmail = '';
+
+    RegistrationEmailDebugFixture.reset();
+    RegistrationOtpDebugFixture.reset();
+
     setState(() {
       _authView = _AuthView.registration;
     });
@@ -506,9 +510,11 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
     _dismissNotification();
 
-    // Keep the email and username, but require email verification again.
+    // Keep email and username, but require a fresh OTP verification.
+    RegistrationOtpDebugFixture.reset();
+
     setState(() {
-      _authView = _AuthView.registration;
+      _authView = _AuthView.registrationVerification;
     });
   }
 

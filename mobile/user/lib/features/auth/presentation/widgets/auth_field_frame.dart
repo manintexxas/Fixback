@@ -13,6 +13,7 @@ class AuthFieldFrame extends StatelessWidget {
     required this.inputBuilder,
     this.labelAction,
     this.resetPulse,
+    this.semanticBorderColor,
     super.key,
   });
 
@@ -25,6 +26,13 @@ class AuthFieldFrame extends StatelessWidget {
   final AuthFieldInputBuilder inputBuilder;
   final Widget? labelAction;
   final Animation<double>? resetPulse;
+
+  /// Optional semantic border color.
+  ///
+  /// Used for states such as password confirmation:
+  /// - error color when values do not match
+  /// - success color when values match
+  final Color? semanticBorderColor;
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +53,12 @@ class AuthFieldFrame extends StatelessWidget {
       fieldSurface,
     );
 
-    final restingBorderColor = Color.lerp(colors.borderSubtle, primary, 0.16)!;
+    final restingBorderColor =
+        semanticBorderColor ?? Color.lerp(colors.borderSubtle, primary, 0.16)!;
+
+    final pulseBorderColor = semanticBorderColor == null
+        ? primary
+        : Color.lerp(semanticBorderColor, primary, 0.20)!;
 
     final radius = BorderRadius.circular(FixbackSizes.radiusMedium);
 
@@ -95,18 +108,24 @@ class AuthFieldFrame extends StatelessWidget {
 
                     final borderColor = Color.lerp(
                       restingBorderColor,
-                      primary,
+                      pulseBorderColor,
                       pulse,
                     )!;
 
                     final normalBorder = OutlineInputBorder(
                       borderRadius: radius,
-                      borderSide: BorderSide(color: borderColor, width: 1.1),
+                      borderSide: BorderSide(
+                        color: borderColor,
+                        width: semanticBorderColor == null ? 1.1 : 1.25,
+                      ),
                     );
 
                     final focusedBorder = OutlineInputBorder(
                       borderRadius: radius,
-                      borderSide: BorderSide(color: primary, width: 1.4),
+                      borderSide: BorderSide(
+                        color: semanticBorderColor ?? primary,
+                        width: 1.4,
+                      ),
                     );
 
                     final decoration = InputDecoration(

@@ -58,7 +58,8 @@ class RegistrationLayer3Content extends StatefulWidget {
 
 enum _RegistrationExitAction { cancel, discard }
 
-class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
+class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
+    with SingleTickerProviderStateMixin {
   static const Duration _requestTimeout = Duration(seconds: 12);
 
   static const Duration _minimumLoadingDuration = Duration(milliseconds: 400);
@@ -67,7 +68,8 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
 
   static const Duration _dialogPause = Duration(milliseconds: 80);
 
-  late final TextEditingController _emailController;
+  static const Duration _fieldErrorPulseDuration = Duration(milliseconds: 320);
+
   late final TextEditingController _usernameController;
   late final TextEditingController _passwordController;
   late final TextEditingController _confirmPasswordController;
@@ -76,12 +78,14 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
   final FocusNode _passwordFocusNode = FocusNode();
   final FocusNode _confirmPasswordFocusNode = FocusNode();
 
-  String? _usernameError;
-  String? _passwordError;
-  String? _confirmPasswordError;
+  late final AnimationController _fieldErrorPulseController;
+  late final Animation<double> _fieldErrorPulse;
+
+  bool _usernameInvalid = false;
+  bool _passwordInvalid = false;
+  bool _confirmPasswordInvalid = false;
 
   bool _passwordObscure = true;
-  bool _confirmPasswordObscure = true;
 
   bool _hasAttemptedSubmit = false;
   bool _isSubmitting = false;
@@ -97,27 +101,91 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
         !_isSuccess;
   }
 
+  bool get _confirmPasswordMatches {
+    final confirm = _confirmPasswordController.text;
+
+    return confirm.isNotEmpty && confirm == _passwordController.text;
+  }
+
+  bool get _confirmPasswordMismatch {
+    final confirm = _confirmPasswordController.text;
+
+    return confirm.isNotEmpty && confirm != _passwordController.text;
+  }
+
+  String? get _validationMessage {
+    if (!_hasAttemptedSubmit) return null;
+
+    if (_usernameInvalid && _passwordInvalid && _confirmPasswordInvalid) {
+      return 'Username, password, and confirmation are invalid.';
+    }
+
+    if (_usernameInvalid && _passwordInvalid) {
+      return 'Username and password are invalid.';
+    }
+
+    if (_usernameInvalid && _confirmPasswordInvalid) {
+      return 'Invalid username. Passwords do not match.';
+    }
+
+    if (_passwordInvalid && _confirmPasswordInvalid) {
+      return 'Invalid password. Passwords do not match.';
+    }
+
+    if (_usernameInvalid) {
+      return 'Invalid username.';
+    }
+
+    if (_passwordInvalid) {
+      return 'Invalid password.';
+    }
+
+    if (_confirmPasswordInvalid) {
+      return 'Passwords do not match.';
+    }
+
+    return null;
+  }
+
   double get _sectionGap {
-    return widget.isCompact ? FixbackSizes.space3 : FixbackSizes.space4;
+    return widget.isCompact ? FixbackSizes.space2 : FixbackSizes.space3;
   }
 
   @override
   void initState() {
     super.initState();
 
-    _emailController = TextEditingController(text: widget.email);
     _usernameController = TextEditingController(text: widget.initialUsername);
+
     _passwordController = TextEditingController();
     _confirmPasswordController = TextEditingController();
+
+    _fieldErrorPulseController = AnimationController(
+      vsync: this,
+      duration: _fieldErrorPulseDuration,
+    );
+
+    _fieldErrorPulse =
+        TweenSequence<double>([
+          TweenSequenceItem<double>(
+            tween: Tween<double>(begin: 0, end: 1),
+            weight: 1,
+          ),
+          TweenSequenceItem<double>(
+            tween: Tween<double>(begin: 1, end: 0),
+            weight: 1,
+          ),
+        ]).animate(
+          CurvedAnimation(
+            parent: _fieldErrorPulseController,
+            curve: Curves.easeInOutCubic,
+          ),
+        );
   }
 
   @override
   void didUpdateWidget(covariant RegistrationLayer3Content oldWidget) {
     super.didUpdateWidget(oldWidget);
-
-    if (oldWidget.email != widget.email) {
-      _emailController.text = widget.email;
-    }
 
     if (oldWidget.initialUsername != widget.initialUsername &&
         _usernameController.text != widget.initialUsername) {
@@ -127,7 +195,6 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
 
   @override
   void dispose() {
-    _emailController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
@@ -136,72 +203,77 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
     _passwordFocusNode.dispose();
     _confirmPasswordFocusNode.dispose();
 
+    _fieldErrorPulseController.dispose();
+
     super.dispose();
   }
 
-  String? _validateUsername(String value) {
-    if (value.length < 3 || value.length > 30) {
-      return 'Username must be between 3 and 30 characters.';
-    }
-
-    return null;
+  bool _isUsernameValid(String value) {
+    return value.length >= 3 && value.length <= 30;
   }
 
-  String? _validatePassword(String value) {
-    if (value.length < 8) {
-      return 'Password must be at least 8 characters.';
-    }
+  bool _isPasswordValid(String value) {
+    if (value.length < 8) return false;
 
     final hasUppercase = RegExp(r'[A-Z]').hasMatch(value);
     final hasLowercase = RegExp(r'[a-z]').hasMatch(value);
     final hasNumber = RegExp(r'[0-9]').hasMatch(value);
     final hasSymbol = RegExp(r'[^A-Za-z0-9\s]').hasMatch(value);
 
-    if (!hasUppercase || !hasLowercase || !hasNumber || !hasSymbol) {
-      return 'Include uppercase, lowercase, a number, and a symbol.';
-    }
-
-    return null;
+    return hasUppercase && hasLowercase && hasNumber && hasSymbol;
   }
 
-  String? _validateConfirmPassword() {
-    if (_confirmPasswordController.text.isEmpty) {
-      return null;
+  bool _isConfirmPasswordValid() {
+    return _confirmPasswordController.text.isNotEmpty &&
+        _confirmPasswordController.text == _passwordController.text;
+  }
+
+  void _triggerFieldErrorPulse() {
+    _fieldErrorPulseController.forward(from: 0);
+  }
+
+  void _focusFirstInvalidField() {
+    if (_usernameInvalid) {
+      _usernameFocusNode.requestFocus();
+      return;
     }
 
-    if (_confirmPasswordController.text != _passwordController.text) {
-      return 'Passwords do not match.';
+    if (_passwordInvalid) {
+      _passwordFocusNode.requestFocus();
+      return;
     }
 
-    return null;
+    if (_confirmPasswordInvalid) {
+      _confirmPasswordFocusNode.requestFocus();
+    }
   }
 
   void _handleUsernameChanged(String value) {
     widget.onUsernameChanged(value);
 
     setState(() {
-      if (_hasAttemptedSubmit || _usernameError != null) {
-        _usernameError = _validateUsername(value);
+      if (_hasAttemptedSubmit || _usernameInvalid) {
+        _usernameInvalid = !_isUsernameValid(value);
       }
     });
   }
 
   void _handlePasswordChanged(String value) {
     setState(() {
-      if (_hasAttemptedSubmit || _passwordError != null) {
-        _passwordError = _validatePassword(value);
+      if (_hasAttemptedSubmit || _passwordInvalid) {
+        _passwordInvalid = !_isPasswordValid(value);
       }
 
-      if (_hasAttemptedSubmit || _confirmPasswordError != null) {
-        _confirmPasswordError = _validateConfirmPassword();
+      if (_hasAttemptedSubmit || _confirmPasswordInvalid) {
+        _confirmPasswordInvalid = !_isConfirmPasswordValid();
       }
     });
   }
 
   void _handleConfirmPasswordChanged(String value) {
     setState(() {
-      if (_hasAttemptedSubmit || _confirmPasswordError != null) {
-        _confirmPasswordError = _validateConfirmPassword();
+      if (_hasAttemptedSubmit || _confirmPasswordInvalid) {
+        _confirmPasswordInvalid = !_isConfirmPasswordValid();
       }
     });
   }
@@ -210,29 +282,42 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
     setState(() {
       _hasAttemptedSubmit = true;
 
-      _usernameError = _validateUsername(_usernameController.text);
+      _usernameInvalid = !_isUsernameValid(_usernameController.text);
 
-      _passwordError = _validatePassword(_passwordController.text);
+      _passwordInvalid = !_isPasswordValid(_passwordController.text);
 
-      _confirmPasswordError = _validateConfirmPassword();
+      _confirmPasswordInvalid = !_isConfirmPasswordValid();
     });
 
-    if (_usernameError != null) {
-      _usernameFocusNode.requestFocus();
-      return false;
-    }
-
-    if (_passwordError != null) {
-      _passwordFocusNode.requestFocus();
-      return false;
-    }
-
-    if (_confirmPasswordError != null) {
-      _confirmPasswordFocusNode.requestFocus();
+    if (_usernameInvalid || _passwordInvalid || _confirmPasswordInvalid) {
+      _triggerFieldErrorPulse();
+      _focusFirstInvalidField();
       return false;
     }
 
     return true;
+  }
+
+  void _showInputValidationError({
+    bool username = false,
+    bool password = false,
+    bool confirmPassword = false,
+  }) {
+    if (!mounted) return;
+
+    setState(() {
+      _hasAttemptedSubmit = true;
+
+      _usernameInvalid = username;
+      _passwordInvalid = password;
+      _confirmPasswordInvalid = confirmPassword;
+
+      _isSubmitting = false;
+      _isSuccess = false;
+    });
+
+    _triggerFieldErrorPulse();
+    _focusFirstInvalidField();
   }
 
   Future<void> _waitForMinimumLoading(Stopwatch clock) async {
@@ -253,30 +338,6 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
     );
   }
 
-  void _showUsernameServerError(String message) {
-    if (!mounted) return;
-
-    setState(() {
-      _usernameError = message;
-      _isSubmitting = false;
-      _isSuccess = false;
-    });
-
-    _usernameFocusNode.requestFocus();
-  }
-
-  void _showPasswordServerError(String message) {
-    if (!mounted) return;
-
-    setState(() {
-      _passwordError = message;
-      _isSubmitting = false;
-      _isSuccess = false;
-    });
-
-    _passwordFocusNode.requestFocus();
-  }
-
   Future<void> _handleApiException(ApiException error) async {
     if (!mounted) return;
 
@@ -288,29 +349,25 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
         _isSuccess = false;
       });
 
-      await _showRegistrationRateLimitDialog(
-        Duration(seconds: error.retryAfterSeconds ?? 1),
-      );
+      final seconds = (error.retryAfterSeconds ?? 1).clamp(1, 86400).toInt();
+
+      await _showRegistrationRateLimitDialog(Duration(seconds: seconds));
 
       return;
     }
 
-    if (code == 'username_taken' || code == 'username_already_used') {
-      _showUsernameServerError('Username is already taken.');
-      return;
-    }
-
-    if (code == 'invalid_username' || code == 'username_invalid') {
-      _showUsernameServerError('Username contains invalid characters.');
+    if (code == 'username_taken' ||
+        code == 'username_already_used' ||
+        code == 'invalid_username' ||
+        code == 'username_invalid') {
+      _showInputValidationError(username: true);
       return;
     }
 
     if (code == 'invalid_password' ||
         code == 'weak_password' ||
         code == 'password_policy_failed') {
-      _showPasswordServerError(
-        'Password does not meet the required security rules.',
-      );
+      _showInputValidationError(password: true);
       return;
     }
 
@@ -392,7 +449,7 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
 
     try {
       await createAccount(
-        email: _emailController.text,
+        email: widget.email,
         username: _usernameController.text,
         password: _passwordController.text,
       ).timeout(_requestTimeout);
@@ -463,15 +520,10 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
           foregroundColor: colors.info,
           iconBackground: colors.infoContainer,
           title: 'Change Email?',
-          description: 'You will need to verify your new email address before creating your account.',
-          headerAction: AuthIconActionButton(
-            icon: Icons.close_rounded,
-            tooltip: 'Close',
-            semanticLabel: 'Close change email dialog',
-            onPressed: () {
-              Navigator.of(dialogContext).pop(false);
-            },
-          ),
+          description:
+              "You'll return to email registration to verify your new "
+              "address. Your username will be saved, but you'll need to "
+              "enter your passwords again.",
           actions: Row(
             children: [
               Expanded(
@@ -518,7 +570,7 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
                     ),
                   ),
                   child: Text(
-                    'CHANGE EMAIL',
+                    'CHANGE',
                     style: FixbackTypography.labelLargeStyle.copyWith(
                       color: theme.colorScheme.onPrimary,
                     ),
@@ -660,7 +712,9 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
             foregroundColor: colors.warning,
             iconBackground: colors.warningContainer,
             title: 'Registration Temporarily Paused',
-            description: 'Too many account creation attempts have been made. Please wait before trying again.',
+            description:
+                'Too many account creation attempts have been made. '
+                'Please wait before trying again.',
             headerAction: AuthIconActionButton(
               icon: Icons.close_rounded,
               tooltip: 'Close rate-limit dialog',
@@ -699,7 +753,9 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
           foregroundColor: colors.warning,
           iconBackground: colors.warningContainer,
           title: 'Verification Session Expired',
-          description: 'Your verified email session has expired. Verify your email again to continue creating your account.',
+          description:
+              'Your verified email session has expired. Verify your email '
+              'again to continue creating your account.',
           actions: SizedBox(
             width: double.infinity,
             child: FilledButton(
@@ -735,71 +791,83 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
     widget.onSessionExpired();
   }
 
-  Widget _buildFieldFeedback({
-    required String helper,
-    required String? error,
-    required String keyPrefix,
-  }) {
-    final colors = FixbackColors.of(context);
+  Widget _buildEmailInfo(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = FixbackColors.of(context);
 
-    final message = error ?? helper;
-
-    final style = FixbackTypography.bodySmallStyle.copyWith(
-      color: error != null ? theme.colorScheme.error : colors.textSecondary,
-      fontWeight: error != null ? FontWeight.w700 : FontWeight.w400,
-    );
-
-    return Padding(
-      padding: const EdgeInsets.only(top: FixbackSizes.space1),
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 180),
-        switchInCurve: Curves.easeOutCubic,
-        switchOutCurve: Curves.easeInCubic,
-        transitionBuilder: (child, animation) {
-          return FadeTransition(opacity: animation, child: child);
-        },
-        child: Text(
-          message,
-          key: ValueKey('$keyPrefix-$message'),
-          style: style,
-        ),
+    return SizedBox(
+      height: AuthFieldFrame.interactionHeight,
+      child: Row(
+        children: [
+          Icon(Icons.check_circle_rounded, size: 18, color: colors.success),
+          const SizedBox(width: FixbackSizes.space2),
+          Text(
+            'Using',
+            style: FixbackTypography.bodySmallStyle.copyWith(
+              color: colors.textSecondary,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(width: FixbackSizes.space1),
+          Expanded(
+            child: Text(
+              widget.email,
+              key: const ValueKey('registration-verified-email'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: FixbackTypography.bodyMediumStyle.copyWith(
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+          ),
+          const SizedBox(width: FixbackSizes.space2),
+          TextButton(
+            key: const ValueKey('layer3-change-email'),
+            onPressed: _isSubmitting || _isSuccess ? null : _handleChangeEmail,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(64, 44),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+            ),
+            child: Text(
+              'CHANGE',
+              style: FixbackTypography.labelSmallStyle.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.45,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildEmailField(BuildContext context) {
+  Widget _buildUsernameField(BuildContext context) {
     final theme = Theme.of(context);
 
     return AuthFieldFrame(
-      label: 'Email',
-      placeholder: null,
-      labelAction: TextButton(
-        key: const ValueKey('layer3-change-email'),
-        onPressed: _isSubmitting || _isSuccess ? null : _handleChangeEmail,
-        style: TextButton.styleFrom(
-          minimumSize: const Size(48, 24),
-          padding: EdgeInsets.zero,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          visualDensity: VisualDensity.compact,
-        ),
-        child: Text(
-          'CHANGE',
-          style: FixbackTypography.labelSmallStyle.copyWith(
-            color: theme.colorScheme.primary,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.45,
-          ),
-        ),
-      ),
+      label: 'Username',
+      placeholder: '3–30 characters',
+      resetPulse: _usernameInvalid ? _fieldErrorPulse : null,
       inputBuilder: (context, decoration) {
         return TextField(
-          key: const ValueKey('registration-verified-email'),
-          controller: _emailController,
-          readOnly: true,
-          showCursor: false,
-          enableInteractiveSelection: false,
+          key: const ValueKey('registration-username-input'),
+          controller: _usernameController,
+          focusNode: _usernameFocusNode,
+          enabled: !_isSubmitting && !_isSuccess,
+          textInputAction: TextInputAction.next,
+          autocorrect: false,
+          enableSuggestions: false,
+          textCapitalization: TextCapitalization.none,
           textAlignVertical: TextAlignVertical.center,
+          onChanged: _handleUsernameChanged,
+          onSubmitted: (_) {
+            if (!_isSubmitting) {
+              _passwordFocusNode.requestFocus();
+            }
+          },
           style: FixbackTypography.bodyMediumStyle.copyWith(
             color: theme.colorScheme.onSurface,
           ),
@@ -809,116 +877,65 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
     );
   }
 
-  Widget _buildUsernameField(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AuthFieldFrame(
-          label: 'Username',
-          placeholder: 'Must be between 3–30 characters',
-          inputBuilder: (context, decoration) {
-            return TextField(
-              key: const ValueKey('registration-username-input'),
-              controller: _usernameController,
-              focusNode: _usernameFocusNode,
-              enabled: !_isSubmitting && !_isSuccess,
-              textInputAction: TextInputAction.next,
-              autocorrect: false,
-              enableSuggestions: false,
-              textCapitalization: TextCapitalization.none,
-              textAlignVertical: TextAlignVertical.center,
-              onChanged: _handleUsernameChanged,
-              onSubmitted: (_) {
-                if (!_isSubmitting) {
-                  _passwordFocusNode.requestFocus();
-                }
-              },
-              style: FixbackTypography.bodyMediumStyle.copyWith(
-                color: theme.colorScheme.onSurface,
-              ),
-              decoration: decoration,
-            );
-          },
-        ),
-        _buildFieldFeedback(
-          helper: 'Choose a unique username for your public identity.',
-          error: _usernameError,
-          keyPrefix: 'username-feedback',
-        ),
-      ],
-    );
-  }
-
   Widget _buildPasswordField(BuildContext context) {
     final theme = Theme.of(context);
     final colors = FixbackColors.of(context);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AuthFieldFrame(
-          label: 'Password',
-          placeholder: 'At least 8 characters',
-          inputBuilder: (context, decoration) {
-            return TextField(
-              key: const ValueKey('registration-password-input'),
-              controller: _passwordController,
-              focusNode: _passwordFocusNode,
-              enabled: !_isSubmitting && !_isSuccess,
-              textInputAction: TextInputAction.next,
-              obscureText: _passwordObscure,
-              autocorrect: false,
-              enableSuggestions: false,
-              textCapitalization: TextCapitalization.none,
-              textAlignVertical: TextAlignVertical.center,
-              onChanged: _handlePasswordChanged,
-              onSubmitted: (_) {
-                if (!_isSubmitting) {
-                  _confirmPasswordFocusNode.requestFocus();
-                }
-              },
-              style: FixbackTypography.bodyMediumStyle.copyWith(
-                color: theme.colorScheme.onSurface,
-              ),
-              decoration: decoration.copyWith(
-                suffixIcon: IconButton(
-                  onPressed: _isSubmitting || _isSuccess
-                      ? null
-                      : () {
-                          setState(() {
-                            _passwordObscure = !_passwordObscure;
-                          });
-                        },
-                  tooltip: _passwordObscure ? 'Show password' : 'Hide password',
-                  constraints: const BoxConstraints.tightFor(
-                    width: AuthFieldFrame.iconControlSize,
-                    height: AuthFieldFrame.iconControlSize,
-                  ),
-                  padding: EdgeInsets.zero,
-                  icon: Icon(
-                    _passwordObscure
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                    color: colors.textSecondary,
-                    size: 20,
-                  ),
-                ),
-                suffixIconConstraints: const BoxConstraints.tightFor(
-                  width: AuthFieldFrame.iconControlSize,
-                  height: AuthFieldFrame.iconControlSize,
-                ),
-              ),
-            );
+    return AuthFieldFrame(
+      label: 'Password',
+      placeholder: '8+ chars, mixed case, number & symbol',
+      resetPulse: _passwordInvalid ? _fieldErrorPulse : null,
+      inputBuilder: (context, decoration) {
+        return TextField(
+          key: const ValueKey('registration-password-input'),
+          controller: _passwordController,
+          focusNode: _passwordFocusNode,
+          enabled: !_isSubmitting && !_isSuccess,
+          textInputAction: TextInputAction.next,
+          obscureText: _passwordObscure,
+          autocorrect: false,
+          enableSuggestions: false,
+          textCapitalization: TextCapitalization.none,
+          textAlignVertical: TextAlignVertical.center,
+          onChanged: _handlePasswordChanged,
+          onSubmitted: (_) {
+            if (!_isSubmitting) {
+              _confirmPasswordFocusNode.requestFocus();
+            }
           },
-        ),
-        _buildFieldFeedback(
-          helper: 'Include uppercase, lowercase, a number, and a symbol.',
-          error: _passwordError,
-          keyPrefix: 'password-feedback',
-        ),
-      ],
+          style: FixbackTypography.bodyMediumStyle.copyWith(
+            color: theme.colorScheme.onSurface,
+          ),
+          decoration: decoration.copyWith(
+            suffixIcon: IconButton(
+              onPressed: _isSubmitting || _isSuccess
+                  ? null
+                  : () {
+                      setState(() {
+                        _passwordObscure = !_passwordObscure;
+                      });
+                    },
+              tooltip: _passwordObscure ? 'Show passwords' : 'Hide passwords',
+              constraints: const BoxConstraints.tightFor(
+                width: AuthFieldFrame.iconControlSize,
+                height: AuthFieldFrame.iconControlSize,
+              ),
+              padding: EdgeInsets.zero,
+              icon: Icon(
+                _passwordObscure
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                color: colors.textSecondary,
+                size: 20,
+              ),
+            ),
+            suffixIconConstraints: const BoxConstraints.tightFor(
+              width: AuthFieldFrame.iconControlSize,
+              height: AuthFieldFrame.iconControlSize,
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -926,72 +943,82 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
     final theme = Theme.of(context);
     final colors = FixbackColors.of(context);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AuthFieldFrame(
-          label: 'Confirm password',
-          placeholder: 'Re-enter your password',
-          inputBuilder: (context, decoration) {
-            return TextField(
-              key: const ValueKey('registration-confirm-password-input'),
-              controller: _confirmPasswordController,
-              focusNode: _confirmPasswordFocusNode,
-              enabled: !_isSubmitting && !_isSuccess,
-              textInputAction: TextInputAction.done,
-              obscureText: _confirmPasswordObscure,
-              autocorrect: false,
-              enableSuggestions: false,
-              textCapitalization: TextCapitalization.none,
-              textAlignVertical: TextAlignVertical.center,
-              onChanged: _handleConfirmPasswordChanged,
-              onSubmitted: (_) {
-                if (_canCreateAccount) {
-                  unawaited(_handleCreateAccount());
-                }
-              },
-              style: FixbackTypography.bodyMediumStyle.copyWith(
-                color: theme.colorScheme.onSurface,
-              ),
-              decoration: decoration.copyWith(
-                suffixIcon: IconButton(
-                  onPressed: _isSubmitting || _isSuccess
-                      ? null
-                      : () {
-                          setState(() {
-                            _confirmPasswordObscure = !_confirmPasswordObscure;
-                          });
-                        },
-                  tooltip: _confirmPasswordObscure
-                      ? 'Show password'
-                      : 'Hide password',
-                  constraints: const BoxConstraints.tightFor(
-                    width: AuthFieldFrame.iconControlSize,
-                    height: AuthFieldFrame.iconControlSize,
-                  ),
-                  padding: EdgeInsets.zero,
-                  icon: Icon(
-                    _confirmPasswordObscure
-                        ? Icons.visibility_outlined
-                        : Icons.visibility_off_outlined,
-                    color: colors.textSecondary,
-                    size: 20,
-                  ),
-                ),
-                suffixIconConstraints: const BoxConstraints.tightFor(
-                  width: AuthFieldFrame.iconControlSize,
-                  height: AuthFieldFrame.iconControlSize,
-                ),
-              ),
-            );
+    final Color? semanticBorderColor;
+
+    if (_confirmPasswordController.text.isEmpty) {
+      semanticBorderColor = null;
+    } else if (_confirmPasswordMatches) {
+      semanticBorderColor = colors.success;
+    } else {
+      semanticBorderColor = theme.colorScheme.error;
+    }
+
+    return AuthFieldFrame(
+      label: 'Confirm password',
+      placeholder: 'Re-enter password',
+      resetPulse: _confirmPasswordInvalid ? _fieldErrorPulse : null,
+      semanticBorderColor: semanticBorderColor,
+      inputBuilder: (context, decoration) {
+        return TextField(
+          key: const ValueKey('registration-confirm-password-input'),
+          controller: _confirmPasswordController,
+          focusNode: _confirmPasswordFocusNode,
+          enabled: !_isSubmitting && !_isSuccess,
+          textInputAction: TextInputAction.done,
+          obscureText: _passwordObscure,
+          autocorrect: false,
+          enableSuggestions: false,
+          textCapitalization: TextCapitalization.none,
+          textAlignVertical: TextAlignVertical.center,
+          onChanged: _handleConfirmPasswordChanged,
+          onSubmitted: (_) {
+            if (_canCreateAccount) {
+              unawaited(_handleCreateAccount());
+            }
           },
-        ),
-        _buildFieldFeedback(
-          helper: 'Enter the same password again.',
-          error: _confirmPasswordError,
-          keyPrefix: 'confirm-password-feedback',
-        ),
-      ],
+          style: FixbackTypography.bodyMediumStyle.copyWith(
+            color: theme.colorScheme.onSurface,
+          ),
+          decoration: decoration,
+        );
+      },
+    );
+  }
+
+  Widget _buildValidationFeedback(BuildContext context) {
+    final theme = Theme.of(context);
+    final message = _validationMessage;
+
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 140),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 150),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) {
+          return FadeTransition(opacity: animation, child: child);
+        },
+        child: message == null
+            ? const SizedBox.shrink(
+                key: ValueKey('registration-layer3-error-empty'),
+              )
+            : Padding(
+                key: ValueKey('registration-layer3-error-$message'),
+                padding: const EdgeInsets.only(top: 2, bottom: 2),
+                child: Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: FixbackTypography.bodySmallStyle.copyWith(
+                    color: theme.colorScheme.error,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+      ),
     );
   }
 
@@ -1066,7 +1093,7 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
         ),
 
         SizedBox(
-          height: widget.isCompact ? FixbackSizes.space2 : FixbackSizes.space3,
+          height: widget.isCompact ? FixbackSizes.space1 : FixbackSizes.space2,
         ),
 
         AuthBrandHeader(
@@ -1081,7 +1108,7 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
 
         SizedBox(height: _sectionGap),
 
-        _buildEmailField(context),
+        _buildEmailInfo(context),
 
         SizedBox(height: _sectionGap),
 
@@ -1095,9 +1122,11 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content> {
 
         _buildConfirmPasswordField(context),
 
-        SizedBox(
-          height: widget.isCompact ? FixbackSizes.space4 : FixbackSizes.space5,
-        ),
+        const SizedBox(height: 3),
+
+        _buildValidationFeedback(context),
+
+        SizedBox(height: widget.isCompact ? 6 : 8),
 
         _buildCreateAccountButton(context),
       ],

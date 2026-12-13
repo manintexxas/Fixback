@@ -67,16 +67,14 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
 
   String? _emailError;
 
+  bool _hasAttemptedContinue = false;
+
   bool _isProcessing = false;
   bool _isCheckingEmail = false;
   bool _isCheckSuccessful = false;
 
-  bool get _hasEmailInput {
-    return _emailController.text.trim().isNotEmpty;
-  }
-
   bool get _canContinue {
-    return _hasEmailInput && !_isProcessing;
+    return _isValidEmailSyntax(_emailController.text) && !_isProcessing;
   }
 
   double get _sectionGap {
@@ -100,14 +98,70 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
     super.dispose();
   }
 
+  bool _isValidEmailSyntax(String value) {
+    final email = value.trim();
+
+    if (email.isEmpty || email.length > 254) {
+      return false;
+    }
+
+    final atIndex = email.indexOf('@');
+
+    if (atIndex <= 0 || atIndex != email.lastIndexOf('@')) {
+      return false;
+    }
+
+    final localPart = email.substring(0, atIndex);
+    final domain = email.substring(atIndex + 1);
+
+    if (localPart.length > 64 || domain.isEmpty || domain.length > 253) {
+      return false;
+    }
+
+    if (localPart.startsWith('.') ||
+        localPart.endsWith('.') ||
+        localPart.contains('..')) {
+      return false;
+    }
+
+    if (email.contains(RegExp(r'\s'))) {
+      return false;
+    }
+
+    final domainLabels = domain.split('.');
+
+    if (domainLabels.length < 2) {
+      return false;
+    }
+
+    return domainLabels.every((label) {
+      if (label.isEmpty || label.length > 63) {
+        return false;
+      }
+
+      if (label.startsWith('-') || label.endsWith('-')) {
+        return false;
+      }
+
+      return RegExp(r'^[A-Za-z0-9-]+$').hasMatch(label);
+    });
+  }
+
   void _handleEmailChanged(String value) {
     widget.onEmailChanged?.call(value);
 
     if (!mounted) return;
 
-    // Always rebuild so Continue reflects the current input.
     setState(() {
-      _emailError = null;
+      if (!_hasAttemptedContinue) {
+        _emailError = null;
+      } else if (value.trim().isEmpty) {
+        _emailError = null;
+      } else if (_isValidEmailSyntax(value)) {
+        _emailError = null;
+      } else {
+        _emailError = 'Enter a valid email address.';
+      }
     });
   }
 
@@ -147,9 +201,27 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
 
     final email = _emailController.text.trim().toLowerCase();
 
-    // Empty input is handled by the disabled button.
-    // Format and domain validation belong to the backend.
-    if (email.isEmpty) return;
+    setState(() {
+      _hasAttemptedContinue = true;
+    });
+
+    if (email.isEmpty) {
+      setState(() {
+        _emailError = 'Email address is required.';
+      });
+
+      _emailFocusNode.requestFocus();
+      return;
+    }
+
+    if (!_isValidEmailSyntax(email)) {
+      setState(() {
+        _emailError = 'Enter a valid email address.';
+      });
+
+      _emailFocusNode.requestFocus();
+      return;
+    }
 
     FocusScope.of(context).unfocus();
 
@@ -443,7 +515,7 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
     final isLoading = _isCheckingEmail && !_isCheckSuccessful;
     final isSuccess = _isCheckingEmail && _isCheckSuccessful;
 
-    final idleForegroundColor = (_canContinue || _isProcessing)
+    final idleForegroundColor = _canContinue
         ? theme.colorScheme.onPrimary
         : colors.textSecondary;
 
@@ -538,9 +610,7 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
           enabled: !_isProcessing,
           onChanged: _handleEmailChanged,
           onFieldSubmitted: (_) {
-            if (_canContinue) {
-              unawaited(_handleContinue());
-            }
+            unawaited(_handleContinue());
           },
         ),
 
