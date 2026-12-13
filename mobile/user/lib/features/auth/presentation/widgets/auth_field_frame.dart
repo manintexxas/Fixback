@@ -14,6 +14,7 @@ class AuthFieldFrame extends StatelessWidget {
     this.labelAction,
     this.resetPulse,
     this.semanticBorderColor,
+    this.helperText,
     super.key,
   });
 
@@ -26,13 +27,8 @@ class AuthFieldFrame extends StatelessWidget {
   final AuthFieldInputBuilder inputBuilder;
   final Widget? labelAction;
   final Animation<double>? resetPulse;
-
-  /// Optional semantic border color.
-  ///
-  /// Used for states such as password confirmation:
-  /// - error color when values do not match
-  /// - success color when values match
   final Color? semanticBorderColor;
+  final String? helperText;
 
   @override
   Widget build(BuildContext context) {
@@ -48,8 +44,10 @@ class AuthFieldFrame extends StatelessWidget {
       colors.surfaceContainer,
     );
 
+    final flashColor = semanticBorderColor ?? primary;
+
     final pulseSurface = Color.alphaBlend(
-      primary.withValues(alpha: 0.12),
+      flashColor.withValues(alpha: 0.12),
       fieldSurface,
     );
 
@@ -157,6 +155,17 @@ class AuthFieldFrame extends StatelessWidget {
             ],
           ),
         ),
+        if (helperText != null) ...[
+          const SizedBox(height: FixbackSizes.space1),
+          Text(
+            helperText!,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: FixbackTypography.bodySmallStyle.copyWith(
+              color: colors.textSecondary,
+            ),
+          ),
+        ],
       ],
     );
   }
