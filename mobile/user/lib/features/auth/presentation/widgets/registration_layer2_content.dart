@@ -53,8 +53,6 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
 
   static const Duration _requestTimeout = Duration(seconds: 12);
 
-  static const Duration _rateLimitDialogMinimum = Duration(seconds: 1);
-
   static const Duration _pasteStagger = Duration(milliseconds: 30);
 
   final TextEditingController _codeController = TextEditingController();
@@ -82,8 +80,8 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
   bool _isResending = false;
   bool _isVerified = false;
 
-  // Focus is allowed to exist before the user interacts,
-  // but the visual caret stays hidden until user interaction.
+  // Keyboard focus may exist before interaction.
+  // The visual caret remains hidden until the user interacts.
   bool _showCaret = false;
 
   bool _rateLimitDialogOpen = false;
@@ -274,6 +272,14 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
 
     _pasteTimers.clear();
 
+    // Keep the OTP cursor sequential.
+    // Any selection that is not at the end is moved to the end.
+    final selection = _codeController.selection;
+
+    if (selection.isValid && selection.extentOffset != value.length) {
+      _codeController.selection = TextSelection.collapsed(offset: value.length);
+    }
+
     final changedDigits = _countChangedDigits(previous, value);
 
     final isBulkChange = changedDigits > 1;
@@ -313,14 +319,13 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     }
   }
 
-  void _focusAt(int index) {
+  void _focusAt(int _) {
     if (_isVerified || _isBusy) return;
 
     _codeFocusNode.requestFocus();
 
-    final targetOffset = _codeController.text.isEmpty
-        ? 0
-        : index.clamp(0, _codeController.text.length).toInt();
+    // All six visual slots point to the end of the input.
+    final targetOffset = _codeController.text.length;
 
     _codeController.selection = TextSelection.collapsed(offset: targetOffset);
 
@@ -396,6 +401,16 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     unawaited(_playErrorResetPulse());
   }
 
+  void _showOtpRequestError(String message) {
+    // A request error does not prove that the OTP is invalid.
+    // Keep the entered digits so the user can retry.
+    setState(() {
+      _errorMessage = message;
+      _statusMessage = null;
+      _showCaret = false;
+    });
+  }
+
   Future<void> _handleVerify() async {
     if (!_canVerify) return;
 
@@ -432,7 +447,7 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
         _isVerifying = false;
       });
 
-      _showOtpFailure('We could not verify the code. Please try again.');
+      _showOtpRequestError('We could not verify the code. Please try again.');
 
       return;
     }
@@ -509,8 +524,9 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
 
       setState(() {
         _isResending = false;
-        _errorMessage = 'We could not resend the code. Please try again.';
       });
+
+      _showOtpRequestError('We could not resend the code. Please try again.');
 
       return;
     }
@@ -531,8 +547,7 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     }
 
     // Resending clears the displayed OTP only.
-    // Verification limiter state belongs to the registration session
-    // and is deliberately not reset here.
+    // Verification limiter state is deliberately preserved.
     _clearCode();
 
     setState(() {
@@ -634,10 +649,6 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
 
     _rateLimitDialogOpen = true;
 
-    final safeRetryAfter = retryAfter < _rateLimitDialogMinimum
-        ? _rateLimitDialogMinimum
-        : retryAfter;
-
     try {
       await showAuthAnchoredDialog<void>(
         context: context,
@@ -646,31 +657,30 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
           final colors = FixbackColors.of(dialogContext);
 
           return AuthAnchoredDialog(
-            icon: Icons.mark_email_unread_rounded,
+            icon: Icons.send_rounded,
             foregroundColor: colors.warning,
             iconBackground: colors.warningContainer,
-            title: 'OTP delivery paused',
+            title: 'OTP Delivery Paused',
             description:
                 'Too many verification codes have been requested. '
                 'Please wait before requesting another code.',
-            extra: AuthRateLimitCountdown(retryAfter: safeRetryAfter),
-            actions: SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () {
-                  Navigator.of(dialogContext).pop();
-                },
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(44),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(
-                      FixbackSizes.radiusMedium,
-                    ),
-                  ),
-                ),
-                child: const Text('GOT IT'),
-              ),
+            headerAction: AuthIconActionButton(
+              icon: Icons.close_rounded,
+              tooltip: 'Close rate-limit dialog',
+              semanticLabel: 'Close rate-limit dialog',
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+              },
+            ),
+            actions: AuthRateLimitCountdown(
+              retryAfter: retryAfter,
+              foregroundColor: colors.warning,
+              containerColor: colors.warningContainer,
+              onCompleted: () {
+                if (!dialogContext.mounted) return;
+
+                Navigator.of(dialogContext).pop();
+              },
             ),
           );
         },
@@ -685,10 +695,6 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
 
     _rateLimitDialogOpen = true;
 
-    final safeRetryAfter = retryAfter < _rateLimitDialogMinimum
-        ? _rateLimitDialogMinimum
-        : retryAfter;
-
     try {
       await showAuthAnchoredDialog<void>(
         context: context,
@@ -701,30 +707,27 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
             icon: Icons.security_rounded,
             foregroundColor: theme.colorScheme.error,
             iconBackground: colors.errorContainer,
-            title: 'Verification temporarily locked',
+            title: 'Verification Temporarily Locked',
             description:
                 'Too many incorrect verification attempts were detected. '
                 'Verification is temporarily locked to protect your account.',
-            extra: AuthRateLimitCountdown(retryAfter: safeRetryAfter),
-            actions: SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () {
-                  Navigator.of(dialogContext).pop();
-                },
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(44),
-                  backgroundColor: theme.colorScheme.error,
-                  foregroundColor: theme.colorScheme.onError,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(
-                      FixbackSizes.radiusMedium,
-                    ),
-                  ),
-                ),
-                child: const Text('GOT IT'),
-              ),
+            headerAction: AuthIconActionButton(
+              icon: Icons.close_rounded,
+              tooltip: 'Close rate-limit dialog',
+              semanticLabel: 'Close rate-limit dialog',
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+              },
+            ),
+            actions: AuthRateLimitCountdown(
+              retryAfter: retryAfter,
+              foregroundColor: theme.colorScheme.error,
+              containerColor: colors.errorContainer,
+              onCompleted: () {
+                if (!dialogContext.mounted) return;
+
+                Navigator.of(dialogContext).pop();
+              },
             ),
           );
         },
@@ -744,49 +747,16 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
 
     final semanticColor = isError ? theme.colorScheme.error : colors.success;
 
-    final backgroundColor = Color.alphaBlend(
-      semanticColor.withValues(alpha: 0.075),
-      colors.surfaceContainer,
-    );
-
-    final icon = isError
-        ? Icons.error_outline_rounded
-        : Icons.check_circle_outline_rounded;
-
     return Center(
       key: key,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(
-          horizontal: FixbackSizes.space2,
-          vertical: 4,
-        ),
-        decoration: BoxDecoration(
-          color: backgroundColor,
-          borderRadius: BorderRadius.circular(FixbackSizes.radiusSmall),
-          border: Border.all(
-            color: semanticColor.withValues(alpha: 0.24),
-            width: 0.8,
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, color: semanticColor, size: 15),
-            const SizedBox(width: FixbackSizes.space1),
-            Flexible(
-              child: Text(
-                message,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: FixbackTypography.bodySmallStyle.copyWith(
-                  color: semanticColor,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
+      child: Text(
+        message,
+        textAlign: TextAlign.center,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: FixbackTypography.bodySmallStyle.copyWith(
+          color: semanticColor,
+          fontWeight: FontWeight.w700,
         ),
       ),
     );
@@ -870,6 +840,21 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     }
 
     if (remaining > 0) {
+      final labelStyle = FixbackTypography.labelLargeStyle.copyWith(
+        fontSize: 11,
+        fontWeight: FontWeight.w500,
+        color: colors.textSecondary,
+        letterSpacing: 0.15,
+      );
+
+      final timerStyle = FixbackTypography.labelLargeStyle.copyWith(
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+        color: colors.warning,
+        letterSpacing: 0.3,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
+
       return TextButton(
         onPressed: null,
         style: TextButton.styleFrom(
@@ -879,14 +864,9 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              'RESEND IN ',
-              style: FixbackTypography.labelSmallStyle.copyWith(
-                color: colors.textSecondary,
-                letterSpacing: 0.35,
-              ),
-            ),
-            AuthRollingCountdownDigits(seconds: remaining),
+            Text('RESEND IN', style: labelStyle),
+            const SizedBox(width: 8),
+            AuthRollingCountdownDigits(seconds: remaining, style: timerStyle),
           ],
         ),
       );
@@ -979,7 +959,7 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
               semanticLabel: 'Discard registration',
               enabled: !_isBusy,
               onPressed: _showCloseWarning,
-            ),  
+            ),
           ],
         ),
 

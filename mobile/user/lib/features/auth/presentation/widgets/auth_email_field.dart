@@ -34,43 +34,20 @@ class AuthEmailField extends StatelessWidget {
   final String? helperText;
 
   static const Duration _feedbackDuration = Duration(milliseconds: 180);
-  static const double _errorAreaHeight = 42;
+
+  static const double _errorAreaHeight = 34;
 
   Widget _buildErrorFeedback(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = FixbackColors.of(context);
 
-    final errorColor = theme.colorScheme.error;
-
-    final backgroundColor = Color.alphaBlend(
-      errorColor.withValues(alpha: 0.075),
-      colors.surfaceContainer,
-    );
-
-    return Container(
-      width: double.infinity,
-      constraints: const BoxConstraints(minHeight: 28),
-      padding: const EdgeInsets.symmetric(
-        horizontal: FixbackSizes.space2,
-        vertical: 5,
-      ),
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: BorderRadius.circular(FixbackSizes.radiusSmall),
-        border: Border.all(
-          color: errorColor.withValues(alpha: 0.24),
-          width: 0.8,
-        ),
-      ),
-      child: Text(
-        errorText!,
-        textAlign: TextAlign.center,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: FixbackTypography.bodySmallStyle.copyWith(
-          color: errorColor,
-          fontWeight: FontWeight.w700,
-        ),
+    return Text(
+      errorText!,
+      textAlign: TextAlign.center,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: FixbackTypography.bodySmallStyle.copyWith(
+        color: theme.colorScheme.error,
+        fontWeight: FontWeight.w700,
       ),
     );
   }
@@ -104,10 +81,7 @@ class AuthEmailField extends StatelessWidget {
               minLines: 1,
               maxLines: 1,
               expands: false,
-              inputFormatters: [
-                LengthLimitingTextInputFormatter(254),
-                const _LowercaseEmailFormatter(),
-              ],
+              inputFormatters: const [_LowercaseEmailFormatter()],
               onChanged: onChanged,
               onSubmitted: onFieldSubmitted,
               style: FixbackTypography.bodyMediumStyle.copyWith(
@@ -120,7 +94,7 @@ class AuthEmailField extends StatelessWidget {
           },
         ),
 
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
 
         SizedBox(
           height: _errorAreaHeight,
@@ -136,18 +110,15 @@ class AuthEmailField extends StatelessWidget {
                   ? const SizedBox.expand(
                       key: ValueKey('registration-email-error-empty'),
                     )
-                  : Padding(
+                  : Center(
                       key: ValueKey('registration-email-error-$errorText'),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: FixbackSizes.space1,
-                      ),
                       child: _buildErrorFeedback(context),
                     ),
             ),
           ),
         ),
 
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
 
         if (helperText != null)
           Text(

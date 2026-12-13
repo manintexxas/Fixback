@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 enum RegistrationEmailCheckStatus {
   available,
   alreadyUsed,
+  invalidFormat,
+  invalidDomain,
   rateLimited,
 }
 
@@ -13,16 +15,23 @@ class RegistrationEmailCheckResult {
   });
 
   const RegistrationEmailCheckResult.available()
-      : status = RegistrationEmailCheckStatus.available,
-        retryAfter = Duration.zero;
+    : status = RegistrationEmailCheckStatus.available,
+      retryAfter = Duration.zero;
 
   const RegistrationEmailCheckResult.alreadyUsed()
-      : status = RegistrationEmailCheckStatus.alreadyUsed,
-        retryAfter = Duration.zero;
+    : status = RegistrationEmailCheckStatus.alreadyUsed,
+      retryAfter = Duration.zero;
 
-  const RegistrationEmailCheckResult.rateLimited({
-    required this.retryAfter,
-  }) : status = RegistrationEmailCheckStatus.rateLimited;
+  const RegistrationEmailCheckResult.invalidFormat()
+    : status = RegistrationEmailCheckStatus.invalidFormat,
+      retryAfter = Duration.zero;
+
+  const RegistrationEmailCheckResult.invalidDomain()
+    : status = RegistrationEmailCheckStatus.invalidDomain,
+      retryAfter = Duration.zero;
+
+  const RegistrationEmailCheckResult.rateLimited({required this.retryAfter})
+    : status = RegistrationEmailCheckStatus.rateLimited;
 
   final RegistrationEmailCheckStatus status;
   final Duration retryAfter;
@@ -31,6 +40,10 @@ class RegistrationEmailCheckResult {
 abstract final class RegistrationEmailDebugFixture {
   static const String alreadyUsedEmail = 'already-used@fixback.test';
 
+  static const String invalidFormatInput = 'invalid-format';
+
+  static const String invalidDomainEmail = 'qa@invalid-domain.test';
+
   static const Duration responseDelay = Duration(milliseconds: 420);
 
   static const Duration rateLimitDuration = Duration(seconds: 60);
@@ -38,6 +51,7 @@ abstract final class RegistrationEmailDebugFixture {
   static const int maximumValidationAttempts = 5;
 
   static int _validationAttempts = 0;
+
   static DateTime? _blockedUntil;
 
   static void reset() {
@@ -49,13 +63,12 @@ abstract final class RegistrationEmailDebugFixture {
 
   static Future<RegistrationEmailCheckResult> check(String email) async {
     if (!kDebugMode) {
-      throw StateError(
-        'Registration email availability is not connected.',
-      );
+      throw StateError('Registration email availability is not connected.');
     }
 
     await Future<void>.delayed(responseDelay);
 
+    final normalizedEmail = email.trim().toLowerCase();
     final now = DateTime.now();
     final blockedUntil = _blockedUntil;
 
@@ -63,9 +76,7 @@ abstract final class RegistrationEmailDebugFixture {
       final remaining = blockedUntil.difference(now);
 
       if (remaining > Duration.zero) {
-        return RegistrationEmailCheckResult.rateLimited(
-          retryAfter: remaining,
-        );
+        return RegistrationEmailCheckResult.rateLimited(retryAfter: remaining);
       }
 
       _blockedUntil = null;
@@ -82,8 +93,16 @@ abstract final class RegistrationEmailDebugFixture {
 
     _validationAttempts++;
 
-    if (email.trim().toLowerCase() == alreadyUsedEmail) {
+    if (normalizedEmail == alreadyUsedEmail) {
       return const RegistrationEmailCheckResult.alreadyUsed();
+    }
+
+    if (normalizedEmail == invalidFormatInput) {
+      return const RegistrationEmailCheckResult.invalidFormat();
+    }
+
+    if (normalizedEmail == invalidDomainEmail) {
+      return const RegistrationEmailCheckResult.invalidDomain();
     }
 
     return const RegistrationEmailCheckResult.available();

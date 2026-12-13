@@ -61,8 +61,6 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
 
   static const Duration _requestTimeout = Duration(seconds: 12);
 
-  static const Duration _rateLimitDialogMinimum = Duration(seconds: 1);
-
   late final TextEditingController _emailController;
 
   final FocusNode _emailFocusNode = FocusNode();
@@ -73,18 +71,18 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
   bool _isCheckingEmail = false;
   bool _isCheckSuccessful = false;
 
-  bool get _isEmailValid {
-    return _isValidEmailSyntax(_emailController.text.trim());
+  bool get _hasEmailInput {
+    return _emailController.text.trim().isNotEmpty;
   }
 
   bool get _canContinue {
-    return _isEmailValid && !_isProcessing;
+    return _hasEmailInput && !_isProcessing;
   }
 
   double get _sectionGap {
     return widget.isCompact
-        ? FixbackSizes.space5
-        : FixbackSizes.space5 + FixbackSizes.space1;
+        ? FixbackSizes.space4
+        : FixbackSizes.space4 + FixbackSizes.space1;
   }
 
   @override
@@ -102,63 +100,12 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
     super.dispose();
   }
 
-  bool _isValidEmailSyntax(String value) {
-    final email = value.trim();
-
-    if (email.isEmpty || email.length > 254) return false;
-    if (email.contains(RegExp(r'\s'))) return false;
-    if (email.split('@').length != 2) return false;
-
-    final atIndex = email.indexOf('@');
-
-    final localPart = email.substring(0, atIndex);
-    final domain = email.substring(atIndex + 1);
-
-    if (localPart.isEmpty ||
-        localPart.length > 64 ||
-        domain.isEmpty ||
-        domain.length > 253) {
-      return false;
-    }
-
-    if (localPart.startsWith('.') ||
-        localPart.endsWith('.') ||
-        localPart.contains('..')) {
-      return false;
-    }
-
-    final validLocalPart = RegExp(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+$");
-
-    if (!validLocalPart.hasMatch(localPart)) {
-      return false;
-    }
-
-    final labels = domain.split('.');
-
-    if (labels.length < 2) return false;
-
-    for (final label in labels) {
-      if (label.isEmpty || label.length > 63) {
-        return false;
-      }
-
-      if (label.startsWith('-') || label.endsWith('-')) {
-        return false;
-      }
-
-      if (!RegExp(r'^[A-Za-z0-9-]+$').hasMatch(label)) {
-        return false;
-      }
-    }
-
-    return labels.last.length >= 2;
-  }
-
   void _handleEmailChanged(String value) {
     widget.onEmailChanged?.call(value);
 
-    if (_emailError == null) return;
+    if (!mounted) return;
 
+    // Always rebuild so Continue reflects the current input.
     setState(() {
       _emailError = null;
     });
@@ -182,21 +129,27 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
     });
   }
 
+  void _showBackendEmailError(String message) {
+    if (!mounted) return;
+
+    setState(() {
+      _isProcessing = false;
+      _isCheckingEmail = false;
+      _isCheckSuccessful = false;
+      _emailError = message;
+    });
+
+    _emailFocusNode.requestFocus();
+  }
+
   Future<void> _handleContinue() async {
     if (_isProcessing) return;
 
     final email = _emailController.text.trim().toLowerCase();
 
-    if (!_isValidEmailSyntax(email)) {
-      setState(() {
-        _emailError = email.isEmpty
-            ? 'Email address is required.'
-            : 'Enter a valid email address.';
-      });
-
-      _emailFocusNode.requestFocus();
-      return;
-    }
+    // Empty input is handled by the disabled button.
+    // Format and domain validation belong to the backend.
+    if (email.isEmpty) return;
 
     FocusScope.of(context).unfocus();
 
@@ -230,14 +183,10 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
 
       if (!mounted) return;
 
-      setState(() {
-        _isProcessing = false;
-        _isCheckingEmail = false;
-        _isCheckSuccessful = false;
-        _emailError = 'We could not check this email. Please try again.';
-      });
+      _showBackendEmailError(
+        'We could not check this email. Please try again.',
+      );
 
-      _emailFocusNode.requestFocus();
       return;
     }
 
@@ -304,6 +253,14 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
 
         return;
 
+      case RegistrationEmailCheckStatus.invalidFormat:
+        _showBackendEmailError('Enter a valid email address.');
+        return;
+
+      case RegistrationEmailCheckStatus.invalidDomain:
+        _showBackendEmailError('This email domain is not valid.');
+        return;
+
       case RegistrationEmailCheckStatus.available:
         setState(() {
           _isCheckSuccessful = true;
@@ -332,10 +289,6 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
   }
 
   Future<void> _showEmailRateLimitDialog(Duration retryAfter) async {
-    final safeRetryAfter = retryAfter < _rateLimitDialogMinimum
-        ? _rateLimitDialogMinimum
-        : retryAfter;
-
     await showAuthAnchoredDialog<void>(
       context: context,
       cardAnchorKey: widget.cardAnchorKey,
@@ -346,30 +299,27 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
           icon: Icons.mark_email_unread_rounded,
           foregroundColor: colors.warning,
           iconBackground: colors.warningContainer,
-          title: 'Email validation paused',
+          title: 'Email Validation Paused',
           description:
               'Too many email validation requests have been made. '
               'Please wait before checking this address again.',
-          extra: AuthRateLimitCountdown(retryAfter: safeRetryAfter),
-          actions: SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-              },
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(
-                  AuthFieldFrame.controlHeight,
-                ),
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(
-                    FixbackSizes.radiusMedium,
-                  ),
-                ),
-              ),
-              child: const Text('GOT IT'),
-            ),
+          headerAction: AuthIconActionButton(
+            icon: Icons.close_rounded,
+            tooltip: 'Close rate-limit dialog',
+            semanticLabel: 'Close rate-limit dialog',
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+            },
+          ),
+          actions: AuthRateLimitCountdown(
+            retryAfter: retryAfter,
+            foregroundColor: colors.warning,
+            containerColor: colors.warningContainer,
+            onCompleted: () {
+              if (!dialogContext.mounted) return;
+
+              Navigator.of(dialogContext).pop();
+            },
           ),
         );
       },
@@ -388,8 +338,10 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
           icon: Icons.info_outline_rounded,
           foregroundColor: colors.info,
           iconBackground: colors.infoContainer,
-          title: 'An account is already associated with this email address.',
-          description: 'Choose how you would like to continue.',
+          title: 'Email Already Used',
+          description:
+              'An account is already associated with this email address. '
+              'Sign in or recover your account to continue.',
           headerAction: AuthIconActionButton(
             icon: Icons.close_rounded,
             tooltip: 'Close',
@@ -404,15 +356,13 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
               AuthDialogInformationOption(
                 title: 'Login',
                 description:
-                    'Navigate to sign in using your existing FIXBACK '
-                    'username and password.',
+                    'Sign in using your existing FIXBACK username '
+                    'and password.',
               ),
               SizedBox(height: FixbackSizes.space3),
               AuthDialogInformationOption(
                 title: 'Recovery',
-                description:
-                    'Navigate to account recovery to retrieve your '
-                    'username or reset your password.',
+                description: 'Retrieve your username or reset your password.',
               ),
             ],
           ),
@@ -594,7 +544,7 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
           },
         ),
 
-        const SizedBox(height: 24),
+        const SizedBox(height: 16),
 
         _buildContinueButton(context),
       ],
