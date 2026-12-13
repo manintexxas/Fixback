@@ -15,10 +15,12 @@ import 'registration_email_debug_fixture.dart';
 
 typedef RegistrationContinueCallback = void Function(String email);
 
+typedef RegistrationForgotAccountCallback = void Function(String email);
+
 typedef RegistrationEmailConflictChecker =
     Future<RegistrationEmailCheckResult> Function(String email);
 
-enum _AccountAlreadyExistsAction { exit, login, recovery }
+enum _AccountAlreadyExistsAction { exit, login, forgotAccount }
 
 class RegistrationLayer1Content extends StatefulWidget {
   const RegistrationLayer1Content({
@@ -36,7 +38,7 @@ class RegistrationLayer1Content extends StatefulWidget {
 
   final VoidCallback onBack;
   final RegistrationContinueCallback onContinue;
-  final VoidCallback onForgotAccount;
+  final RegistrationForgotAccountCallback onForgotAccount;
   final VoidCallback onRequestTimeout;
 
   final String initialEmail;
@@ -310,12 +312,12 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
           return;
         }
 
-        if (action == _AccountAlreadyExistsAction.recovery) {
+        if (action == _AccountAlreadyExistsAction.forgotAccount) {
           await Future<void>.delayed(_pauseAfterModalClose);
 
           if (!mounted) return;
 
-          widget.onForgotAccount();
+          widget.onForgotAccount(email);
           return;
         }
 
@@ -433,8 +435,8 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
               ),
               SizedBox(height: FixbackSizes.space3),
               AuthDialogInformationOption(
-                title: 'Recovery',
-                description: 'Retrieve your username or reset your password.',
+                title: 'RECOVERY',
+                description: 'Verify your email to recover your account.',
               ),
             ],
           ),
@@ -473,10 +475,10 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
               const SizedBox(width: FixbackSizes.space2),
               Expanded(
                 child: FilledButton(
-                  key: const ValueKey('account-exists-recovery'),
+                  key: const ValueKey('account-exists-forgot-account'),
                   onPressed: () {
                     Navigator.of(dialogContext)
-                        .pop(_AccountAlreadyExistsAction.recovery);
+                        .pop(_AccountAlreadyExistsAction.forgotAccount);
                   },
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(
@@ -583,23 +585,17 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
             onPressed: widget.onBack,
           ),
         ),
-
         SizedBox(
           height: widget.isCompact ? FixbackSizes.space3 : FixbackSizes.space4,
         ),
-
         AuthBrandHeader(
           isCompact: widget.isCompact,
           title: 'Create your account',
           subtitle: 'Start by verifying your email address.',
         ),
-
         SizedBox(height: _sectionGap),
-
         const AuthRegistrationProgress(currentStep: 1, totalSteps: 3),
-
         SizedBox(height: _sectionGap),
-
         AuthEmailField(
           controller: _emailController,
           focusNode: _emailFocusNode,
@@ -613,9 +609,7 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
             unawaited(_handleContinue());
           },
         ),
-
         const SizedBox(height: 16),
-
         _buildContinueButton(context),
       ],
     );

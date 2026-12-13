@@ -8,20 +8,20 @@ import '../../application/auth_controller.dart';
 import '../widgets/auth_ambient_background.dart';
 import '../widgets/auth_brand_header.dart';
 import '../widgets/auth_floating_notfication.dart';
-import '../widgets/auth_icon_action_button.dart';
 import '../widgets/login_form.dart';
 import '../widgets/registration_layer1_content.dart';
 import '../widgets/registration_layer2_content.dart';
 import '../widgets/registration_layer3_content.dart';
 import '../widgets/registration_email_debug_fixture.dart';
 import '../widgets/registration_otp_debug_fixture.dart';
+import '../widgets/forgot_account_layer1_content.dart';
 
 enum _AuthView {
   login,
   registration,
   registrationVerification,
   registrationDetails,
-  recovery,
+  forgotAccount,
 }
 
 class LoginPage extends StatefulWidget {
@@ -41,13 +41,16 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   static const Duration _minimumLoadingDuration = Duration(milliseconds: 400);
+
   static const Duration _successTransitionDelay = Duration(milliseconds: 900);
 
   final GlobalKey<LoginFormState> _loginFormKey = GlobalKey<LoginFormState>();
+
   final GlobalKey _authCardKey = GlobalKey();
 
   _AuthView _authView = _AuthView.login;
-  _AuthView _recoveryReturnView = _AuthView.login;
+
+  _AuthView _forgotAccountReturnView = _AuthView.login;
 
   AuthNotificationData? _notification;
 
@@ -66,6 +69,8 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
   String _registrationEmail = '';
   String _registrationUsername = '';
+
+  String _forgotAccountEmail = '';
 
   @override
   void initState() {
@@ -93,9 +98,11 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+
     _rateLimitTimer?.cancel();
     _autoDismissTimer?.cancel();
     _removeNotificationTimer?.cancel();
+
     super.dispose();
   }
 
@@ -121,6 +128,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
         message: message,
         tone: tone,
       );
+
       _notificationVisible = true;
     });
 
@@ -163,6 +171,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     _removeNotificationTimer?.cancel();
 
     final safeSeconds = retryAfterSeconds.clamp(1, 86400).toInt();
+
     final duration = Duration(seconds: safeSeconds);
     final deadline = DateTime.now().add(duration);
 
@@ -189,6 +198,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
   void _restartRateLimitTicker() {
     _rateLimitTimer?.cancel();
+
     _synchronizeRateLimit();
 
     if (!mounted || !_isRateLimited) return;
@@ -316,6 +326,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
           message: 'The server took too long to respond. Please try again.',
           tone: AuthNotificationTone.warning,
         );
+
         return LoginResult.failure;
       }
 
@@ -325,6 +336,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
           message: 'Unable to reach the server. Check your connection and try again.',
           tone: AuthNotificationTone.error,
         );
+
         return LoginResult.failure;
       }
 
@@ -508,56 +520,73 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     );
   }
 
-  // Entry point from Registration Layer 1: Email Already Used -> RECOVERY.
-  void _handleRegistrationRecovery() {
+  // Both Forgot Account entry points use this single route.
+  void _openForgotAccount({
+    required _AuthView returnView,
+    String initialEmail = '',
+  }) {
     if (_isSubmitting || _isRateLimited) return;
 
     _dismissNotification();
 
-    _recoveryReturnView = _AuthView.registration;
+    _forgotAccountReturnView = returnView;
+    _forgotAccountEmail = initialEmail.trim().toLowerCase();
 
     setState(() {
-      _authView = _AuthView.recovery;
+      _authView = _AuthView.forgotAccount;
     });
   }
 
-  void _handleRecoveryBack() {
-    if (_authView != _AuthView.recovery) return;
-
-    _dismissNotification();
-
-    setState(() {
-      _authView = _recoveryReturnView;
-    });
+  // Registration Layer 1: Email Already Used -> Forgot Account Layer 1.
+  void _handleRegistrationRecovery(String email) {
+    _openForgotAccount(returnView: _AuthView.registration, initialEmail: email);
   }
 
-  // Entry point from Login Form: Forgot account.
+  // Login Form: Forgot account? -> Forgot Account Layer 1.
   void _handleForgotAccount() {
-    if (_isSubmitting || _isRateLimited) return;
+    _openForgotAccount(returnView: _AuthView.login);
+  }
+
+  void _handleForgotAccountBack() {
+    if (_authView != _AuthView.forgotAccount) return;
 
     _dismissNotification();
 
-    _recoveryReturnView = _AuthView.login;
-
     setState(() {
-      _authView = _AuthView.recovery;
+      _authView = _forgotAccountReturnView;
     });
   }
 
-  void _handleForgotUsername() {
+  void _handleForgotAccountEmailChanged(String email) {
+    _forgotAccountEmail = email;
+  }
+
+  // Layer 1 found an account. The recovery OTP layer is the next step.
+  void _handleForgotAccountContinue(String email) {
+    _forgotAccountEmail = email.trim().toLowerCase();
+
     _showNotification(
-      title: 'Username recovery',
-      message: 'Username recovery is not connected yet.',
-      tone: AuthNotificationTone.info,
+      title: 'Account found',
+      message: 'Your account is ready for email verification.',
+      tone: AuthNotificationTone.success,
     );
   }
 
-  void _handleResetPassword() {
-    _showNotification(
-      title: 'Password recovery',
-      message: 'Password recovery is not connected yet.',
-      tone: AuthNotificationTone.info,
-    );
+  // Account Not Found -> Create Account -> Registration Layer 1.
+  void _handleForgotAccountCreateAccount(String email) {
+    if (_isSubmitting) return;
+
+    _dismissNotification();
+
+    _registrationEmail = email.trim().toLowerCase();
+    _registrationUsername = '';
+
+    RegistrationEmailDebugFixture.reset();
+    RegistrationOtpDebugFixture.reset();
+
+    setState(() {
+      _authView = _AuthView.registration;
+    });
   }
 
   void _handleGoogleSignIn() {
@@ -638,13 +667,17 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
           onAccountCreated: _handleRegistrationAccountCreated,
         );
 
-      case _AuthView.recovery:
-        return _AccountRecoveryContent(
-          key: const ValueKey('auth-account-recovery'),
+      case _AuthView.forgotAccount:
+        return ForgotAccountLayer1Content(
+          key: const ValueKey('auth-forgot-account-layer-1'),
           isCompact: isCompact,
-          onBack: _handleRecoveryBack,
-          onForgotUsername: _handleForgotUsername,
-          onResetPassword: _handleResetPassword,
+          cardAnchorKey: _authCardKey,
+          initialEmail: _forgotAccountEmail,
+          onEmailChanged: _handleForgotAccountEmailChanged,
+          onBack: _handleForgotAccountBack,
+          onContinue: _handleForgotAccountContinue,
+          onCreateAccount: _handleForgotAccountCreateAccount,
+          onRequestTimeout: _handleRegistrationRequestTimeout,
         );
     }
   }
@@ -773,9 +806,13 @@ class _AuthCard extends StatefulWidget {
 
 class _AuthCardState extends State<_AuthCard> {
   static const Duration _fadeOutDuration = Duration(milliseconds: 140);
+
   static const Duration _pauseAfterFadeOut = Duration(milliseconds: 80);
+
   static const Duration _resizeDuration = Duration(milliseconds: 240);
+
   static const Duration _pauseAfterResize = Duration(milliseconds: 80);
+
   static const Duration _fadeInDuration = Duration(milliseconds: 200);
 
   late _AuthView _displayedView;
@@ -791,6 +828,7 @@ class _AuthCardState extends State<_AuthCard> {
   @override
   void initState() {
     super.initState();
+
     _displayedView = widget.view;
     _displayedContent = widget.content;
   }
@@ -877,6 +915,7 @@ class _AuthCardState extends State<_AuthCard> {
   void dispose() {
     _transitionGeneration++;
     _scheduleGeneration++;
+
     super.dispose();
   }
 
@@ -922,101 +961,6 @@ class _AuthCardState extends State<_AuthCard> {
   }
 }
 
-class _AccountRecoveryContent extends StatelessWidget {
-  const _AccountRecoveryContent({
-    required this.isCompact,
-    required this.onBack,
-    required this.onForgotUsername,
-    required this.onResetPassword,
-    super.key,
-  });
-
-  final bool isCompact;
-  final VoidCallback onBack;
-  final VoidCallback onForgotUsername;
-  final VoidCallback onResetPassword;
-
-  Widget _buildRecoveryOption({
-    required BuildContext context,
-    required String title,
-    required String description,
-    required VoidCallback onPressed,
-  }) {
-    final theme = Theme.of(context);
-    final colors = FixbackColors.of(context);
-
-    return OutlinedButton(
-      onPressed: onPressed,
-      style: OutlinedButton.styleFrom(
-        alignment: Alignment.centerLeft,
-        padding: const EdgeInsets.all(FixbackSizes.space3),
-        minimumSize: const Size.fromHeight(72),
-        side: BorderSide(color: colors.borderSubtle),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: FixbackTypography.labelLargeStyle.copyWith(
-              color: theme.colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: FixbackSizes.space1),
-          Text(
-            description,
-            style: FixbackTypography.bodySmallStyle.copyWith(
-              color: colors.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: AuthIconActionButton(
-            icon: Icons.arrow_back_rounded,
-            tooltip: 'Back',
-            semanticLabel: 'Back to previous page',
-            onPressed: onBack,
-          ),
-        ),
-        SizedBox(height: isCompact ? FixbackSizes.space2 : FixbackSizes.space3),
-        const AuthBrandHeader(
-          title: 'Recover your account',
-          subtitle: 'Choose what you need help with.',
-        ),
-        SizedBox(height: isCompact ? FixbackSizes.space4 : FixbackSizes.space5),
-        _buildRecoveryOption(
-          context: context,
-          title: 'Forgot username?',
-          description: 'Find your username using your registered email.',
-          onPressed: onForgotUsername,
-        ),
-        const SizedBox(height: FixbackSizes.space3),
-        _buildRecoveryOption(
-          context: context,
-          title: 'Forgot password?',
-          description: 'Reset your password using your registered email.',
-          onPressed: onResetPassword,
-        ),
-      ],
-    );
-  }
-}
-
 class _LoginContent extends StatelessWidget {
   const _LoginContent({
     required this.isCompact,
@@ -1035,6 +979,7 @@ class _LoginContent extends StatelessWidget {
   });
 
   final bool isCompact;
+
   final GlobalKey<LoginFormState> formKey;
 
   final bool isLoading;
