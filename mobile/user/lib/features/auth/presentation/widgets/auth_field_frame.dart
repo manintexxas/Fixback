@@ -11,6 +11,7 @@ class AuthFieldFrame extends StatelessWidget {
     required this.label,
     required this.placeholder,
     required this.inputBuilder,
+    this.labelAction,
     this.resetPulse,
     super.key,
   });
@@ -22,6 +23,7 @@ class AuthFieldFrame extends StatelessWidget {
   final String label;
   final String? placeholder;
   final AuthFieldInputBuilder inputBuilder;
+  final Widget? labelAction;
   final Animation<double>? resetPulse;
 
   @override
@@ -33,8 +35,6 @@ class AuthFieldFrame extends StatelessWidget {
     final pulseAnimation =
         resetPulse ?? const AlwaysStoppedAnimation<double>(0);
 
-    // A restrained primary tint gives all authentication fields
-    // a little more color definition without adding new palette values.
     final fieldSurface = Color.alphaBlend(
       primary.withValues(alpha: 0.065),
       colors.surfaceContainer,
@@ -45,7 +45,6 @@ class AuthFieldFrame extends StatelessWidget {
       fieldSurface,
     );
 
-    // Slightly stronger resting border, with the existing theme primary.
     final restingBorderColor = Color.lerp(colors.borderSubtle, primary, 0.16)!;
 
     final radius = BorderRadius.circular(FixbackSizes.radiusMedium);
@@ -58,15 +57,21 @@ class AuthFieldFrame extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(bottom: FixbackSizes.space1),
-          child: Text(
-            label,
-            style: FixbackTypography.labelLargeStyle.copyWith(
-              color: colors.textSecondary,
-              fontWeight: FontWeight.w500,
-            ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: FixbackTypography.labelLargeStyle.copyWith(
+                    color: colors.textSecondary,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              if (labelAction != null) labelAction!,
+            ],
           ),
         ),
-
         SizedBox(
           height: interactionHeight,
           child: Stack(

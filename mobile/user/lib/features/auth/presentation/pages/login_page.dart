@@ -12,15 +12,32 @@ import '../widgets/auth_icon_action_button.dart';
 import '../widgets/login_form.dart';
 import '../widgets/registration_layer1_content.dart';
 import '../widgets/registration_layer2_content.dart';
+import '../widgets/registration_layer3_content.dart';
 import '../widgets/registration_email_debug_fixture.dart';
 import '../widgets/registration_otp_debug_fixture.dart';
 
-enum _AuthView { login, registration, registrationVerification, recovery }
+enum _AuthView {
+  login,
+  registration,
+  registrationVerification,
+  registrationDetails,
+  recovery,
+}
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({this.authController, super.key});
+  const LoginPage({
+    this.authController,
+    this.registrationAccountCreator,
+    super.key,
+  });
 
   final AuthController? authController;
+
+  /// The callback must create the account and persist its authenticated
+  /// session using the application's configured secure session storage.
+  ///
+  /// Leave null while the registration endpoint is not connected.
+  final RegistrationAccountCreator? registrationAccountCreator;
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -54,6 +71,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   Timer? _removeNotificationTimer;
 
   String _registrationEmail = '';
+  String _registrationUsername = '';
 
   @override
   void initState() {
@@ -377,13 +395,15 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     if (_isSubmitting || _isRateLimited) return;
 
     if (_authView == _AuthView.registration ||
-        _authView == _AuthView.registrationVerification) {
+        _authView == _AuthView.registrationVerification ||
+        _authView == _AuthView.registrationDetails) {
       return;
     }
 
     _dismissNotification();
 
     _registrationEmail = '';
+    _registrationUsername = '';
 
     RegistrationEmailDebugFixture.reset();
     RegistrationOtpDebugFixture.reset();
@@ -399,6 +419,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     _dismissNotification();
 
     _registrationEmail = '';
+    _registrationUsername = '';
 
     RegistrationEmailDebugFixture.reset();
     RegistrationOtpDebugFixture.reset();
@@ -410,6 +431,10 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
   void _handleRegistrationEmailChanged(String email) {
     _registrationEmail = email;
+  }
+
+  void _handleRegistrationUsernameChanged(String username) {
+    _registrationUsername = username;
   }
 
   void _handleRegistrationContinue(String email) {
@@ -428,8 +453,6 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
     _dismissNotification();
 
-    // Returning to Layer 1 does not reset the registration
-    // session or the OTP verification limiter.
     setState(() {
       _authView = _AuthView.registration;
     });
@@ -442,6 +465,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     RegistrationOtpDebugFixture.reset();
 
     _registrationEmail = '';
+    _registrationUsername = '';
 
     setState(() {
       _authView = _AuthView.login;
@@ -449,9 +473,67 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   }
 
   void _handleRegistrationVerified() {
-    // Layer 2 owns its success state.
-    // The next registration layer will consume this callback
-    // when its flow is implemented.
+    if (_authView != _AuthView.registrationVerification) {
+      return;
+    }
+
+    _dismissNotification();
+
+    setState(() {
+      _authView = _AuthView.registrationDetails;
+    });
+  }
+
+  void _handleRegistrationChangeEmail() {
+    if (_authView != _AuthView.registrationDetails) {
+      return;
+    }
+
+    _dismissNotification();
+
+    // Keep the current email prefilled so the user can edit it.
+    // The username remains in this parent state.
+    // Layer 3 is disposed, so both password fields are cleared.
+    setState(() {
+      _authView = _AuthView.registration;
+    });
+  }
+
+  void _handleRegistrationSessionExpired() {
+    if (_authView != _AuthView.registrationDetails) {
+      return;
+    }
+
+    _dismissNotification();
+
+    // Keep the email and username, but require email verification again.
+    setState(() {
+      _authView = _AuthView.registration;
+    });
+  }
+
+  void _handleRegistrationNotification(AuthNotificationData notification) {
+    _showNotification(
+      title: notification.title,
+      message: notification.message,
+      tone: notification.tone,
+    );
+  }
+
+  Future<void> _handleRegistrationAccountCreated() async {
+    final controller = widget.authController;
+
+    if (controller == null) {
+      throw StateError('The authentication service is not configured.');
+    }
+
+    // The account creator must have persisted the new authenticated
+    // session before this callback is invoked.
+    await controller.restoreSession();
+
+    if (controller.status != AuthStatus.signedIn) {
+      throw StateError('The registration session could not be restored.');
+    }
   }
 
   void _handleRegistrationRequestTimeout() {
@@ -574,6 +656,22 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
           onDiscard: _handleRegistrationDiscard,
           onVerified: _handleRegistrationVerified,
           onRequestTimeout: _handleRegistrationRequestTimeout,
+        );
+
+      case _AuthView.registrationDetails:
+        return RegistrationLayer3Content(
+          key: const ValueKey('auth-registration-layer-3'),
+          email: _registrationEmail,
+          initialUsername: _registrationUsername,
+          isCompact: isCompact,
+          cardAnchorKey: _authCardKey,
+          onUsernameChanged: _handleRegistrationUsernameChanged,
+          onChangeEmail: _handleRegistrationChangeEmail,
+          onDiscard: _handleRegistrationDiscard,
+          onSessionExpired: _handleRegistrationSessionExpired,
+          onNotification: _handleRegistrationNotification,
+          createAccount: widget.registrationAccountCreator,
+          onAccountCreated: _handleRegistrationAccountCreated,
         );
 
       case _AuthView.recovery:
@@ -926,9 +1024,7 @@ class _AccountRecoveryContent extends StatelessWidget {
               color: theme.colorScheme.onSurface,
             ),
           ),
-
           const SizedBox(height: FixbackSizes.space1),
-
           Text(
             description,
             style: FixbackTypography.bodySmallStyle.copyWith(
