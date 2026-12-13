@@ -24,7 +24,7 @@ class LoginForm extends StatefulWidget {
     required this.onLogin,
     required this.onLoginCompleted,
     required this.onSignUp,
-    required this.onForgotPassword,
+    required this.onForgotAccount,
     required this.onGoogleSignIn,
     required this.onAppleSignIn,
     this.isLoading = false,
@@ -38,7 +38,7 @@ class LoginForm extends StatefulWidget {
   final VoidCallback onLoginCompleted;
 
   final VoidCallback onSignUp;
-  final VoidCallback onForgotPassword;
+  final VoidCallback onForgotAccount;
   final VoidCallback onGoogleSignIn;
   final VoidCallback onAppleSignIn;
 
@@ -53,10 +53,8 @@ class LoginForm extends StatefulWidget {
 
 class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
   static const Duration _resetPulseDuration = Duration(milliseconds: 220);
-
   static const Duration _buttonMorphDuration = AuthMorphingButton.morphDuration;
 
-  // Username state.
   final _usernameController = TextEditingController();
   final _usernameFocusNode = FocusNode();
 
@@ -66,7 +64,6 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
   bool _highlightUsernameReset = false;
   int _usernameResetGeneration = 0;
 
-  // Password state.
   final _passwordController = TextEditingController();
   final _passwordFocusNode = FocusNode();
 
@@ -78,10 +75,8 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
 
   int _passwordResetGeneration = 0;
 
-  // Autofill is opt-in.
   bool _rememberMe = false;
 
-  // Rate-limit transition state.
   Timer? _rateLimitLabelTimer;
   bool _showRateLimitLabel = true;
 
@@ -125,7 +120,6 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
     super.didUpdateWidget(oldWidget);
 
     final wasMorphing = oldWidget.isLoading || oldWidget.isSuccess;
-
     final isMorphing = widget.isLoading || widget.isSuccess;
 
     if (!widget.isRateLimited) {
@@ -134,7 +128,6 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
       return;
     }
 
-    // Wait until the compact button has expanded.
     if (wasMorphing && !isMorphing) {
       _rateLimitLabelTimer?.cancel();
       _showRateLimitLabel = false;
@@ -173,7 +166,6 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
     if (!mounted) return;
 
     final hadUsername = clearUsername && _usernameController.text.isNotEmpty;
-
     final hadPassword = clearPassword && _passwordController.text.isNotEmpty;
 
     if (clearUsername) {
@@ -222,9 +214,7 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
       return;
     }
 
-    if (!mounted || generation != _usernameResetGeneration) {
-      return;
-    }
+    if (!mounted || generation != _usernameResetGeneration) return;
 
     setState(() {
       _highlightUsernameReset = false;
@@ -239,21 +229,17 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
       return;
     }
 
-    if (!mounted || generation != _passwordResetGeneration) {
-      return;
-    }
+    if (!mounted || generation != _passwordResetGeneration) return;
 
     setState(() {
       _highlightPasswordReset = false;
     });
   }
 
-  // Invalid credentials: keep username and clear password only.
   void clearPassword() {
     _clearCredentialsWithPulse(clearUsername: false, clearPassword: true);
   }
 
-  // Rate limit: clear both credentials and cancel autofill.
   void clearCredentials() {
     _rememberMe = false;
 
@@ -321,21 +307,12 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
       }
     }
 
-    // Complete authentication only after autofill has finished.
-    if (!mounted || result != LoginResult.success) {
-      return;
-    }
+    if (!mounted || result != LoginResult.success) return;
 
     widget.onLoginCompleted();
   }
 
   Widget _buildCountdownLabel(BuildContext context) {
-    final minutes = widget.remainingSeconds ~/ 60;
-    final seconds = widget.remainingSeconds % 60;
-
-    final mm = minutes.toString().padLeft(2, '0');
-    final ss = seconds.toString().padLeft(2, '0');
-
     final colors = FixbackColors.of(context);
 
     final labelStyle = FixbackTypography.labelLargeStyle.copyWith(
@@ -352,6 +329,12 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
       letterSpacing: 0.3,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
+
+    final minutes = widget.remainingSeconds ~/ 60;
+    final seconds = widget.remainingSeconds % 60;
+
+    final mm = minutes.toString().padLeft(2, '0');
+    final ss = seconds.toString().padLeft(2, '0');
 
     return Semantics(
       label: 'Try again in $mm:$ss',
@@ -564,7 +547,7 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
     final inputsEnabled =
         !widget.isRateLimited && !widget.isLoading && !widget.isSuccess;
 
-    final forgotPasswordEnabled = !widget.isLoading && !widget.isSuccess;
+    final forgotAccountEnabled = !widget.isLoading && !widget.isSuccess;
 
     return AutofillGroup(
       onDisposeAction: AutofillContextAction.cancel,
@@ -588,9 +571,7 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
               }
             },
           ),
-
           const SizedBox(height: 16),
-
           AuthPasswordField(
             placeholder: 'At least 8 character',
             inputKey: const ValueKey('password-input'),
@@ -609,39 +590,29 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
               }
             },
           ),
-
           const SizedBox(height: 12),
-
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               _buildRememberMeControl(context),
               const Spacer(),
               AbsorbPointer(
-                absorbing: !forgotPasswordEnabled,
+                absorbing: !forgotAccountEnabled,
                 child: AuthTextLink(
-                  label: 'Forgot password?',
+                  label: 'Forgot account?',
                   highlighted: widget.isRateLimited,
-                  onPressed: widget.onForgotPassword,
+                  onPressed: widget.onForgotAccount,
                 ),
               ),
             ],
           ),
-
           const SizedBox(height: 20),
-
           _buildLoginButton(context),
-
           const SizedBox(height: 20),
-
           _buildDivider(context),
-
           const SizedBox(height: 16),
-
           _buildAlternativeMethods(),
-
           const SizedBox(height: 16),
-
           _buildSignupLink(context),
         ],
       ),

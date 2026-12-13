@@ -33,10 +33,6 @@ class LoginPage extends StatefulWidget {
 
   final AuthController? authController;
 
-  /// The callback must create the account and persist its authenticated
-  /// session using the application's configured secure session storage.
-  ///
-  /// Leave null while the registration endpoint is not connected.
   final RegistrationAccountCreator? registrationAccountCreator;
 
   @override
@@ -45,11 +41,9 @@ class LoginPage extends StatefulWidget {
 
 class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   static const Duration _minimumLoadingDuration = Duration(milliseconds: 400);
-
   static const Duration _successTransitionDelay = Duration(milliseconds: 900);
 
   final GlobalKey<LoginFormState> _loginFormKey = GlobalKey<LoginFormState>();
-
   final GlobalKey _authCardKey = GlobalKey();
 
   _AuthView _authView = _AuthView.login;
@@ -76,7 +70,6 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -100,11 +93,9 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-
     _rateLimitTimer?.cancel();
     _autoDismissTimer?.cancel();
     _removeNotificationTimer?.cancel();
-
     super.dispose();
   }
 
@@ -130,7 +121,6 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
         message: message,
         tone: tone,
       );
-
       _notificationVisible = true;
     });
 
@@ -142,9 +132,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
     _showNotification(
       title: 'Invalid credentials',
-      message:
-          'Your username or password is incorrect. '
-          'Please try again.',
+      message: 'Your username or password is incorrect. Please try again.',
       tone: AuthNotificationTone.warning,
     );
   }
@@ -175,7 +163,6 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     _removeNotificationTimer?.cancel();
 
     final safeSeconds = retryAfterSeconds.clamp(1, 86400).toInt();
-
     final duration = Duration(seconds: safeSeconds);
     final deadline = DateTime.now().add(duration);
 
@@ -188,9 +175,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
       _notification = const AuthNotificationData(
         title: 'Too Many Attempts',
-        message:
-            'Too many login attempts. '
-            'Please wait before trying again.',
+        message: 'Too many login attempts. Please wait before trying again.',
         tone: AuthNotificationTone.warning,
       );
 
@@ -204,7 +189,6 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
   void _restartRateLimitTicker() {
     _rateLimitTimer?.cancel();
-
     _synchronizeRateLimit();
 
     if (!mounted || !_isRateLimited) return;
@@ -296,9 +280,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
       await _ensureMinimumLoadingDuration(loadingClock);
 
-      if (!mounted) {
-        return LoginResult.success;
-      }
+      if (!mounted) return LoginResult.success;
 
       setState(() {
         _isLoginSuccess = true;
@@ -320,45 +302,36 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
       if (error.isRateLimited || error.code == 'too_many_requests') {
         _startRateLimitCountdown(error.retryAfterSeconds ?? 1);
-
         return LoginResult.failure;
       }
 
       if (error.code == 'invalid_credentials' || error.statusCode == 401) {
         _handleInvalidCredentials();
-
         return LoginResult.failure;
       }
 
       if (error.isRequestTimeout) {
         _showNotification(
           title: 'Request timed out',
-          message:
-              'The server took too long to respond. '
-              'Please try again.',
+          message: 'The server took too long to respond. Please try again.',
           tone: AuthNotificationTone.warning,
         );
-
         return LoginResult.failure;
       }
 
       if (error.isNetworkFailure) {
         _showNotification(
           title: 'Connection problem',
-          message:
-              'Unable to reach the server. '
-              'Check your connection and try again.',
+          message: 'Unable to reach the server. Check your connection and try again.',
           tone: AuthNotificationTone.error,
         );
-
         return LoginResult.failure;
       }
 
       _showNotification(
         title: 'Login unavailable',
         message:
-            'Unable to complete your login request. '
-            'Please try again later.',
+            'Unable to complete your login request. Please try again later.',
         tone: AuthNotificationTone.error,
       );
 
@@ -369,9 +342,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
       if (mounted) {
         _showNotification(
           title: 'Login failed',
-          message:
-              'An unexpected error occurred. '
-              'Please try again.',
+          message: 'An unexpected error occurred. Please try again.',
           tone: AuthNotificationTone.error,
         );
       }
@@ -447,9 +418,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   }
 
   void _handleRegistrationLayer2Back() {
-    if (_authView != _AuthView.registrationVerification) {
-      return;
-    }
+    if (_authView != _AuthView.registrationVerification) return;
 
     _dismissNotification();
 
@@ -473,9 +442,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   }
 
   void _handleRegistrationVerified() {
-    if (_authView != _AuthView.registrationVerification) {
-      return;
-    }
+    if (_authView != _AuthView.registrationVerification) return;
 
     _dismissNotification();
 
@@ -485,14 +452,10 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   }
 
   void _handleRegistrationChangeEmail() {
-    if (_authView != _AuthView.registrationDetails) {
-      return;
-    }
+    if (_authView != _AuthView.registrationDetails) return;
 
     _dismissNotification();
 
-    // Start with an empty email field.
-    // Preserve username for the next verification attempt.
     _registrationEmail = '';
 
     RegistrationEmailDebugFixture.reset();
@@ -504,13 +467,10 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   }
 
   void _handleRegistrationSessionExpired() {
-    if (_authView != _AuthView.registrationDetails) {
-      return;
-    }
+    if (_authView != _AuthView.registrationDetails) return;
 
     _dismissNotification();
 
-    // Keep email and username, but require a fresh OTP verification.
     RegistrationOtpDebugFixture.reset();
 
     setState(() {
@@ -533,8 +493,6 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
       throw StateError('The authentication service is not configured.');
     }
 
-    // The account creator must have persisted the new authenticated
-    // session before this callback is invoked.
     await controller.restoreSession();
 
     if (controller.status != AuthStatus.signedIn) {
@@ -545,13 +503,12 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   void _handleRegistrationRequestTimeout() {
     _showNotification(
       title: 'Request timed out',
-      message:
-          'The server took too long to respond. '
-          'Please try again.',
+      message: 'The server took too long to respond. Please try again.',
       tone: AuthNotificationTone.warning,
     );
   }
 
+  // Entry point from Registration Layer 1: Email Already Used -> RECOVERY.
   void _handleRegistrationRecovery() {
     if (_isSubmitting || _isRateLimited) return;
 
@@ -574,7 +531,8 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     });
   }
 
-  void _handleForgotPassword() {
+  // Entry point from Login Form: Forgot account.
+  void _handleForgotAccount() {
     if (_isSubmitting || _isRateLimited) return;
 
     _dismissNotification();
@@ -634,7 +592,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
           onLogin: _handleLogin,
           onLoginCompleted: _completeLogin,
           onSignUp: _handleSignUp,
-          onForgotPassword: _handleForgotPassword,
+          onForgotAccount: _handleForgotAccount,
           onGoogleSignIn: _handleGoogleSignIn,
           onAppleSignIn: _handleAppleSignIn,
         );
@@ -702,7 +660,6 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
         fit: StackFit.expand,
         children: [
           const AuthAmbientBackground(),
-
           SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -749,13 +706,11 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                             ),
                           ),
                         ),
-
                         SizedBox(
                           height: isCompact
                               ? FixbackSizes.space6
                               : FixbackSizes.space7,
                         ),
-
                         Text(
                           '© 2026 FIXBACK',
                           textAlign: TextAlign.center,
@@ -771,7 +726,6 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
               },
             ),
           ),
-
           if (_notification != null)
             Positioned(
               top: 0,
@@ -819,13 +773,9 @@ class _AuthCard extends StatefulWidget {
 
 class _AuthCardState extends State<_AuthCard> {
   static const Duration _fadeOutDuration = Duration(milliseconds: 140);
-
   static const Duration _pauseAfterFadeOut = Duration(milliseconds: 80);
-
   static const Duration _resizeDuration = Duration(milliseconds: 240);
-
   static const Duration _pauseAfterResize = Duration(milliseconds: 80);
-
   static const Duration _fadeInDuration = Duration(milliseconds: 200);
 
   late _AuthView _displayedView;
@@ -841,7 +791,6 @@ class _AuthCardState extends State<_AuthCard> {
   @override
   void initState() {
     super.initState();
-
     _displayedView = widget.view;
     _displayedContent = widget.content;
   }
@@ -858,9 +807,7 @@ class _AuthCardState extends State<_AuthCard> {
       _transitionScheduled = true;
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || schedule != _scheduleGeneration) {
-          return;
-        }
+        if (!mounted || schedule != _scheduleGeneration) return;
 
         _transitionScheduled = false;
 
@@ -896,15 +843,11 @@ class _AuthCardState extends State<_AuthCard> {
 
     await Future<void>.delayed(_fadeOutDuration);
 
-    if (!mounted || generation != _transitionGeneration) {
-      return;
-    }
+    if (!mounted || generation != _transitionGeneration) return;
 
     await Future<void>.delayed(_pauseAfterFadeOut);
 
-    if (!mounted || generation != _transitionGeneration) {
-      return;
-    }
+    if (!mounted || generation != _transitionGeneration) return;
 
     setState(() {
       _displayedView = targetView;
@@ -913,15 +856,11 @@ class _AuthCardState extends State<_AuthCard> {
 
     await Future<void>.delayed(_resizeDuration);
 
-    if (!mounted || generation != _transitionGeneration) {
-      return;
-    }
+    if (!mounted || generation != _transitionGeneration) return;
 
     await Future<void>.delayed(_pauseAfterResize);
 
-    if (!mounted || generation != _transitionGeneration) {
-      return;
-    }
+    if (!mounted || generation != _transitionGeneration) return;
 
     setState(() {
       _contentVisible = true;
@@ -929,9 +868,7 @@ class _AuthCardState extends State<_AuthCard> {
 
     await Future<void>.delayed(_fadeInDuration);
 
-    if (!mounted || generation != _transitionGeneration) {
-      return;
-    }
+    if (!mounted || generation != _transitionGeneration) return;
 
     _transitionRunning = false;
   }
@@ -940,7 +877,6 @@ class _AuthCardState extends State<_AuthCard> {
   void dispose() {
     _transitionGeneration++;
     _scheduleGeneration++;
-
     super.dispose();
   }
 
@@ -1057,25 +993,19 @@ class _AccountRecoveryContent extends StatelessWidget {
             onPressed: onBack,
           ),
         ),
-
         SizedBox(height: isCompact ? FixbackSizes.space2 : FixbackSizes.space3),
-
         const AuthBrandHeader(
           title: 'Recover your account',
           subtitle: 'Choose what you need help with.',
         ),
-
         SizedBox(height: isCompact ? FixbackSizes.space4 : FixbackSizes.space5),
-
         _buildRecoveryOption(
           context: context,
           title: 'Forgot username?',
           description: 'Find your username using your registered email.',
           onPressed: onForgotUsername,
         ),
-
         const SizedBox(height: FixbackSizes.space3),
-
         _buildRecoveryOption(
           context: context,
           title: 'Forgot password?',
@@ -1098,14 +1028,13 @@ class _LoginContent extends StatelessWidget {
     required this.onLogin,
     required this.onLoginCompleted,
     required this.onSignUp,
-    required this.onForgotPassword,
+    required this.onForgotAccount,
     required this.onGoogleSignIn,
     required this.onAppleSignIn,
     super.key,
   });
 
   final bool isCompact;
-
   final GlobalKey<LoginFormState> formKey;
 
   final bool isLoading;
@@ -1117,7 +1046,7 @@ class _LoginContent extends StatelessWidget {
   final VoidCallback onLoginCompleted;
 
   final VoidCallback onSignUp;
-  final VoidCallback onForgotPassword;
+  final VoidCallback onForgotAccount;
   final VoidCallback onGoogleSignIn;
   final VoidCallback onAppleSignIn;
 
@@ -1175,9 +1104,7 @@ class _LoginContent extends StatelessWidget {
           opacity: isLoading ? 0.82 : 1,
           child: AuthBrandHeader(isCompact: isCompact),
         ),
-
         SizedBox(height: isCompact ? FixbackSizes.space2 : FixbackSizes.space3),
-
         Theme(
           data: _buildActionTheme(context),
           child: LoginForm(
@@ -1189,7 +1116,7 @@ class _LoginContent extends StatelessWidget {
             onLogin: onLogin,
             onLoginCompleted: onLoginCompleted,
             onSignUp: onSignUp,
-            onForgotPassword: onForgotPassword,
+            onForgotAccount: onForgotAccount,
             onGoogleSignIn: onGoogleSignIn,
             onAppleSignIn: onAppleSignIn,
           ),
