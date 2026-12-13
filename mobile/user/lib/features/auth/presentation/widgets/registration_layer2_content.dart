@@ -1,3 +1,4 @@
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -42,25 +43,17 @@ class RegistrationLayer2Content extends StatefulWidget {
 }
 
 class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
-    with TickerProviderStateMixin {
-  static const Duration _focusDuration = Duration(milliseconds: 190);
-  static const Duration _digitDuration = Duration(milliseconds: 160);
-  static const Duration _pasteStagger = Duration(milliseconds: 30);
-  static const Duration _shakeDuration = Duration(milliseconds: 280);
-  static const Duration _successDuration = Duration(milliseconds: 300);
-  static const Duration _successHold = Duration(milliseconds: 180);
+    with SingleTickerProviderStateMixin {
+  static const Duration _shakeDuration = Duration(milliseconds: 230);
+  static const Duration _successHold = Duration(milliseconds: 190);
 
   final TextEditingController _codeController = TextEditingController();
-
   final FocusNode _codeFocusNode = FocusNode();
 
   final List<Timer> _pasteTimers = [];
 
   late final AnimationController _shakeController;
-  late final AnimationController _successController;
-
   late final Animation<double> _shakeAnimation;
-  late final Animation<double> _successScale;
 
   Timer? _resendTimer;
   DateTime? _resendDeadline;
@@ -75,11 +68,12 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
   bool _isResending = false;
   bool _isVerified = false;
 
-  int _focusedIndex = 0;
   int _pasteGeneration = 0;
 
   bool get _canVerify {
-    return _codeController.text.length == 6 && !_isVerifying && !_isVerified;
+    return _codeController.text.length == 6 &&
+        !_isVerifying &&
+        !_isVerified;
   }
 
   int get _remainingResendSeconds {
@@ -103,55 +97,33 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       duration: _shakeDuration,
     );
 
-    _shakeAnimation =
-        TweenSequence<double>([
-          TweenSequenceItem<double>(
-            tween: Tween<double>(begin: 0, end: -8),
-            weight: 1,
-          ),
-          TweenSequenceItem<double>(
-            tween: Tween<double>(begin: -8, end: 8),
-            weight: 2,
-          ),
-          TweenSequenceItem<double>(
-            tween: Tween<double>(begin: 8, end: -6),
-            weight: 2,
-          ),
-          TweenSequenceItem<double>(
-            tween: Tween<double>(begin: -6, end: 4),
-            weight: 2,
-          ),
-          TweenSequenceItem<double>(
-            tween: Tween<double>(begin: 4, end: 0),
-            weight: 1,
-          ),
-        ]).animate(
-          CurvedAnimation(parent: _shakeController, curve: Curves.easeInOut),
-        );
-
-    _successController = AnimationController(
-      vsync: this,
-      duration: _successDuration,
+    _shakeAnimation = TweenSequence<double>([
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 0, end: -3.5),
+        weight: 1,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: -3.5, end: 3.5),
+        weight: 2,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 3.5, end: -2.5),
+        weight: 2,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: -2.5, end: 1.5),
+        weight: 2,
+      ),
+      TweenSequenceItem<double>(
+        tween: Tween<double>(begin: 1.5, end: 0),
+        weight: 1,
+      ),
+    ]).animate(
+      CurvedAnimation(
+        parent: _shakeController,
+        curve: Curves.easeInOutCubic,
+      ),
     );
-
-    _successScale =
-        TweenSequence<double>([
-          TweenSequenceItem<double>(
-            tween: Tween<double>(begin: 1, end: 1.045),
-            weight: 45,
-          ),
-          TweenSequenceItem<double>(
-            tween: Tween<double>(begin: 1.045, end: 1),
-            weight: 55,
-          ),
-        ]).animate(
-          CurvedAnimation(
-            parent: _successController,
-            curve: Curves.easeOutCubic,
-          ),
-        );
-
-    _codeFocusNode.addListener(_handleFocusChanged);
 
     _resendDeadline = DateTime.now().add(
       RegistrationOtpDebugFixture.initialCooldown,
@@ -174,13 +146,9 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       timer.cancel();
     }
 
-    _codeFocusNode.removeListener(_handleFocusChanged);
-
     _codeController.dispose();
     _codeFocusNode.dispose();
-
     _shakeController.dispose();
-    _successController.dispose();
 
     super.dispose();
   }
@@ -193,27 +161,24 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       return;
     }
 
-    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted) {
-        timer.cancel();
-        return;
-      }
+    _resendTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (timer) {
+        if (!mounted) {
+          timer.cancel();
+          return;
+        }
 
-      final remaining = _remainingResendSeconds;
+        final remaining = _remainingResendSeconds;
 
-      setState(() {});
+        setState(() {});
 
-      if (remaining <= 0) {
-        timer.cancel();
-        _resendTimer = null;
-      }
-    });
-  }
-
-  void _handleFocusChanged() {
-    if (mounted) {
-      setState(() {});
-    }
+        if (remaining <= 0) {
+          timer.cancel();
+          _resendTimer = null;
+        }
+      },
+    );
   }
 
   String _maskEmail(String email) {
@@ -227,7 +192,10 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     if (localPart.isEmpty) return '@$domain';
     if (localPart.length == 1) return '@$domain';
 
-    final hiddenLength = math.min(6, math.max(3, localPart.length - 1)).toInt();
+    final hiddenLength = math.min(
+      6,
+      math.max(3, localPart.length - 1),
+    ).toInt();
 
     final maskedLocal =
         '${localPart.substring(0, 1)}'
@@ -243,7 +211,6 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
 
     for (var index = 0; index < maxLength; index++) {
       final oldDigit = index < oldValue.length ? oldValue[index] : null;
-
       final newDigit = index < newValue.length ? newValue[index] : null;
 
       if (oldDigit != newDigit) {
@@ -265,7 +232,6 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     _pasteTimers.clear();
 
     final changedDigits = _countChangedDigits(previous, value);
-
     final isBulkChange = changedDigits > 1;
 
     setState(() {
@@ -273,12 +239,6 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
 
       _errorMessage = null;
       _statusMessage = null;
-
-      final cursorOffset = _codeController.selection.isValid
-          ? _codeController.selection.extentOffset
-          : value.length;
-
-      _focusedIndex = cursorOffset.clamp(0, 5).toInt();
 
       if (!isBulkChange) {
         _displayedCode = value;
@@ -294,32 +254,37 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     for (var index = 0; index < value.length; index++) {
       final visibleLength = index + 1;
 
-      final timer = Timer(_pasteStagger * visibleLength, () {
-        if (!mounted || generation != _pasteGeneration) {
-          return;
-        }
+      final timer = Timer(
+        _pasteStagger * visibleLength,
+        () {
+          if (!mounted || generation != _pasteGeneration) {
+            return;
+          }
 
-        setState(() {
-          _displayedCode = value.substring(0, visibleLength);
-        });
-      });
+          setState(() {
+            _displayedCode = value.substring(0, visibleLength);
+          });
+        },
+      );
 
       _pasteTimers.add(timer);
     }
   }
+
+  static const Duration _pasteStagger = Duration(milliseconds: 30);
 
   void _focusAt(int index) {
     if (_isVerified || _isVerifying) return;
 
     _codeFocusNode.requestFocus();
 
-    final offset = index.clamp(0, _codeController.text.length).toInt();
+    final targetOffset = index
+        .clamp(0, _codeController.text.length)
+        .toInt();
 
-    _codeController.selection = TextSelection.collapsed(offset: offset);
-
-    setState(() {
-      _focusedIndex = index.clamp(0, 5).toInt();
-    });
+    _codeController.selection = TextSelection.collapsed(
+      offset: targetOffset,
+    );
   }
 
   Future<void> _pasteCode() async {
@@ -329,15 +294,22 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
 
     if (!mounted || clipboard?.text == null) return;
 
-    final digits = clipboard!.text!.replaceAll(RegExp(r'[^0-9]'), '');
+    final digits = clipboard!.text!.replaceAll(
+      RegExp(r'[^0-9]'),
+      '',
+    );
 
     if (digits.isEmpty) return;
 
-    final value = digits.length > 6 ? digits.substring(0, 6) : digits;
+    final value = digits.length > 6
+        ? digits.substring(0, 6)
+        : digits;
 
     _codeController.value = TextEditingValue(
       text: value,
-      selection: TextSelection.collapsed(offset: value.length),
+      selection: TextSelection.collapsed(
+        offset: value.length,
+      ),
       composing: TextRange.empty,
     );
 
@@ -399,10 +371,6 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
             _errorMessage = null;
           });
 
-          if (!MediaQuery.of(context).disableAnimations) {
-            await _successController.forward(from: 0);
-          }
-
           await Future<void>.delayed(_successHold);
 
           if (!mounted) return;
@@ -417,6 +385,8 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
         _isVerifying = false;
         _errorMessage = 'We could not verify the code. Please try again.';
       });
+
+      _triggerShake();
     }
   }
 
@@ -439,7 +409,6 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       if (result.rateLimited) {
         setState(() {
           _isResending = false;
-
           _resendDeadline = DateTime.now().add(result.retryAfter);
         });
 
@@ -455,7 +424,6 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       setState(() {
         _isResending = false;
         _statusMessage = 'A new verification code has been sent.';
-
         _resendDeadline = DateTime.now().add(result.cooldown);
       });
 
@@ -493,8 +461,9 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
                 child: OutlinedButton(
                   key: const ValueKey('registration-layer2-cancel'),
                   onPressed: () {
-                    Navigator.of(dialogContext)
-                        .pop(_RegistrationExitAction.cancel);
+                    Navigator.of(dialogContext).pop(
+                      _RegistrationExitAction.cancel,
+                    );
                   },
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(44),
@@ -513,15 +482,14 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
                   ),
                 ),
               ),
-
               const SizedBox(width: FixbackSizes.space2),
-
               Expanded(
                 child: FilledButton(
                   key: const ValueKey('registration-layer2-discard'),
                   onPressed: () {
-                    Navigator.of(dialogContext)
-                        .pop(_RegistrationExitAction.discard);
+                    Navigator.of(dialogContext).pop(
+                      _RegistrationExitAction.discard,
+                    );
                   },
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(44),
@@ -594,6 +562,89 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     );
   }
 
+  Widget _buildFeedbackMessage({
+    required String message,
+    required bool isError,
+    required Key key,
+  }) {
+    final theme = Theme.of(context);
+    final colors = FixbackColors.of(context);
+
+    final semanticColor = isError
+        ? theme.colorScheme.error
+        : colors.success;
+
+    final mutedColor = Color.lerp(
+      semanticColor,
+      colors.textSecondary,
+      0.24,
+    )!;
+
+    return Center(
+      key: key,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: FixbackSizes.space1),
+        child: Text(
+          message,
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: FixbackTypography.bodySmallStyle.copyWith(
+            color: mutedColor,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFeedbackArea() {
+    final Widget feedback;
+
+    if (_errorMessage != null) {
+      feedback = _buildFeedbackMessage(
+        message: _errorMessage!,
+        isError: true,
+        key: ValueKey('otp-error-${_errorMessage!}'),
+      );
+    } else if (_statusMessage != null) {
+      feedback = _buildFeedbackMessage(
+        message: _statusMessage!,
+        isError: false,
+        key: ValueKey('otp-status-${_statusMessage!}'),
+      );
+    } else {
+      feedback = const SizedBox.expand(
+        key: ValueKey('otp-feedback-empty'),
+      );
+    }
+
+    return SizedBox(
+      height: 40,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 180),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) {
+          return FadeTransition(
+            opacity: animation,
+            child: child,
+          );
+        },
+        layoutBuilder: (currentChild, previousChildren) {
+          return Stack(
+            alignment: Alignment.center,
+            fit: StackFit.expand,
+            children: [
+              ...previousChildren,
+              ?currentChild,
+            ],
+          );
+        },
+        child: feedback,
+      ),
+    );
+  }
+
   Widget _buildResendControl(BuildContext context) {
     final theme = Theme.of(context);
     final colors = FixbackColors.of(context);
@@ -618,7 +669,9 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
         onPressed: null,
         style: TextButton.styleFrom(
           minimumSize: const Size(48, 40),
-          padding: const EdgeInsets.symmetric(horizontal: FixbackSizes.space2),
+          padding: const EdgeInsets.symmetric(
+            horizontal: FixbackSizes.space2,
+          ),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -641,7 +694,9 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       onPressed: _isVerified ? null : _handleResend,
       style: TextButton.styleFrom(
         minimumSize: const Size(48, 40),
-        padding: const EdgeInsets.symmetric(horizontal: FixbackSizes.space2),
+        padding: const EdgeInsets.symmetric(
+          horizontal: FixbackSizes.space2,
+        ),
         foregroundColor: theme.colorScheme.primary,
       ),
       child: Text(
@@ -693,7 +748,9 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
             color: theme.colorScheme.onPrimary,
           ),
         ),
-        successChild: AuthSuccessCheckmark(color: theme.colorScheme.onPrimary),
+        successChild: AuthSuccessCheckmark(
+          color: theme.colorScheme.onPrimary,
+        ),
       ),
     );
   }
@@ -716,7 +773,6 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
               semanticLabel: 'Back to email',
               onPressed: widget.onBack,
             ),
-
             AuthIconActionButton(
               icon: Icons.close_rounded,
               tooltip: 'Discard registration',
@@ -727,7 +783,9 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
         ),
 
         SizedBox(
-          height: widget.isCompact ? FixbackSizes.space2 : FixbackSizes.space3,
+          height: widget.isCompact
+              ? FixbackSizes.space2
+              : FixbackSizes.space3,
         ),
 
         AuthBrandHeader(
@@ -748,24 +806,29 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
         ),
 
         SizedBox(
-          height: widget.isCompact ? FixbackSizes.space4 : FixbackSizes.space5,
+          height: widget.isCompact
+              ? FixbackSizes.space4
+              : FixbackSizes.space5,
         ),
 
-        const AuthRegistrationProgress(currentStep: 2, totalSteps: 3),
+        const AuthRegistrationProgress(
+          currentStep: 2,
+          totalSteps: 3,
+        ),
 
         SizedBox(
-          height: widget.isCompact ? FixbackSizes.space4 : FixbackSizes.space5,
+          height: widget.isCompact
+              ? FixbackSizes.space4
+              : FixbackSizes.space5,
         ),
 
         RegistrationLayer2OtpField(
           controller: _codeController,
           focusNode: _codeFocusNode,
           displayedCode: _displayedCode,
-          focusedIndex: _focusedIndex,
           isVerified: _isVerified,
           errorMessage: _errorMessage,
           shakeAnimation: _shakeAnimation,
-          successScale: _successScale,
           onCellTap: _focusAt,
           onPaste: _pasteCode,
           onChanged: _handleCodeChanged,
@@ -776,27 +839,9 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
           },
         ),
 
-        if (_errorMessage != null) ...[
-          const SizedBox(height: FixbackSizes.space2),
-          Text(
-            _errorMessage!,
-            key: const ValueKey('registration-otp-error'),
-            textAlign: TextAlign.center,
-            style: FixbackTypography.bodySmallStyle.copyWith(
-              color: Theme.of(context).colorScheme.error,
-            ),
-          ),
-        ] else if (_statusMessage != null) ...[
-          const SizedBox(height: FixbackSizes.space2),
-          Text(
-            _statusMessage!,
-            key: const ValueKey('registration-otp-status'),
-            textAlign: TextAlign.center,
-            style: FixbackTypography.bodySmallStyle.copyWith(
-              color: colors.success,
-            ),
-          ),
-        ],
+        const SizedBox(height: FixbackSizes.space2),
+
+        _buildFeedbackArea(),
 
         const SizedBox(height: FixbackSizes.space3),
 
@@ -810,13 +855,14 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
                 color: colors.textSecondary,
               ),
             ),
-
             _buildResendControl(context),
           ],
         ),
 
         SizedBox(
-          height: widget.isCompact ? FixbackSizes.space3 : FixbackSizes.space4,
+          height: widget.isCompact
+              ? FixbackSizes.space3
+              : FixbackSizes.space4,
         ),
 
         _buildVerifyButton(context),

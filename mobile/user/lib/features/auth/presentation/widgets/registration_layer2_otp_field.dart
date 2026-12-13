@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
@@ -7,11 +8,9 @@ class RegistrationLayer2OtpField extends StatelessWidget {
     required this.controller,
     required this.focusNode,
     required this.displayedCode,
-    required this.focusedIndex,
     required this.isVerified,
     required this.errorMessage,
     required this.shakeAnimation,
-    required this.successScale,
     required this.onCellTap,
     required this.onPaste,
     required this.onChanged,
@@ -23,20 +22,18 @@ class RegistrationLayer2OtpField extends StatelessWidget {
   final FocusNode focusNode;
 
   final String displayedCode;
-  final int focusedIndex;
 
   final bool isVerified;
   final String? errorMessage;
 
   final Animation<double> shakeAnimation;
-  final Animation<double> successScale;
 
   final ValueChanged<int> onCellTap;
   final VoidCallback onPaste;
   final ValueChanged<String> onChanged;
   final VoidCallback onSubmitted;
 
-  static const Duration _focusDuration = Duration(milliseconds: 190);
+  static const Duration _focusDuration = Duration(milliseconds: 130);
   static const Duration _digitDuration = Duration(milliseconds: 160);
 
   Widget _buildOtpCell(BuildContext context, int index, double width) {
@@ -45,20 +42,35 @@ class RegistrationLayer2OtpField extends StatelessWidget {
 
     final digit = index < displayedCode.length ? displayedCode[index] : '';
 
-    final Color borderColor;
+    final Color? semanticColor;
 
     if (isVerified) {
-      borderColor = colors.success;
+      semanticColor = colors.success;
     } else if (errorMessage != null) {
-      borderColor = theme.colorScheme.error;
+      semanticColor = theme.colorScheme.error;
     } else {
-      borderColor = colors.borderSubtle;
+      semanticColor = null;
     }
 
-    final fieldSurface = Color.alphaBlend(
+    final baseSurface = Color.alphaBlend(
       theme.colorScheme.primary.withValues(alpha: 0.065),
       colors.surfaceContainer,
     );
+
+    final cellSurface = semanticColor == null
+        ? baseSurface
+        : Color.alphaBlend(
+            semanticColor.withValues(alpha: 0.055),
+            baseSurface,
+          );
+
+    final borderColor = semanticColor == null
+        ? colors.borderSubtle
+        : Color.lerp(
+            semanticColor,
+            colors.borderSubtle,
+            0.48,
+          )!;
 
     return GestureDetector(
       key: ValueKey('registration-otp-cell-$index'),
@@ -67,45 +79,47 @@ class RegistrationLayer2OtpField extends StatelessWidget {
       onLongPress: onPaste,
       child: AnimatedContainer(
         duration: _focusDuration,
-        curve: Curves.easeInOutCubic,
+        curve: Curves.easeOutCubic,
         width: width,
         height: 56,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: fieldSurface,
-          borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
-          border: Border.all(color: borderColor, width: 1),
+          color: cellSurface,
+          borderRadius: BorderRadius.circular(
+            FixbackSizes.radiusMedium,
+          ),
+          border: Border.all(
+            color: borderColor,
+            width: 1,
+          ),
         ),
         child: AnimatedSwitcher(
           duration: _digitDuration,
           switchInCurve: Curves.easeOutCubic,
           switchOutCurve: Curves.easeInCubic,
           transitionBuilder: (child, animation) {
-            final slide =
-                Tween<Offset>(
-                  begin: const Offset(0, 0.22),
-                  end: Offset.zero,
-                ).animate(
-                  CurvedAnimation(
-                    parent: animation,
-                    curve: Curves.easeOutCubic,
-                  ),
-                );
-
-            final scale = Tween<double>(begin: 0.78, end: 1).animate(
-              CurvedAnimation(parent: animation, curve: Curves.easeOutBack),
+            final slide = Tween<Offset>(
+              begin: const Offset(0, 0.12),
+              end: Offset.zero,
+            ).animate(
+              CurvedAnimation(
+                parent: animation,
+                curve: Curves.easeOutCubic,
+              ),
             );
 
             return FadeTransition(
               opacity: animation,
               child: SlideTransition(
                 position: slide,
-                child: ScaleTransition(scale: scale, child: child),
+                child: child,
               ),
             );
           },
           child: digit.isEmpty
-              ? const SizedBox.shrink(key: ValueKey('otp-empty-digit'))
+              ? const SizedBox.shrink(
+                  key: ValueKey('otp-empty-digit'),
+                )
               : Text(
                   digit,
                   key: ValueKey('otp-digit-$index-$digit'),
@@ -126,7 +140,6 @@ class RegistrationLayer2OtpField extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final cellWidth = (constraints.maxWidth - gap * 5) / 6;
-        final ringLeft = focusedIndex * (cellWidth + gap);
 
         return AnimatedBuilder(
           animation: shakeAnimation,
@@ -137,84 +150,108 @@ class RegistrationLayer2OtpField extends StatelessWidget {
             );
           },
           child: AnimatedBuilder(
-            animation: successScale,
-            builder: (context, child) {
-              return Transform.scale(scale: successScale.value, child: child);
-            },
-            child: SizedBox(
-              height: 56,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(
-                    child: TextField(
-                      controller: controller,
-                      focusNode: focusNode,
-                      keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.done,
-                      textCapitalization: TextCapitalization.none,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      enableInteractiveSelection: false,
-                      showCursor: false,
-                      autofillHints: const [AutofillHints.oneTimeCode],
-                      inputFormatters: [
-                        FilteringTextInputFormatter.digitsOnly,
-                        LengthLimitingTextInputFormatter(6),
-                      ],
-                      onChanged: onChanged,
-                      onSubmitted: (_) => onSubmitted(),
-                      style: const TextStyle(
-                        color: Colors.transparent,
-                        fontSize: 1,
-                        height: 1,
-                      ),
-                      cursorColor: Colors.transparent,
-                      decoration: const InputDecoration(
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        disabledBorder: InputBorder.none,
-                        isCollapsed: true,
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ),
-                  ),
+            animation: focusNode,
+            builder: (context, _) {
+              return AnimatedBuilder(
+                animation: controller,
+                builder: (context, _) {
+                  final selection = controller.selection;
 
-                  Row(
-                    children: List<Widget>.generate(6, (index) {
-                      return Padding(
-                        padding: EdgeInsets.only(right: index == 5 ? 0 : gap),
-                        child: _buildOtpCell(context, index, cellWidth),
-                      );
-                    }),
-                  ),
+                  final caretOffset = selection.isValid
+                      ? selection.extentOffset
+                      : controller.text.length;
 
-                  if (focusNode.hasFocus && !isVerified)
-                    AnimatedPositioned(
-                      duration: _focusDuration,
-                      curve: Curves.easeInOutCubic,
-                      left: ringLeft,
-                      top: 0,
-                      width: cellWidth,
-                      height: 56,
-                      child: IgnorePointer(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(
-                              FixbackSizes.radiusMedium,
+                  final focusedIndex = caretOffset.clamp(0, 5).toInt();
+
+                  final ringLeft = focusedIndex * (cellWidth + gap);
+
+                  return SizedBox(
+                    height: 56,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned.fill(
+                          child: TextField(
+                            controller: controller,
+                            focusNode: focusNode,
+                            keyboardType: TextInputType.number,
+                            textInputAction: TextInputAction.done,
+                            textCapitalization: TextCapitalization.none,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            enableInteractiveSelection: false,
+                            showCursor: false,
+                            autofillHints: const [
+                              AutofillHints.oneTimeCode,
+                            ],
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(6),
+                            ],
+                            onChanged: onChanged,
+                            onSubmitted: (_) => onSubmitted(),
+                            style: const TextStyle(
+                              color: Colors.transparent,
+                              fontSize: 1,
+                              height: 1,
                             ),
-                            border: Border.all(
-                              color: Theme.of(context).colorScheme.primary,
-                              width: 1.7,
+                            cursorColor: Colors.transparent,
+                            decoration: const InputDecoration(
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              disabledBorder: InputBorder.none,
+                              isCollapsed: true,
+                              contentPadding: EdgeInsets.zero,
                             ),
                           ),
                         ),
-                      ),
+
+                        Row(
+                          children: List<Widget>.generate(6, (index) {
+                            return Padding(
+                              padding: EdgeInsets.only(
+                                right: index == 5 ? 0 : gap,
+                              ),
+                              child: _buildOtpCell(
+                                context,
+                                index,
+                                cellWidth,
+                              ),
+                            );
+                          }),
+                        ),
+
+                        if (focusNode.hasFocus && !isVerified)
+                          AnimatedPositioned(
+                            duration: _focusDuration,
+                            curve: Curves.easeOutCubic,
+                            left: ringLeft,
+                            top: 0,
+                            width: cellWidth,
+                            height: 56,
+                            child: IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(
+                                    FixbackSizes.radiusMedium,
+                                  ),
+                                  border: Border.all(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .primary,
+                                    width: 1.6,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                ],
-              ),
-            ),
+                  );
+                },
+              );
+            },
           ),
         );
       },
