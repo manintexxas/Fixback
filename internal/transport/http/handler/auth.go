@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -747,13 +748,22 @@ func decodeAuthJSON(
 	c *gin.Context,
 	destination any,
 ) error {
-	c.Request.Body = http.MaxBytesReader(
+	limitedBody := http.MaxBytesReader(
 		c.Writer,
 		c.Request.Body,
 		maxAuthRequestBytes,
 	)
 
-	decoder := json.NewDecoder(c.Request.Body)
+	rawBody, err := io.ReadAll(limitedBody)
+	if err != nil {
+		return err
+	}
+
+	if err := rejectDuplicateJSONKeys(rawBody); err != nil {
+		return err
+	}
+
+	decoder := json.NewDecoder(bytes.NewReader(rawBody))
 	decoder.DisallowUnknownFields()
 
 	if err := decoder.Decode(destination); err != nil {

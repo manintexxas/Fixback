@@ -253,18 +253,20 @@ func (r *SessionRepository) Rotate(
 		return identity, errors.New("refresh session generation is exhausted")
 	}
 
+	// Revoke the current generation first, but do not set replaced_by_id yet.
+	// The replacement row does not exist at this point, and the self-referencing
+	// foreign key is immediate (NOT DEFERRABLE) in the current schema.
+	// The successor is inserted next, then linked before this transaction commits.
 	command, err := tx.Exec(
 		ctx,
 		`UPDATE public.refresh_sessions
 		 SET revoked_at = $2,
 		     revocation_reason = 'ROTATED',
-		     replaced_by_id = $3,
 		     last_used_at = $2
 		 WHERE id = $1
 		   AND revoked_at IS NULL`,
 		currentID,
 		now,
-		nextID,
 	)
 	if err != nil {
 		return identity, fmt.Errorf("mark old refresh token as rotated: %w", err)
@@ -292,6 +294,26 @@ func (r *SessionRepository) Rotate(
 	)
 	if err != nil {
 		return identity, fmt.Errorf("insert rotated refresh token: %w", err)
+	}
+
+	// The replacement row now exists, so the immediate self-referencing
+	// foreign key can be satisfied without weakening the database constraint.
+	linkCommand, err := tx.Exec(
+		ctx,
+		`UPDATE public.refresh_sessions
+		 SET replaced_by_id = $2
+		 WHERE id = $1
+		   AND revoked_at IS NOT NULL
+		   AND revocation_reason = 'ROTATED'
+		   AND replaced_by_id IS NULL`,
+		currentID,
+		nextID,
+	)
+	if err != nil {
+		return identity, fmt.Errorf("link rotated refresh token to successor: %w", err)
+	}
+	if linkCommand.RowsAffected() != 1 {
+		return identity, errors.New("rotated refresh token successor link was not persisted")
 	}
 
 	if err := recordAuthEvent(
