@@ -108,4 +108,4 @@ Old widget/page files are removed only after all consumers have been migrated. P
 
 ## Verification status
 
-The repository changes were prepared through the GitHub API. Local `dart format`, `flutter analyze`, and widget tests require a Flutter SDK and have not been executed in this environment. They must be run in CI or a Flutter-enabled development environment before merging.
+Before merging, run `dart format`, `flutter analyze`, and `flutter test` from `mobile/user`. Also verify the Login and Sign Up success transitions, Forgot Account return-to-Login transition, and light/dark layouts on a Flutter-enabled environment.

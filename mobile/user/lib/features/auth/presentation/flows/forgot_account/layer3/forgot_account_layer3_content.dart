@@ -147,7 +147,7 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
   }
 
   bool get _isPasswordValid {
-    return _isPasswordPolicyValid(_passwordController.text);
+    return AuthValidators.isPasswordPolicyValid(_passwordController.text);
   }
 
   bool get _isConfirmPasswordValid {
@@ -261,8 +261,7 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
     super.dispose();
   }
 
-  bool _isPasswordPolicyValid(String value) =>
-      AuthValidators.isPasswordPolicyValid(value);
+
 
   Future<void> _loadCurrentUsername() async {
     try {

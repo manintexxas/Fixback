@@ -77,7 +77,7 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
   bool _isCheckSuccessful = false;
 
   bool get _canContinue {
-    return _isValidEmailSyntax(_emailController.text) && !_isProcessing;
+    return AuthValidators.isValidEmailSyntax(_emailController.text) && !_isProcessing;
   }
 
   double get _sectionGap {
@@ -101,8 +101,7 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
     super.dispose();
   }
 
-  bool _isValidEmailSyntax(String value) =>
-      AuthValidators.isValidEmailSyntax(value);
+
 
   void _handleEmailChanged(String value) {
     widget.onEmailChanged?.call(value);
@@ -114,7 +113,7 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
         _emailError = null;
       } else if (value.trim().isEmpty) {
         _emailError = null;
-      } else if (_isValidEmailSyntax(value)) {
+      } else if (AuthValidators.isValidEmailSyntax(value)) {
         _emailError = null;
       } else {
         _emailError = 'Enter a valid email address.';
@@ -171,7 +170,7 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
       return;
     }
 
-    if (!_isValidEmailSyntax(email)) {
+    if (!AuthValidators.isValidEmailSyntax(email)) {
       setState(() {
         _emailError = 'Enter a valid email address.';
       });

@@ -80,7 +80,7 @@ class _ForgotAccountLayer1ContentState
   bool _isCheckSuccessful = false;
 
   bool get _canContinue {
-    return _isValidEmailSyntax(_emailController.text) && !_isProcessing;
+    return AuthValidators.isValidEmailSyntax(_emailController.text) && !_isProcessing;
   }
 
   double get _sectionGap {
@@ -120,8 +120,7 @@ class _ForgotAccountLayer1ContentState
     super.dispose();
   }
 
-  bool _isValidEmailSyntax(String value) =>
-      AuthValidators.isValidEmailSyntax(value);
+
 
   void _handleEmailChanged(String value) {
     widget.onEmailChanged?.call(value);
@@ -133,7 +132,7 @@ class _ForgotAccountLayer1ContentState
         _emailError = null;
       } else if (value.trim().isEmpty) {
         _emailError = null;
-      } else if (_isValidEmailSyntax(value)) {
+      } else if (AuthValidators.isValidEmailSyntax(value)) {
         _emailError = null;
       } else {
         _emailError = 'Enter a valid email address.';
@@ -190,7 +189,7 @@ class _ForgotAccountLayer1ContentState
       return;
     }
 
-    if (!_isValidEmailSyntax(email)) {
+    if (!AuthValidators.isValidEmailSyntax(email)) {
       setState(() {
         _emailError = 'Enter a valid email address.';
       });

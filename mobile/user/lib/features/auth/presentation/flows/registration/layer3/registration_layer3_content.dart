@@ -98,7 +98,7 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
   bool get _isBusy => _isSubmitting || _isSuccess;
 
   bool get _isUsernameLocallyValid {
-    return _isUsernameValid(_usernameController.text);
+    return AuthValidators.isUsernameLengthValid(_usernameController.text);
   }
 
   bool get _isUsernameCurrentlyValid {
@@ -108,7 +108,7 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
   }
 
   bool get _isPasswordRulesValid {
-    return _isPasswordValid(_passwordController.text);
+    return AuthValidators.isPasswordPolicyValid(_passwordController.text);
   }
 
   bool get _isPasswordCurrentlyValid {
@@ -212,11 +212,9 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
     super.dispose();
   }
 
-  bool _isUsernameValid(String value) =>
-      AuthValidators.isUsernameLengthValid(value);
 
-  bool _isPasswordValid(String value) =>
-      AuthValidators.isPasswordPolicyValid(value);
+
+
 
   void _triggerFieldErrorPulse() {
     if (!mounted || MediaQuery.of(context).disableAnimations) {
@@ -244,7 +242,7 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
   }
 
   void _handlePasswordChanged(String value) {
-    final passwordIsValid = _isPasswordValid(value);
+    final passwordIsValid = AuthValidators.isPasswordPolicyValid(value);
 
     final shouldClearConfirmation =
         !passwordIsValid && _confirmPasswordController.text.isNotEmpty;

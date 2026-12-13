@@ -57,6 +57,14 @@ void main() {
       expect(result.status, RegistrationEmailCheckStatus.alreadyUsed);
     });
 
+    test('syntactically valid fixture address can trigger invalid-format response', () async {
+      final result = await AuthDebugFixture.checkRegistrationEmail(
+        'invalid_format@fixback.test',
+      );
+
+      expect(result.status, RegistrationEmailCheckStatus.invalidFormat);
+    });
+
     test('email rate limit can be triggered by a fixture address', () async {
       final result = await AuthDebugFixture.checkRegistrationEmail(
         'rate_limit@fixback.test',
