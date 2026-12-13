@@ -5,6 +5,7 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'auth_anchored_dialog.dart';
 import 'auth_brand_header.dart';
+import 'auth_countdown_display.dart';
 import 'auth_email_field.dart';
 import 'auth_field_frame.dart';
 import 'auth_icon_action_button.dart';
@@ -13,7 +14,9 @@ import 'auth_registration_progress.dart';
 import 'registration_email_debug_fixture.dart';
 
 typedef RegistrationContinueCallback = void Function(String email);
-typedef RegistrationEmailConflictChecker = Future<bool> Function(String email);
+
+typedef RegistrationEmailConflictChecker =
+    Future<RegistrationEmailCheckResult> Function(String email);
 
 enum _AccountAlreadyExistsAction { exit, login, recovery }
 
@@ -22,6 +25,7 @@ class RegistrationLayer1Content extends StatefulWidget {
     required this.onBack,
     required this.onContinue,
     required this.onForgotAccount,
+    required this.onRequestTimeout,
     this.initialEmail = '',
     this.onEmailChanged,
     this.cardAnchorKey,
@@ -33,6 +37,7 @@ class RegistrationLayer1Content extends StatefulWidget {
   final VoidCallback onBack;
   final RegistrationContinueCallback onContinue;
   final VoidCallback onForgotAccount;
+  final VoidCallback onRequestTimeout;
 
   final String initialEmail;
   final ValueChanged<String>? onEmailChanged;
@@ -54,6 +59,10 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
 
   static const Duration _pauseAfterModalClose = Duration(milliseconds: 80);
 
+  static const Duration _requestTimeout = Duration(seconds: 12);
+
+  static const Duration _rateLimitDialogMinimum = Duration(seconds: 1);
+
   late final TextEditingController _emailController;
 
   final FocusNode _emailFocusNode = FocusNode();
@@ -73,12 +82,6 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
   }
 
   double get _sectionGap {
-    return widget.isCompact
-        ? FixbackSizes.space5
-        : FixbackSizes.space5 + FixbackSizes.space1;
-  }
-
-  double get _fieldActionGap {
     return widget.isCompact
         ? FixbackSizes.space5
         : FixbackSizes.space5 + FixbackSizes.space1;
@@ -154,6 +157,8 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
   void _handleEmailChanged(String value) {
     widget.onEmailChanged?.call(value);
 
+    if (_emailError == null) return;
+
     setState(() {
       _emailError = null;
     });
@@ -165,6 +170,16 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
     if (remaining > Duration.zero) {
       await Future<void>.delayed(remaining);
     }
+  }
+
+  void _restoreAfterRequest() {
+    if (!mounted) return;
+
+    setState(() {
+      _isProcessing = false;
+      _isCheckingEmail = false;
+      _isCheckSuccessful = false;
+    });
   }
 
   Future<void> _handleContinue() async {
@@ -194,13 +209,22 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
       _isCheckSuccessful = false;
     });
 
-    late final bool alreadyExists;
+    final checker =
+        widget.checkEmailConflict ?? RegistrationEmailDebugFixture.check;
+
+    late final RegistrationEmailCheckResult result;
 
     try {
-      final checker =
-          widget.checkEmailConflict ?? RegistrationEmailDebugFixture.check;
+      result = await checker(email).timeout(_requestTimeout);
+    } on TimeoutException {
+      await _waitForMinimumLoading(loadingClock);
 
-      alreadyExists = await checker(email);
+      _restoreAfterRequest();
+
+      if (!mounted) return;
+
+      widget.onRequestTimeout();
+      return;
     } catch (_) {
       await _waitForMinimumLoading(loadingClock);
 
@@ -221,67 +245,135 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
 
     if (!mounted) return;
 
-    if (alreadyExists) {
-      setState(() {
-        _isCheckingEmail = false;
-        _isCheckSuccessful = false;
-      });
+    switch (result.status) {
+      case RegistrationEmailCheckStatus.rateLimited:
+        setState(() {
+          _isCheckingEmail = false;
+          _isCheckSuccessful = false;
+        });
 
-      await Future<void>.delayed(AuthMorphingButton.morphDuration);
-
-      if (!mounted) return;
-
-      final action = await _showAccountAlreadyExistsDialog();
-
-      if (!mounted) return;
-
-      if (action == _AccountAlreadyExistsAction.login) {
-        await Future<void>.delayed(_pauseAfterModalClose);
+        await Future<void>.delayed(AuthMorphingButton.morphDuration);
 
         if (!mounted) return;
 
-        widget.onBack();
-        return;
-      }
-
-      if (action == _AccountAlreadyExistsAction.recovery) {
-        await Future<void>.delayed(_pauseAfterModalClose);
+        await _showEmailRateLimitDialog(result.retryAfter);
 
         if (!mounted) return;
 
-        widget.onForgotAccount();
+        setState(() {
+          _isProcessing = false;
+        });
+
         return;
-      }
 
-      setState(() {
-        _isProcessing = false;
-      });
+      case RegistrationEmailCheckStatus.alreadyUsed:
+        setState(() {
+          _isCheckingEmail = false;
+          _isCheckSuccessful = false;
+        });
 
-      return;
+        await Future<void>.delayed(AuthMorphingButton.morphDuration);
+
+        if (!mounted) return;
+
+        final action = await _showAccountAlreadyExistsDialog();
+
+        if (!mounted) return;
+
+        if (action == _AccountAlreadyExistsAction.login) {
+          await Future<void>.delayed(_pauseAfterModalClose);
+
+          if (!mounted) return;
+
+          widget.onBack();
+          return;
+        }
+
+        if (action == _AccountAlreadyExistsAction.recovery) {
+          await Future<void>.delayed(_pauseAfterModalClose);
+
+          if (!mounted) return;
+
+          widget.onForgotAccount();
+          return;
+        }
+
+        setState(() {
+          _isProcessing = false;
+        });
+
+        return;
+
+      case RegistrationEmailCheckStatus.available:
+        setState(() {
+          _isCheckSuccessful = true;
+        });
+
+        await Future<void>.delayed(_successHoldDuration);
+
+        if (!mounted) return;
+
+        setState(() {
+          _isCheckingEmail = false;
+          _isCheckSuccessful = false;
+        });
+
+        await Future<void>.delayed(AuthMorphingButton.morphDuration);
+
+        if (!mounted) return;
+
+        setState(() {
+          _isProcessing = false;
+        });
+
+        widget.onContinue(email);
+        return;
     }
+  }
 
-    setState(() {
-      _isCheckSuccessful = true;
-    });
+  Future<void> _showEmailRateLimitDialog(Duration retryAfter) async {
+    final safeRetryAfter = retryAfter < _rateLimitDialogMinimum
+        ? _rateLimitDialogMinimum
+        : retryAfter;
 
-    await Future<void>.delayed(_successHoldDuration);
+    await showAuthAnchoredDialog<void>(
+      context: context,
+      cardAnchorKey: widget.cardAnchorKey,
+      builder: (dialogContext) {
+        final colors = FixbackColors.of(dialogContext);
 
-    if (!mounted) return;
-
-    setState(() {
-      _isCheckingEmail = false;
-      _isCheckSuccessful = false;
-    });
-
-    await Future<void>.delayed(AuthMorphingButton.morphDuration);
-
-    if (!mounted) return;
-
-    setState(() {
-      _isProcessing = false;
-    });
-
-    widget.onContinue(email);
+        return AuthAnchoredDialog(
+          icon: Icons.mark_email_unread_rounded,
+          foregroundColor: colors.warning,
+          iconBackground: colors.warningContainer,
+          title: 'Email validation paused',
+          description:
+              'Too many email validation requests have been made. '
+              'Please wait before checking this address again.',
+          extra: AuthRateLimitCountdown(retryAfter: safeRetryAfter),
+          actions: SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+              },
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(
+                  AuthFieldFrame.controlHeight,
+                ),
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(
+                    FixbackSizes.radiusMedium,
+                  ),
+                ),
+              ),
+              child: const Text('GOT IT'),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Future<_AccountAlreadyExistsAction?> _showAccountAlreadyExistsDialog() {
@@ -356,9 +448,7 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
                   ),
                 ),
               ),
-
               const SizedBox(width: FixbackSizes.space2),
-
               Expanded(
                 child: FilledButton(
                   key: const ValueKey('account-exists-recovery'),
@@ -504,7 +594,7 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
           },
         ),
 
-        SizedBox(height: _fieldActionGap),
+        const SizedBox(height: 24),
 
         _buildContinueButton(context),
       ],

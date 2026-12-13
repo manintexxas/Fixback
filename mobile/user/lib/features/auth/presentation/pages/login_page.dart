@@ -12,6 +12,7 @@ import '../widgets/auth_icon_action_button.dart';
 import '../widgets/login_form.dart';
 import '../widgets/registration_layer1_content.dart';
 import '../widgets/registration_layer2_content.dart';
+import '../widgets/registration_email_debug_fixture.dart';
 import '../widgets/registration_otp_debug_fixture.dart';
 
 enum _AuthView { login, registration, registrationVerification, recovery }
@@ -383,6 +384,8 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     _dismissNotification();
 
     _registrationEmail = '';
+
+    RegistrationEmailDebugFixture.reset();
     RegistrationOtpDebugFixture.reset();
 
     setState(() {
@@ -396,6 +399,9 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     _dismissNotification();
 
     _registrationEmail = '';
+
+    RegistrationEmailDebugFixture.reset();
+    RegistrationOtpDebugFixture.reset();
 
     setState(() {
       _authView = _AuthView.login;
@@ -416,10 +422,14 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   }
 
   void _handleRegistrationLayer2Back() {
-    if (_authView != _AuthView.registrationVerification) return;
+    if (_authView != _AuthView.registrationVerification) {
+      return;
+    }
 
     _dismissNotification();
 
+    // Returning to Layer 1 does not reset the registration
+    // session or the OTP verification limiter.
     setState(() {
       _authView = _AuthView.registration;
     });
@@ -428,7 +438,9 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   void _handleRegistrationDiscard() {
     _dismissNotification();
 
+    RegistrationEmailDebugFixture.reset();
     RegistrationOtpDebugFixture.reset();
+
     _registrationEmail = '';
 
     setState(() {
@@ -437,12 +449,18 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   }
 
   void _handleRegistrationVerified() {
+    // Layer 2 owns its success state.
+    // The next registration layer will consume this callback
+    // when its flow is implemented.
+  }
+
+  void _handleRegistrationRequestTimeout() {
     _showNotification(
-      title: 'Email verified',
+      title: 'Request timed out',
       message:
-          'Email verification is complete. '
-          'Account details will be added in the next registration layer.',
-      tone: AuthNotificationTone.success,
+          'The server took too long to respond. '
+          'Please try again.',
+      tone: AuthNotificationTone.warning,
     );
   }
 
@@ -543,6 +561,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
           onBack: _handleRegistrationBack,
           onContinue: _handleRegistrationContinue,
           onForgotAccount: _handleRegistrationRecovery,
+          onRequestTimeout: _handleRegistrationRequestTimeout,
         );
 
       case _AuthView.registrationVerification:
@@ -554,6 +573,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
           onBack: _handleRegistrationLayer2Back,
           onDiscard: _handleRegistrationDiscard,
           onVerified: _handleRegistrationVerified,
+          onRequestTimeout: _handleRegistrationRequestTimeout,
         );
 
       case _AuthView.recovery:
@@ -734,7 +754,9 @@ class _AuthCardState extends State<_AuthCard> {
       _transitionScheduled = true;
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || schedule != _scheduleGeneration) return;
+        if (!mounted || schedule != _scheduleGeneration) {
+          return;
+        }
 
         _transitionScheduled = false;
 
@@ -770,11 +792,15 @@ class _AuthCardState extends State<_AuthCard> {
 
     await Future<void>.delayed(_fadeOutDuration);
 
-    if (!mounted || generation != _transitionGeneration) return;
+    if (!mounted || generation != _transitionGeneration) {
+      return;
+    }
 
     await Future<void>.delayed(_pauseAfterFadeOut);
 
-    if (!mounted || generation != _transitionGeneration) return;
+    if (!mounted || generation != _transitionGeneration) {
+      return;
+    }
 
     setState(() {
       _displayedView = targetView;
@@ -783,11 +809,15 @@ class _AuthCardState extends State<_AuthCard> {
 
     await Future<void>.delayed(_resizeDuration);
 
-    if (!mounted || generation != _transitionGeneration) return;
+    if (!mounted || generation != _transitionGeneration) {
+      return;
+    }
 
     await Future<void>.delayed(_pauseAfterResize);
 
-    if (!mounted || generation != _transitionGeneration) return;
+    if (!mounted || generation != _transitionGeneration) {
+      return;
+    }
 
     setState(() {
       _contentVisible = true;
@@ -795,7 +825,9 @@ class _AuthCardState extends State<_AuthCard> {
 
     await Future<void>.delayed(_fadeInDuration);
 
-    if (!mounted || generation != _transitionGeneration) return;
+    if (!mounted || generation != _transitionGeneration) {
+      return;
+    }
 
     _transitionRunning = false;
   }

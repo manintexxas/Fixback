@@ -33,6 +33,48 @@ class AuthEmailField extends StatelessWidget {
   final String? errorText;
   final String? helperText;
 
+  static const Duration _feedbackDuration = Duration(milliseconds: 180);
+  static const double _errorAreaHeight = 42;
+
+  Widget _buildErrorFeedback(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = FixbackColors.of(context);
+
+    final errorColor = theme.colorScheme.error;
+
+    final backgroundColor = Color.alphaBlend(
+      errorColor.withValues(alpha: 0.075),
+      colors.surfaceContainer,
+    );
+
+    return Container(
+      width: double.infinity,
+      constraints: const BoxConstraints(minHeight: 28),
+      padding: const EdgeInsets.symmetric(
+        horizontal: FixbackSizes.space2,
+        vertical: 5,
+      ),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(FixbackSizes.radiusSmall),
+        border: Border.all(
+          color: errorColor.withValues(alpha: 0.24),
+          width: 0.8,
+        ),
+      ),
+      child: Text(
+        errorText!,
+        textAlign: TextAlign.center,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: FixbackTypography.bodySmallStyle.copyWith(
+          color: errorColor,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -77,20 +119,44 @@ class AuthEmailField extends StatelessWidget {
             );
           },
         ),
-        const SizedBox(height: FixbackSizes.space1),
-        if (errorText != null)
-          Text(
-            errorText!,
-            key: const ValueKey('registration-email-error'),
-            style: FixbackTypography.bodySmallStyle.copyWith(
-              color: theme.colorScheme.error,
+
+        const SizedBox(height: 12),
+
+        SizedBox(
+          height: _errorAreaHeight,
+          child: Center(
+            child: AnimatedSwitcher(
+              duration: _feedbackDuration,
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, animation) {
+                return FadeTransition(opacity: animation, child: child);
+              },
+              child: errorText == null
+                  ? const SizedBox.expand(
+                      key: ValueKey('registration-email-error-empty'),
+                    )
+                  : Padding(
+                      key: ValueKey('registration-email-error-$errorText'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: FixbackSizes.space1,
+                      ),
+                      child: _buildErrorFeedback(context),
+                    ),
             ),
-          )
-        else if (helperText != null)
+          ),
+        ),
+
+        const SizedBox(height: 8),
+
+        if (helperText != null)
           Text(
             helperText!,
+            textAlign: TextAlign.center,
+            maxLines: 2,
             style: FixbackTypography.bodySmallStyle.copyWith(
               color: colors.textSecondary,
+              fontWeight: FontWeight.w500,
             ),
           ),
       ],
