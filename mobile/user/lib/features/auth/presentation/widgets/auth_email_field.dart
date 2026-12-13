@@ -15,6 +15,7 @@ class AuthEmailField extends StatelessWidget {
     this.onFieldSubmitted,
     this.enabled = true,
     this.errorText,
+    this.helperText = 'We’ll send a verification code to this email address.',
     super.key,
   });
 
@@ -31,6 +32,7 @@ class AuthEmailField extends StatelessWidget {
 
   final bool enabled;
   final String? errorText;
+  final String? helperText;
 
   @override
   Widget build(BuildContext context) {
@@ -84,9 +86,9 @@ class AuthEmailField extends StatelessWidget {
               color: theme.colorScheme.error,
             ),
           )
-        else
+        else if (helperText != null)
           Text(
-            'We’ll send a verification code to this email address.',
+            helperText!,
             style: FixbackTypography.bodySmallStyle.copyWith(
               color: colors.textSecondary,
             ),

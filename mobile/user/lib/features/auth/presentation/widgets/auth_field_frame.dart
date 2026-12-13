@@ -28,16 +28,25 @@ class AuthFieldFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = FixbackColors.of(context);
-
     final primary = theme.colorScheme.primary;
 
     final pulseAnimation =
         resetPulse ?? const AlwaysStoppedAnimation<double>(0);
 
-    final pulseSurface = Color.alphaBlend(
-      primary.withValues(alpha: 0.12),
+    // A restrained primary tint gives all authentication fields
+    // a little more color definition without adding new palette values.
+    final fieldSurface = Color.alphaBlend(
+      primary.withValues(alpha: 0.065),
       colors.surfaceContainer,
     );
+
+    final pulseSurface = Color.alphaBlend(
+      primary.withValues(alpha: 0.12),
+      fieldSurface,
+    );
+
+    // Slightly stronger resting border, with the existing theme primary.
+    final restingBorderColor = Color.lerp(colors.borderSubtle, primary, 0.16)!;
 
     final radius = BorderRadius.circular(FixbackSizes.radiusMedium);
 
@@ -57,6 +66,7 @@ class AuthFieldFrame extends StatelessWidget {
             ),
           ),
         ),
+
         SizedBox(
           height: interactionHeight,
           child: Stack(
@@ -73,31 +83,31 @@ class AuthFieldFrame extends StatelessWidget {
                     final pulse = pulseAnimation.value;
 
                     final backgroundColor = Color.lerp(
-                      colors.surfaceContainer,
+                      fieldSurface,
                       pulseSurface,
                       pulse,
                     )!;
 
                     final borderColor = Color.lerp(
-                      colors.borderSubtle,
+                      restingBorderColor,
                       primary,
                       pulse,
                     )!;
 
                     final normalBorder = OutlineInputBorder(
                       borderRadius: radius,
-                      borderSide: BorderSide(color: borderColor, width: 1),
+                      borderSide: BorderSide(color: borderColor, width: 1.1),
                     );
 
                     final focusedBorder = OutlineInputBorder(
                       borderRadius: radius,
-                      borderSide: BorderSide(color: primary, width: 1.2),
+                      borderSide: BorderSide(color: primary, width: 1.4),
                     );
 
                     final decoration = InputDecoration(
                       hintText: placeholder,
                       hintStyle: FixbackTypography.bodyMediumStyle.copyWith(
-                        color: colors.textSecondary,
+                        color: colors.textSecondary.withValues(alpha: 0.56),
                       ),
                       isDense: false,
                       filled: true,

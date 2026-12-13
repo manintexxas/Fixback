@@ -11,7 +11,7 @@ import '../widgets/auth_floating_notfication.dart';
 import '../widgets/login_form.dart';
 import '../widgets/registration_layer1_content.dart';
 
-enum _AuthView { login, registration }
+enum _AuthView { login, registration, recovery }
 
 class LoginPage extends StatefulWidget {
   const LoginPage({this.authController, super.key});
@@ -29,7 +29,11 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
   final GlobalKey<LoginFormState> _loginFormKey = GlobalKey<LoginFormState>();
 
+  // Used by the registration modal to locate the card's actual center.
+  final GlobalKey _authCardKey = GlobalKey();
+
   _AuthView _authView = _AuthView.login;
+  _AuthView _recoveryReturnView = _AuthView.login;
 
   AuthNotificationData? _notification;
 
@@ -122,12 +126,33 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     );
   }
 
+  void _dismissNotification() {
+    _autoDismissTimer?.cancel();
+
+    if (!_notificationVisible) return;
+
+    setState(() {
+      _notificationVisible = false;
+    });
+
+    _removeNotificationTimer?.cancel();
+
+    _removeNotificationTimer = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted || _notificationVisible) return;
+
+      setState(() {
+        _notification = null;
+      });
+    });
+  }
+
   void _startRateLimitCountdown(int retryAfterSeconds) {
     _rateLimitTimer?.cancel();
     _autoDismissTimer?.cancel();
     _removeNotificationTimer?.cancel();
 
     final safeSeconds = retryAfterSeconds.clamp(1, 86400).toInt();
+
     final duration = Duration(seconds: safeSeconds);
     final deadline = DateTime.now().add(duration);
 
@@ -213,26 +238,6 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     if (_notification?.title == 'Too Many Attempts') {
       _dismissNotification();
     }
-  }
-
-  void _dismissNotification() {
-    _autoDismissTimer?.cancel();
-
-    if (!_notificationVisible) return;
-
-    setState(() {
-      _notificationVisible = false;
-    });
-
-    _removeNotificationTimer?.cancel();
-
-    _removeNotificationTimer = Timer(const Duration(milliseconds: 300), () {
-      if (!mounted || _notificationVisible) return;
-
-      setState(() {
-        _notification = null;
-      });
-    });
   }
 
   Future<LoginResult> _handleLogin(String username, String password) async {
@@ -350,8 +355,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
       return LoginResult.failure;
     } finally {
-      // Keep the success state until LoginForm finishes autofill
-      // and calls completeLogin().
+      // Keep success state until LoginForm completes autofill.
       if (mounted && !loginPrepared) {
         setState(() {
           _isSubmitting = false;
@@ -397,12 +401,53 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     );
   }
 
-  void _handleForgotPassword() {
-    if (_isSubmitting) return;
+  void _handleRegistrationRecovery() {
+    if (_isSubmitting || _isRateLimited) return;
 
+    _dismissNotification();
+
+    _recoveryReturnView = _AuthView.registration;
+
+    setState(() {
+      _authView = _AuthView.recovery;
+    });
+  }
+
+  void _handleRecoveryBack() {
+    if (_authView != _AuthView.recovery) return;
+
+    _dismissNotification();
+
+    setState(() {
+      _authView = _recoveryReturnView;
+    });
+  }
+
+  void _handleForgotPassword() {
+    if (_isSubmitting || _isRateLimited) return;
+
+    _dismissNotification();
+
+    _recoveryReturnView = _AuthView.login;
+
+    setState(() {
+      _authView = _AuthView.recovery;
+    });
+  }
+
+  void _handleForgotUsername() {
+    _showNotification(
+      title: 'Username recovery',
+      message: 'Username recovery is not connected yet.',
+      tone: AuthNotificationTone.info,
+    );
+  }
+
+  void _handleResetPassword() {
     _showNotification(
       title: 'Password recovery',
       message: 'Password recovery is not connected yet.',
+      tone: AuthNotificationTone.info,
     );
   }
 
@@ -447,8 +492,19 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
         return RegistrationLayer1Content(
           key: const ValueKey('auth-registration-layer-1'),
           isCompact: isCompact,
+          cardAnchorKey: _authCardKey,
           onBack: _handleRegistrationBack,
           onContinue: _handleRegistrationContinue,
+          onForgotAccount: _handleRegistrationRecovery,
+        );
+
+      case _AuthView.recovery:
+        return _AccountRecoveryContent(
+          key: const ValueKey('auth-account-recovery'),
+          isCompact: isCompact,
+          onBack: _handleRecoveryBack,
+          onForgotUsername: _handleForgotUsername,
+          onResetPassword: _handleResetPassword,
         );
     }
   }
@@ -503,6 +559,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                           child: SizedBox(
                             width: double.infinity,
                             child: _AuthCard(
+                              key: _authCardKey,
                               view: _authView,
                               content: _buildCurrentAuthContent(
                                 isCompact: isCompact,
@@ -568,20 +625,141 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   }
 }
 
-class _AuthCard extends StatelessWidget {
-  const _AuthCard({required this.view, required this.content});
+class _AuthCard extends StatefulWidget {
+  const _AuthCard({required this.view, required this.content, super.key});
 
   final _AuthView view;
   final Widget content;
 
-  static const Duration _transitionDuration = Duration(milliseconds: 320);
+  @override
+  State<_AuthCard> createState() => _AuthCardState();
+}
+
+class _AuthCardState extends State<_AuthCard> {
+  static const Duration _fadeOutDuration = Duration(milliseconds: 140);
+
+  static const Duration _pauseAfterFadeOut = Duration(milliseconds: 80);
+
+  static const Duration _resizeDuration = Duration(milliseconds: 240);
+
+  static const Duration _pauseAfterResize = Duration(milliseconds: 80);
+
+  static const Duration _fadeInDuration = Duration(milliseconds: 200);
+
+  late _AuthView _displayedView;
+  late Widget _displayedContent;
+
+  bool _contentVisible = true;
+  bool _transitionRunning = false;
+  bool _transitionScheduled = false;
+
+  int _transitionGeneration = 0;
+  int _scheduleGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _displayedView = widget.view;
+    _displayedContent = widget.content;
+  }
+
+  @override
+  void didUpdateWidget(covariant _AuthCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.view != widget.view) {
+      final targetView = widget.view;
+      final targetContent = widget.content;
+      final schedule = ++_scheduleGeneration;
+
+      _transitionScheduled = true;
+
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || schedule != _scheduleGeneration) return;
+
+        _transitionScheduled = false;
+
+        unawaited(
+          _transitionToView(
+            targetView: targetView,
+            targetContent: targetContent,
+          ),
+        );
+      });
+
+      return;
+    }
+
+    if (!_transitionRunning &&
+        !_transitionScheduled &&
+        _displayedView == widget.view) {
+      _displayedContent = widget.content;
+    }
+  }
+
+  Future<void> _transitionToView({
+    required _AuthView targetView,
+    required Widget targetContent,
+  }) async {
+    final generation = ++_transitionGeneration;
+
+    _transitionRunning = true;
+
+    // Phase 1: fade out the current content.
+    setState(() {
+      _contentVisible = false;
+    });
+
+    await Future<void>.delayed(_fadeOutDuration);
+
+    if (!mounted || generation != _transitionGeneration) return;
+
+    // Breathing gap after fade out.
+    await Future<void>.delayed(_pauseAfterFadeOut);
+
+    if (!mounted || generation != _transitionGeneration) return;
+
+    // Phase 2: replace content while invisible.
+    // AnimatedSize starts resizing from the top edge.
+    setState(() {
+      _displayedView = targetView;
+      _displayedContent = targetContent;
+    });
+
+    await Future<void>.delayed(_resizeDuration);
+
+    if (!mounted || generation != _transitionGeneration) return;
+
+    // Breathing gap after resize.
+    await Future<void>.delayed(_pauseAfterResize);
+
+    if (!mounted || generation != _transitionGeneration) return;
+
+    // Phase 3: fade in the destination content.
+    setState(() {
+      _contentVisible = true;
+    });
+
+    await Future<void>.delayed(_fadeInDuration);
+
+    if (!mounted || generation != _transitionGeneration) return;
+
+    _transitionRunning = false;
+  }
+
+  @override
+  void dispose() {
+    _transitionGeneration++;
+    _scheduleGeneration++;
+
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = FixbackColors.of(context);
-
-    final currentKey = ValueKey<_AuthView>(view);
 
     return Container(
       width: double.infinity,
@@ -600,57 +778,122 @@ class _AuthCard extends StatelessWidget {
         ],
       ),
       child: AnimatedSize(
-        duration: _transitionDuration,
+        duration: _resizeDuration,
         curve: Curves.easeInOutCubic,
         alignment: Alignment.topCenter,
         clipBehavior: Clip.hardEdge,
         child: ClipRect(
-          child: AnimatedSwitcher(
-            duration: _transitionDuration,
-            reverseDuration: _transitionDuration,
-            layoutBuilder: (currentChild, previousChildren) {
-              return Stack(
-                alignment: Alignment.topCenter,
-                clipBehavior: Clip.hardEdge,
-                children: [
-                  if (currentChild != null) currentChild,
-
-                  for (final previousChild in previousChildren)
-                    Positioned(top: 0, left: 0, right: 0, child: previousChild),
-                ],
-              );
-            },
-            transitionBuilder: (child, animation) {
-              final isIncoming = child.key == currentKey;
-
-              final incomingOffset = view == _AuthView.registration
-                  ? const Offset(0.055, 0)
-                  : const Offset(-0.055, 0);
-
-              final initialOffset = isIncoming
-                  ? incomingOffset
-                  : Offset(-incomingOffset.dx, 0);
-
-              final curvedAnimation = CurvedAnimation(
-                parent: animation,
-                curve: Curves.easeInOutCubic,
-                reverseCurve: Curves.easeInOutCubic,
-              );
-
-              final slideAnimation = Tween<Offset>(
-                begin: initialOffset,
-                end: Offset.zero,
-              ).animate(curvedAnimation);
-
-              return FadeTransition(
-                opacity: animation,
-                child: SlideTransition(position: slideAnimation, child: child),
-              );
-            },
-            child: KeyedSubtree(key: currentKey, child: content),
+          child: AnimatedOpacity(
+            duration: _contentVisible ? _fadeInDuration : _fadeOutDuration,
+            curve: _contentVisible ? Curves.easeOutCubic : Curves.easeInCubic,
+            opacity: _contentVisible ? 1 : 0,
+            child: KeyedSubtree(
+              key: ValueKey<_AuthView>(_displayedView),
+              child: _displayedContent,
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _AccountRecoveryContent extends StatelessWidget {
+  const _AccountRecoveryContent({
+    required this.isCompact,
+    required this.onBack,
+    required this.onForgotUsername,
+    required this.onResetPassword,
+    super.key,
+  });
+
+  final bool isCompact;
+  final VoidCallback onBack;
+  final VoidCallback onForgotUsername;
+  final VoidCallback onResetPassword;
+
+  Widget _buildRecoveryOption({
+    required BuildContext context,
+    required String title,
+    required String description,
+    required VoidCallback onPressed,
+  }) {
+    final theme = Theme.of(context);
+    final colors = FixbackColors.of(context);
+
+    return OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.all(FixbackSizes.space3),
+        minimumSize: const Size.fromHeight(72),
+        side: BorderSide(color: colors.borderSubtle),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: FixbackTypography.labelLargeStyle.copyWith(
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+          const SizedBox(height: FixbackSizes.space1),
+          Text(
+            description,
+            style: FixbackTypography.bodySmallStyle.copyWith(
+              color: colors.textSecondary,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: IconButton(
+            onPressed: onBack,
+            tooltip: 'Back',
+            icon: const Icon(Icons.arrow_back_rounded),
+          ),
+        ),
+
+        SizedBox(height: isCompact ? FixbackSizes.space2 : FixbackSizes.space3),
+
+        const AuthBrandHeader(
+          title: 'Recover your account',
+          subtitle: 'Choose what you need help with.',
+        ),
+
+        SizedBox(height: isCompact ? FixbackSizes.space4 : FixbackSizes.space5),
+
+        _buildRecoveryOption(
+          context: context,
+          title: 'Forgot username?',
+          description: 'Find your username using your registered email.',
+          onPressed: onForgotUsername,
+        ),
+
+        const SizedBox(height: FixbackSizes.space3),
+
+        _buildRecoveryOption(
+          context: context,
+          title: 'Forgot password?',
+          description: 'Reset your password using your registered email.',
+          onPressed: onResetPassword,
+        ),
+      ],
     );
   }
 }
@@ -739,7 +982,11 @@ class _LoginContent extends StatelessWidget {
       children: [
         AnimatedOpacity(
           duration: const Duration(milliseconds: 160),
-          opacity: isLoading ? 0.45 : 1,
+          curve: Curves.easeOutCubic,
+
+          // Reduced intensity: previous value was 0.45.
+          opacity: isLoading ? 0.82 : 1,
+
           child: AuthBrandHeader(isCompact: isCompact),
         ),
 
