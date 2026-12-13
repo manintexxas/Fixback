@@ -6,7 +6,7 @@ import '../data/auth_session.dart';
 enum AuthStatus { restoring, signedOut, loginPending, signedIn, unavailable }
 
 class AuthController extends ChangeNotifier {
-  AuthController({required this._repository});
+  AuthController({required AuthRepository repository}) : _repository = repository;
 
   final AuthRepository _repository;
 
@@ -75,6 +75,45 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  void prepareDebugLogin() {
+    if (!kDebugMode) {
+      throw StateError('Debug authentication is unavailable in release builds.');
+    }
+
+    if (_isBusy || _status == AuthStatus.loginPending) {
+      throw StateError('Authentication operation is already running.');
+    }
+
+    _pendingSession = _createDebugSession();
+    _status = AuthStatus.loginPending;
+    notifyListeners();
+  }
+
+  void completeDebugRegistration() {
+    if (!kDebugMode) {
+      throw StateError('Debug authentication is unavailable in release builds.');
+    }
+
+    if (_isBusy || _status == AuthStatus.loginPending) {
+      throw StateError('Authentication operation is already running.');
+    }
+
+    _session = _createDebugSession();
+    _pendingSession = null;
+    _status = AuthStatus.signedIn;
+    notifyListeners();
+  }
+
+  AuthSession _createDebugSession() {
+    return AuthSession(
+      accessToken: 'debug-access-token',
+      refreshToken: 'debug-refresh-token',
+      tokenType: 'Bearer',
+      expiresAt: DateTime.now().toUtc().add(const Duration(hours: 1)),
+      isDebugFixture: true,
+    );
+  }
+
   void completeLogin() {
     final pendingSession = _pendingSession;
 
@@ -97,7 +136,9 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _repository.logout();
+      if (_session?.isDebugFixture != true) {
+        await _repository.logout();
+      }
 
       _session = null;
       _pendingSession = null;
