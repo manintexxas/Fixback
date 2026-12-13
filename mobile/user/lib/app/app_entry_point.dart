@@ -26,6 +26,10 @@ class _AppEntryPointState extends State<AppEntryPoint> {
     unawaited(widget.controller.restoreSession());
   }
 
+  void _retryRestoreSession() {
+    unawaited(widget.controller.restoreSession());
+  }
+
   Widget _buildCurrentPage(AuthStatus status) {
     switch (status) {
       case AuthStatus.restoring:
@@ -39,15 +43,12 @@ class _AppEntryPointState extends State<AppEntryPoint> {
         );
 
       case AuthStatus.signedIn:
-        return AppShell(
-          key: const ValueKey('auth-authenticated'),
-          controller: widget.controller,
-        );
+        return const AppShell(key: ValueKey('auth-authenticated'));
 
       case AuthStatus.unavailable:
         return _SessionUnavailablePage(
           key: const ValueKey('session-unavailable'),
-          onRetry: widget.controller.restoreSession,
+          onRetry: _retryRestoreSession,
         );
     }
   }
@@ -72,27 +73,26 @@ class _AppEntryPointState extends State<AppEntryPoint> {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: widget.controller,
-      builder: (context, _) {
-        return AnimatedSwitcher(
-          duration: _transitionDuration,
-          reverseDuration: _transitionDuration,
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: _transitionBuilder,
-          layoutBuilder: (currentChild, previousChildren) {
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                ...previousChildren,
-                ?currentChild,
-              ],
-            );
-          },
-          child: _buildCurrentPage(widget.controller.status),
-        );
-      },
+    return SizedBox.expand(
+      child: AnimatedBuilder(
+        animation: widget.controller,
+        builder: (context, _) {
+          return AnimatedSwitcher(
+            duration: _transitionDuration,
+            reverseDuration: _transitionDuration,
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: _transitionBuilder,
+            layoutBuilder: (currentChild, previousChildren) {
+              return Stack(
+                fit: StackFit.expand,
+                children: [...previousChildren, ?currentChild],
+              );
+            },
+            child: _buildCurrentPage(widget.controller.status),
+          );
+        },
+      ),
     );
   }
 }

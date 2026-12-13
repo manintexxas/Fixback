@@ -103,6 +103,7 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
   bool _rateLimitDialogOpen = false;
 
   int _fieldErrorGeneration = 0;
+  int _usernameLoadGeneration = 0;
 
   bool get _isBusy {
     return _isSubmitting || _isSuccess || _isShowingFieldRejection;
@@ -245,6 +246,8 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
 
   @override
   void dispose() {
+    // Invalidate any pending async operation before disposing state.
+    _usernameLoadGeneration++;
     _fieldErrorGeneration++;
 
     _currentUsernameController.dispose();
@@ -261,15 +264,25 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
     super.dispose();
   }
 
+  Future<void> _loadCurrentUsername({bool isRetry = false}) async {
+    if (!mounted) return;
 
+    final requestGeneration = ++_usernameLoadGeneration;
 
-  Future<void> _loadCurrentUsername() async {
+    if (isRetry) {
+      setState(() {
+        _isLoadingUsername = true;
+      });
+    }
+
     try {
       final username = await widget
           .loadCurrentUsername(widget.recoveryGrant)
           .timeout(_requestTimeout);
 
-      if (!mounted) return;
+      if (!mounted || requestGeneration != _usernameLoadGeneration) {
+        return;
+      }
 
       final normalized = username.trim().toLowerCase();
 
@@ -284,7 +297,9 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
         _hasLoadFailed = false;
       });
     } on TimeoutException {
-      if (!mounted) return;
+      if (!mounted || requestGeneration != _usernameLoadGeneration) {
+        return;
+      }
 
       setState(() {
         _isLoadingUsername = false;
@@ -294,11 +309,14 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
       _showNotification(
         title: 'Request timed out',
         message:
-            'The server took too long to load your account. Please try again.',
+            'The server took too long to load your account. '
+            'Please try again.',
         tone: AuthNotificationTone.warning,
       );
     } on ApiException catch (error) {
-      if (!mounted) return;
+      if (!mounted || requestGeneration != _usernameLoadGeneration) {
+        return;
+      }
 
       setState(() {
         _isLoadingUsername = false;
@@ -307,7 +325,9 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
 
       await _handleLoadException(error);
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestGeneration != _usernameLoadGeneration) {
+        return;
+      }
 
       setState(() {
         _isLoadingUsername = false;
@@ -316,10 +336,19 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
 
       _showNotification(
         title: 'Account unavailable',
-        message: 'We could not load your account details. Please start recovery again.',
+        message: 'We could not load your account details. Please try again.',
         tone: AuthNotificationTone.error,
       );
     }
+  }
+
+  void _retryCurrentUsername() {
+    if (_isLoadingUsername || !_hasLoadFailed) {
+      return;
+    }
+
+    // Reuse the same recovery grant. OTP is not restarted.
+    unawaited(_loadCurrentUsername(isRetry: true));
   }
 
   void _showNotification({
@@ -420,15 +449,31 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
 
     final generation = ++_fieldErrorGeneration;
 
+    final section = field == _RecoveryRejectedField.username
+        ? _RecoverySection.username
+        : _RecoverySection.password;
+
+    final needsExpansion = _activeSection != section;
+
     setState(() {
       _isSuccess = false;
       _isShowingFieldRejection = true;
       _rejectedField = field;
+
+      // Open the relevant section before focusing its field.
+      _activeSection = section;
     });
+
+    if (needsExpansion) {
+      await Future<void>.delayed(_accordionDuration);
+    }
+
+    if (!mounted || generation != _fieldErrorGeneration) {
+      return;
+    }
 
     _triggerFieldErrorPulse();
 
-    // Keep the rejected field visible during the flash.
     await Future<void>.delayed(_fieldErrorFlashDuration);
 
     if (!mounted || generation != _fieldErrorGeneration) {
@@ -570,11 +615,15 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
 
     final confirmed = await _showConfirmChangesDialog();
 
-    if (!mounted || confirmed != true) return;
+    if (!mounted || confirmed != true) {
+      return;
+    }
 
     await Future<void>.delayed(_dialogPause);
 
-    if (!mounted || !_canSave) return;
+    if (!mounted || !_canSave) {
+      return;
+    }
 
     // Submit every valid change, regardless of the currently expanded menu.
     final newUsername = _hasUsernameInput ? _normalizedNewUsername : null;
@@ -608,6 +657,7 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
         message: 'The server took too long to respond. Please try again.',
         tone: AuthNotificationTone.warning,
       );
+
       return;
     } on ApiException catch (error) {
       await _waitForMinimumLoading(loadingClock);
@@ -625,9 +675,12 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
 
       _showNotification(
         title: 'Unexpected server error',
-        message: 'Something went wrong while updating your account. Please try again later.',
+        message:
+            'Something went wrong while updating your account. '
+            'Please try again later.',
         tone: AuthNotificationTone.error,
       );
+
       return;
     }
 
@@ -679,7 +732,9 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
       confirmIsDestructive: true,
     );
 
-    if (!mounted || result != true) return;
+    if (!mounted || result != true) {
+      return;
+    }
 
     widget.onExit();
   }
@@ -796,7 +851,9 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
             foregroundColor: colors.warning,
             iconBackground: colors.warningContainer,
             title: 'Account Update Temporarily Paused',
-            description: 'Too many account update attempts have been made. Please wait before trying again.',
+            description:
+                'Too many account update attempts have been made. '
+                'Please wait before trying again.',
             actions: AuthRateLimitCountdown(
               retryAfter: retryAfter,
               foregroundColor: colors.warning,
@@ -828,7 +885,9 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
           foregroundColor: colors.warning,
           iconBackground: colors.warningContainer,
           title: 'Recovery Session Expired',
-          description: 'Your recovery session has expired. Start account recovery again to continue.',
+          description:
+              'Your recovery session has expired. '
+              'Start account recovery again to continue.',
           actions: SizedBox(
             width: double.infinity,
             child: FilledButton(
@@ -1007,6 +1066,47 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
           ),
         );
       },
+    );
+  }
+
+  Widget _buildUsernameLoadError(BuildContext context) {
+    final colors = FixbackColors.of(context);
+
+    return Container(
+      key: const ValueKey('forgot-account-username-load-error'),
+      padding: const EdgeInsets.symmetric(
+        horizontal: FixbackSizes.space3,
+        vertical: FixbackSizes.space2,
+      ),
+      decoration: BoxDecoration(
+        color: colors.warningContainer.withValues(alpha: 0.32),
+        borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+        border: Border.all(color: colors.borderSubtle),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              'We could not load your current username. '
+              'Check your connection and retry.',
+              style: FixbackTypography.bodySmallStyle.copyWith(
+                color: colors.textSecondary,
+              ),
+            ),
+          ),
+          TextButton(
+            key: const ValueKey('forgot-account-load-username-retry'),
+            onPressed: _isLoadingUsername ? null : _retryCurrentUsername,
+            child: _isLoadingUsername
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('RETRY'),
+          ),
+        ],
+      ),
     );
   }
 
@@ -1265,6 +1365,10 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
         SizedBox(height: _sectionGap),
         const AuthFlowProgress(currentStep: 3, totalSteps: 3),
         SizedBox(height: _sectionGap),
+        if (_hasLoadFailed) ...[
+          _buildUsernameLoadError(context),
+          SizedBox(height: _sectionGap),
+        ],
 
         // Username accordion.
         _buildAccordion(

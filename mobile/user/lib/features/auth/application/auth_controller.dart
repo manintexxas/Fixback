@@ -6,7 +6,7 @@ import '../data/auth_session.dart';
 enum AuthStatus { restoring, signedOut, loginPending, signedIn, unavailable }
 
 class AuthController extends ChangeNotifier {
-  AuthController({required AuthRepository repository}) : _repository = repository;
+  AuthController({required this._repository});
 
   final AuthRepository _repository;
 

@@ -92,14 +92,18 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
 
   int _pasteGeneration = 0;
 
-  bool get _isBusy => _isVerifying || _isResending;
+  // The success state is also busy while the success transition is held.
+  // This prevents Back/Exit from interrupting the verification transition.
+  bool get _isBusy {
+    return _isVerifying || _isResending || _isVerified;
+  }
 
   bool get _canVerify {
-    return _codeController.text.length == 6 && !_isBusy && !_isVerified;
+    return _codeController.text.length == 6 && !_isBusy;
   }
 
   bool get _canResend {
-    return !_isBusy && !_isVerified && _remainingResendSeconds <= 0;
+    return !_isBusy && _remainingResendSeconds <= 0;
   }
 
   int get _remainingResendSeconds {
@@ -163,9 +167,7 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
       curve: Curves.easeInOut,
     );
 
-    _resendDeadline = DateTime.now().add(
-      AuthDebugFixture.initialCooldown,
-    );
+    _resendDeadline = DateTime.now().add(AuthDebugFixture.initialCooldown);
 
     _startResendTicker();
 
@@ -283,6 +285,7 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
     }
 
     final changedDigits = _countChangedDigits(previous, value);
+
     final isBulkChange = changedDigits > 1;
 
     setState(() {
@@ -422,8 +425,10 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
     late final AuthOtpVerificationResult result;
 
     try {
-      result = await AuthDebugFixture.verifyRecoveryOtp(widget.email, submittedCode)
-          .timeout(_requestTimeout);
+      result = await AuthDebugFixture.verifyRecoveryOtp(
+        widget.email,
+        submittedCode,
+      ).timeout(_requestTimeout);
     } on TimeoutException {
       if (!mounted) return;
 
@@ -479,12 +484,25 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
 
         await Future<void>.delayed(_successHold);
 
+        // The widget may have been removed while the success
+        // transition was running.
+        if (!mounted) return;
+
         final recoveryGrant = result.recoveryGrant;
 
-        if (recoveryGrant == null || recoveryGrant.isEmpty) {
+        if (recoveryGrant == null || recoveryGrant.trim().isEmpty) {
+          setState(() {
+            _isVerified = false;
+            _showCaret = false;
+          });
+
+          _clearCode();
+
           _showOtpRequestError(
-            'We could not start account recovery. Please try again.',
+            'We could not start account recovery. '
+            'Request a new code and try again.',
           );
+
           return;
         }
 
@@ -507,9 +525,8 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
     late final AuthOtpResendResult result;
 
     try {
-      result = await AuthDebugFixture.resendRecoveryOtp(widget.email).timeout(
-        _requestTimeout,
-      );
+      result = await AuthDebugFixture.resendRecoveryOtp(widget.email)
+          .timeout(_requestTimeout);
     } on TimeoutException {
       if (!mounted) return;
 
@@ -542,6 +559,7 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
       _startResendTicker();
 
       await _showResendRateLimitDialog(result.retryAfter);
+
       return;
     }
 
@@ -818,7 +836,7 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
       );
     }
 
-    if (_isVerifying) {
+    if (_isVerifying || _isVerified) {
       return TextButton(
         onPressed: null,
         style: TextButton.styleFrom(

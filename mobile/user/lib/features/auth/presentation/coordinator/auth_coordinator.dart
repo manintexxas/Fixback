@@ -18,8 +18,8 @@ import 'package:user/features/auth/presentation/shared/widgets/auth_ambient_back
 import 'package:user/features/auth/presentation/shared/widgets/auth_floating_notification.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_flow_card.dart';
 
-
-
+part 'auth_coordinator_registration.dart';
+part 'auth_coordinator_forgot_account.dart';
 
 enum _AuthView {
   login,
@@ -46,7 +46,8 @@ class AuthCoordinator extends StatefulWidget {
   State<AuthCoordinator> createState() => _AuthCoordinatorState();
 }
 
-class _AuthCoordinatorState extends State<AuthCoordinator> with WidgetsBindingObserver {
+class _AuthCoordinatorState extends State<AuthCoordinator>
+    with WidgetsBindingObserver {
   static const Duration _minimumLoadingDuration = Duration(milliseconds: 400);
 
   static const Duration _successTransitionDelay = Duration(milliseconds: 900);
@@ -130,7 +131,7 @@ class _AuthCoordinatorState extends State<AuthCoordinator> with WidgetsBindingOb
     _autoDismissTimer?.cancel();
     _removeNotificationTimer?.cancel();
 
-    setState(() {
+    _setCoordinatorState(() {
       _notification = AuthNotificationData(
         title: title,
         message: message,
@@ -158,7 +159,7 @@ class _AuthCoordinatorState extends State<AuthCoordinator> with WidgetsBindingOb
 
     if (!_notificationVisible) return;
 
-    setState(() {
+    _setCoordinatorState(() {
       _notificationVisible = false;
     });
 
@@ -167,7 +168,7 @@ class _AuthCoordinatorState extends State<AuthCoordinator> with WidgetsBindingOb
     _removeNotificationTimer = Timer(const Duration(milliseconds: 300), () {
       if (!mounted || _notificationVisible) return;
 
-      setState(() {
+      _setCoordinatorState(() {
         _notification = null;
       });
     });
@@ -185,7 +186,7 @@ class _AuthCoordinatorState extends State<AuthCoordinator> with WidgetsBindingOb
 
     _loginFormKey.currentState?.clearCredentials();
 
-    setState(() {
+    _setCoordinatorState(() {
       _isRateLimited = true;
       _rateLimitUntil = deadline;
       _remainingSeconds = safeSeconds;
@@ -241,7 +242,7 @@ class _AuthCoordinatorState extends State<AuthCoordinator> with WidgetsBindingOb
     }
 
     if (_remainingSeconds != remaining) {
-      setState(() {
+      _setCoordinatorState(() {
         _remainingSeconds = remaining;
       });
     }
@@ -255,7 +256,7 @@ class _AuthCoordinatorState extends State<AuthCoordinator> with WidgetsBindingOb
 
     _loginFormKey.currentState?.clearCredentials();
 
-    setState(() {
+    _setCoordinatorState(() {
       _isRateLimited = false;
       _remainingSeconds = 0;
     });
@@ -284,7 +285,7 @@ class _AuthCoordinatorState extends State<AuthCoordinator> with WidgetsBindingOb
 
     final loadingClock = Stopwatch()..start();
 
-    setState(() {
+    _setCoordinatorState(() {
       _isSubmitting = true;
       _isLoginSuccess = false;
     });
@@ -294,6 +295,7 @@ class _AuthCoordinatorState extends State<AuthCoordinator> with WidgetsBindingOb
     try {
       if (kDebugMode && AuthDebugFixture.handlesLogin(username)) {
         await AuthDebugFixture.login(username: username, password: password);
+
         controller.prepareDebugLogin();
       } else {
         await controller.login(username: username, password: password);
@@ -305,7 +307,7 @@ class _AuthCoordinatorState extends State<AuthCoordinator> with WidgetsBindingOb
 
       if (!mounted) return LoginResult.success;
 
-      setState(() {
+      _setCoordinatorState(() {
         _isLoginSuccess = true;
       });
 
@@ -388,7 +390,7 @@ class _AuthCoordinatorState extends State<AuthCoordinator> with WidgetsBindingOb
       return LoginResult.failure;
     } finally {
       if (mounted && !loginPrepared) {
-        setState(() {
+        _setCoordinatorState(() {
           _isSubmitting = false;
           _isLoginSuccess = false;
         });
@@ -400,340 +402,12 @@ class _AuthCoordinatorState extends State<AuthCoordinator> with WidgetsBindingOb
     widget.authController?.completeLogin();
   }
 
-  void _handleSignUp() {
-    if (_isSubmitting || _isRateLimited) return;
-
-    if (_authView == _AuthView.registration ||
-        _authView == _AuthView.registrationVerification ||
-        _authView == _AuthView.registrationDetails) {
-      return;
-    }
-
-    _dismissNotification();
-
-    _registrationEmail = '';
-    _registrationUsername = '';
-
-    AuthDebugFixture.resetRegistration();
-
-    setState(() {
-      _authView = _AuthView.registration;
-    });
+  void _setCoordinatorState(VoidCallback callback) {
+    if (!mounted) return;
+    setState(callback);
   }
 
-  void _handleRegistrationBack() {
-    if (_authView != _AuthView.registration) return;
-
-    _dismissNotification();
-
-    _registrationEmail = '';
-    _registrationUsername = '';
-
-    AuthDebugFixture.resetRegistration();
-
-    setState(() {
-      _authView = _AuthView.login;
-    });
-  }
-
-  void _handleRegistrationEmailChanged(String email) {
-    _registrationEmail = email;
-  }
-
-  void _handleRegistrationUsernameChanged(String username) {
-    _registrationUsername = username;
-  }
-
-  void _handleRegistrationContinue(String email) {
-    _dismissNotification();
-
-    setState(() {
-      _registrationEmail = email.trim().toLowerCase();
-      _authView = _AuthView.registrationVerification;
-    });
-  }
-
-  void _handleRegistrationLayer2Back() {
-    if (_authView != _AuthView.registrationVerification) {
-      return;
-    }
-
-    _dismissNotification();
-
-    setState(() {
-      _authView = _AuthView.registration;
-    });
-  }
-
-  void _handleRegistrationDiscard() {
-    _dismissNotification();
-
-    AuthDebugFixture.resetRegistration();
-
-    _registrationEmail = '';
-    _registrationUsername = '';
-
-    setState(() {
-      _authView = _AuthView.login;
-    });
-  }
-
-  void _handleRegistrationVerified() {
-    if (_authView != _AuthView.registrationVerification) {
-      return;
-    }
-
-    _dismissNotification();
-
-    setState(() {
-      _authView = _AuthView.registrationDetails;
-    });
-  }
-
-  void _handleRegistrationChangeEmail() {
-    if (_authView != _AuthView.registrationDetails) {
-      return;
-    }
-
-    _dismissNotification();
-
-    _registrationEmail = '';
-
-    AuthDebugFixture.resetRegistration();
-
-    setState(() {
-      _authView = _AuthView.registration;
-    });
-  }
-
-  void _handleRegistrationSessionExpired() {
-    if (_authView != _AuthView.registrationDetails) {
-      return;
-    }
-
-    _dismissNotification();
-
-    AuthDebugFixture.resetRegistration();
-
-    setState(() {
-      _authView = _AuthView.registrationVerification;
-    });
-  }
-
-  void _handleRegistrationNotification(AuthNotificationData notification) {
-    _showNotification(
-      title: notification.title,
-      message: notification.message,
-      tone: notification.tone,
-    );
-  }
-
-  Future<void> _handleRegistrationAccountCreated() async {
-    final controller = widget.authController;
-
-    if (controller == null) {
-      throw StateError('The authentication service is not configured.');
-    }
-
-    if (kDebugMode && widget.registrationAccountCreator == null) {
-      controller.completeDebugRegistration();
-      return;
-    }
-
-    await controller.restoreSession();
-
-    if (controller.status != AuthStatus.signedIn) {
-      throw StateError('The registration session could not be restored.');
-    }
-  }
-
-  void _handleRegistrationRequestTimeout() {
-    _showNotification(
-      title: 'Request timed out',
-      message: 'The server took too long to respond. Please try again.',
-      tone: AuthNotificationTone.warning,
-    );
-  }
-
-  // Both Forgot Account entry points use this single route.
-  void _openForgotAccount({
-    required _AuthView returnView,
-    String initialEmail = '',
-  }) {
-    if (_isSubmitting || _isRateLimited) return;
-
-    _dismissNotification();
-
-    _forgotAccountReturnView = returnView;
-    _forgotAccountEmail = initialEmail.trim().toLowerCase();
-    _forgotAccountRecoveryGrant = '';
-
-    AuthDebugFixture.resetForgotAccount();
-
-    setState(() {
-      _authView = _AuthView.forgotAccount;
-    });
-  }
-
-  // Registration Layer 1:
-  // Email Already Used -> Forgot Account Layer 1.
-  void _handleRegistrationRecovery(String email) {
-    _openForgotAccount(returnView: _AuthView.registration, initialEmail: email);
-  }
-
-  // Login Form:
-  // Forgot account? -> Forgot Account Layer 1.
-  void _handleForgotAccount() {
-    _openForgotAccount(returnView: _AuthView.login);
-  }
-
-  // Forgot Account Layer 1 -> original entry point.
-  void _handleForgotAccountBack() {
-    if (_authView != _AuthView.forgotAccount) return;
-
-    _dismissNotification();
-
-    _forgotAccountRecoveryGrant = '';
-
-    AuthDebugFixture.resetForgotAccount();
-
-    setState(() {
-      _authView = _forgotAccountReturnView;
-    });
-  }
-
-  void _handleForgotAccountEmailChanged(String email) {
-    _forgotAccountEmail = email;
-  }
-
-  // Forgot Account Layer 1 -> Forgot Account Layer 2.
-  void _handleForgotAccountContinue(String email) {
-    if (_authView != _AuthView.forgotAccount) return;
-
-    _dismissNotification();
-
-    _forgotAccountEmail = email.trim().toLowerCase();
-
-    setState(() {
-      _authView = _AuthView.forgotAccountVerification;
-    });
-  }
-
-  // Forgot Account Layer 2 -> Forgot Account Layer 1.
-  void _handleForgotAccountLayer2Back() {
-    if (_authView != _AuthView.forgotAccountVerification) {
-      return;
-    }
-
-    _dismissNotification();
-
-    setState(() {
-      _authView = _AuthView.forgotAccount;
-    });
-  }
-
-  // Exit the complete recovery flow from Layer 2.
-  void _handleForgotAccountExit() {
-    if (_authView != _AuthView.forgotAccountVerification) {
-      return;
-    }
-
-    _dismissNotification();
-
-    _forgotAccountRecoveryGrant = '';
-
-    AuthDebugFixture.resetForgotAccount();
-
-    setState(() {
-      _authView = _forgotAccountReturnView;
-    });
-  }
-
-  // Forgot Account Layer 2 -> Forgot Account Layer 3.
-  void _handleForgotAccountVerified(String email, String recoveryGrant) {
-    if (_authView != _AuthView.forgotAccountVerification) {
-      return;
-    }
-
-    final normalizedGrant = recoveryGrant.trim();
-
-    if (normalizedGrant.isEmpty) {
-      _showNotification(
-        title: 'Recovery unavailable',
-        message: 'We could not start account recovery. Please try again.',
-        tone: AuthNotificationTone.error,
-      );
-      return;
-    }
-
-    _dismissNotification();
-
-    _forgotAccountEmail = email.trim().toLowerCase();
-    _forgotAccountRecoveryGrant = normalizedGrant;
-
-    setState(() {
-      _authView = _AuthView.forgotAccountUpdate;
-    });
-  }
-
-  // Forgot Account Layer 3 exit.
-  void _handleForgotAccountUpdateExit() {
-    if (_authView != _AuthView.forgotAccountUpdate) {
-      return;
-    }
-
-    _dismissNotification();
-
-    _forgotAccountRecoveryGrant = '';
-
-    AuthDebugFixture.resetForgotAccount();
-
-    setState(() {
-      _authView = _forgotAccountReturnView;
-    });
-  }
-
-  // Forgot Account Layer 3 completed.
-  void _handleForgotAccountUpdateCompleted() {
-    if (_authView != _AuthView.forgotAccountUpdate) {
-      return;
-    }
-
-    _dismissNotification();
-
-    _forgotAccountRecoveryGrant = '';
-    _forgotAccountEmail = '';
-
-    AuthDebugFixture.resetForgotAccount();
-
-    setState(() {
-      _authView = _AuthView.login;
-    });
-  }
-
-  // Account Not Found -> Create Account -> Registration Layer 1.
-  void _handleForgotAccountCreateAccount(String email) {
-    if (_isSubmitting) return;
-
-    _dismissNotification();
-
-    _forgotAccountRecoveryGrant = '';
-
-    AuthDebugFixture.resetForgotAccount();
-
-    _registrationEmail = email.trim().toLowerCase();
-    _registrationUsername = '';
-
-    AuthDebugFixture.resetRegistration();
-
-    setState(() {
-      _authView = _AuthView.registration;
-    });
-  }
-
-  void _handleForgotAccountRequestTimeout() {
-    _handleRegistrationRequestTimeout();
-  }
+  AuthCoordinator get _coordinatorWidget => widget;
 
   void _handleGoogleSignIn() {
     if (_isSubmitting || _isRateLimited) return;
@@ -809,7 +483,8 @@ class _AuthCoordinatorState extends State<AuthCoordinator> with WidgetsBindingOb
           onDiscard: _handleRegistrationDiscard,
           onSessionExpired: _handleRegistrationSessionExpired,
           onNotification: _handleRegistrationNotification,
-          createAccount: widget.registrationAccountCreator ??
+          createAccount:
+              widget.registrationAccountCreator ??
               (kDebugMode ? AuthDebugFixture.createAccount : null),
           onAccountCreated: _handleRegistrationAccountCreated,
         );
@@ -843,8 +518,7 @@ class _AuthCoordinatorState extends State<AuthCoordinator> with WidgetsBindingOb
         return ForgotAccountLayer3Content(
           key: const ValueKey('auth-forgot-account-layer-3'),
           recoveryGrant: _forgotAccountRecoveryGrant,
-          loadCurrentUsername:
-              AuthDebugFixture.loadCurrentUsername,
+          loadCurrentUsername: AuthDebugFixture.loadCurrentUsername,
           updateCredential: AuthDebugFixture.updateCredential,
           isCompact: isCompact,
           cardAnchorKey: _authCardKey,
@@ -966,9 +640,3 @@ class _AuthCoordinatorState extends State<AuthCoordinator> with WidgetsBindingOb
     );
   }
 }
-
-
-
-
-
-
