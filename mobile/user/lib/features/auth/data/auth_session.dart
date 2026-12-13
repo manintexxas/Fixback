@@ -8,6 +8,7 @@ class AuthSession {
     required this.refreshToken,
     required this.tokenType,
     required this.expiresAt,
+    this.isDebugFixture = false,
   });
 
   static const Duration refreshSkew = Duration(seconds: 30);
@@ -16,6 +17,7 @@ class AuthSession {
   final String refreshToken;
   final String tokenType;
   final DateTime expiresAt;
+  final bool isDebugFixture;
 
   bool get needsRefresh {
     return !expiresAt.isAfter(

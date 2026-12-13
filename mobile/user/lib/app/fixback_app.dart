@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
 import '../features/auth/application/auth_controller.dart';
-import '../features/auth/presentation/pages/auth_gate.dart';
-import '../features/auth/presentation/pages/login_page.dart';
+import '../features/auth/presentation/coordinator/auth_coordinator.dart';
+import 'app_entry_point.dart';
 
 class FixbackApp extends StatefulWidget {
   const FixbackApp({this.authController, super.key});
@@ -30,8 +30,8 @@ class _FixbackAppState extends State<FixbackApp> {
       darkTheme: FixbackTheme.dark,
       themeMode: ThemeMode.system,
       home: widget.authController == null
-          ? const LoginPage()
-          : AuthGate(controller: widget.authController!),
+          ? const AuthCoordinator()
+          : AppEntryPoint(controller: widget.authController!),
     );
   }
 }
