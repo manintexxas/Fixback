@@ -9,6 +9,9 @@ import '../widgets/auth_ambient_background.dart';
 import '../widgets/auth_brand_header.dart';
 import '../widgets/auth_floating_notfication.dart';
 import '../widgets/login_form.dart';
+import '../widgets/registration_layer1_content.dart';
+
+enum _AuthView { login, registration }
 
 class LoginPage extends StatefulWidget {
   const LoginPage({this.authController, super.key});
@@ -25,6 +28,8 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   static const Duration _successTransitionDelay = Duration(milliseconds: 900);
 
   final GlobalKey<LoginFormState> _loginFormKey = GlobalKey<LoginFormState>();
+
+  _AuthView _authView = _AuthView.login;
 
   AuthNotificationData? _notification;
 
@@ -362,10 +367,33 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
   void _handleSignUp() {
     if (_isSubmitting || _isRateLimited) return;
+    if (_authView == _AuthView.registration) return;
 
+    _dismissNotification();
+
+    setState(() {
+      _authView = _AuthView.registration;
+    });
+  }
+
+  void _handleRegistrationBack() {
+    if (_authView != _AuthView.registration) return;
+
+    _dismissNotification();
+
+    setState(() {
+      _authView = _AuthView.login;
+    });
+  }
+
+  void _handleRegistrationContinue(String email) {
     _showNotification(
-      title: 'Sign up unavailable',
-      message: 'Account registration is not available yet.',
+      title: 'Email verification is not connected yet',
+      message:
+          'The email format is valid. '
+          'Email availability and verification will be connected '
+          'after the registration interface is complete.',
+      tone: AuthNotificationTone.info,
     );
   }
 
@@ -396,6 +424,35 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     );
   }
 
+  Widget _buildCurrentAuthContent({required bool isCompact}) {
+    switch (_authView) {
+      case _AuthView.login:
+        return _LoginContent(
+          key: const ValueKey('auth-login-content'),
+          isCompact: isCompact,
+          formKey: _loginFormKey,
+          isLoading: _isSubmitting,
+          isSuccess: _isLoginSuccess,
+          isRateLimited: _isRateLimited,
+          remainingSeconds: _remainingSeconds,
+          onLogin: _handleLogin,
+          onLoginCompleted: _completeLogin,
+          onSignUp: _handleSignUp,
+          onForgotPassword: _handleForgotPassword,
+          onGoogleSignIn: _handleGoogleSignIn,
+          onAppleSignIn: _handleAppleSignIn,
+        );
+
+      case _AuthView.registration:
+        return RegistrationLayer1Content(
+          key: const ValueKey('auth-registration-layer-1'),
+          isCompact: isCompact,
+          onBack: _handleRegistrationBack,
+          onContinue: _handleRegistrationContinue,
+        );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = FixbackColors.of(context);
@@ -407,6 +464,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
         fit: StackFit.expand,
         children: [
           const AuthAmbientBackground(),
+
           SafeArea(
             child: LayoutBuilder(
               builder: (context, constraints) {
@@ -444,27 +502,21 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
                           constraints: const BoxConstraints(maxWidth: 380),
                           child: SizedBox(
                             width: double.infinity,
-                            child: _LoginCard(
-                              isCompact: isCompact,
-                              formKey: _loginFormKey,
-                              isLoading: _isSubmitting,
-                              isSuccess: _isLoginSuccess,
-                              isRateLimited: _isRateLimited,
-                              remainingSeconds: _remainingSeconds,
-                              onLogin: _handleLogin,
-                              onLoginCompleted: _completeLogin,
-                              onSignUp: _handleSignUp,
-                              onForgotPassword: _handleForgotPassword,
-                              onGoogleSignIn: _handleGoogleSignIn,
-                              onAppleSignIn: _handleAppleSignIn,
+                            child: _AuthCard(
+                              view: _authView,
+                              content: _buildCurrentAuthContent(
+                                isCompact: isCompact,
+                              ),
                             ),
                           ),
                         ),
+
                         SizedBox(
                           height: isCompact
                               ? FixbackSizes.space6
                               : FixbackSizes.space7,
                         ),
+
                         Text(
                           '© 2026 FIXBACK',
                           textAlign: TextAlign.center,
@@ -480,6 +532,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
               },
             ),
           ),
+
           if (_notification != null)
             Positioned(
               top: 0,
@@ -515,8 +568,95 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   }
 }
 
-class _LoginCard extends StatelessWidget {
-  const _LoginCard({
+class _AuthCard extends StatelessWidget {
+  const _AuthCard({required this.view, required this.content});
+
+  final _AuthView view;
+  final Widget content;
+
+  static const Duration _transitionDuration = Duration(milliseconds: 320);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = FixbackColors.of(context);
+
+    final currentKey = ValueKey<_AuthView>(view);
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(FixbackSizes.space4),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(FixbackSizes.radiusLarge),
+        border: Border.all(color: colors.borderSubtle, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: colors.shadow,
+            blurRadius: 24,
+            spreadRadius: -7,
+            offset: const Offset(0, 9),
+          ),
+        ],
+      ),
+      child: AnimatedSize(
+        duration: _transitionDuration,
+        curve: Curves.easeInOutCubic,
+        alignment: Alignment.topCenter,
+        clipBehavior: Clip.hardEdge,
+        child: ClipRect(
+          child: AnimatedSwitcher(
+            duration: _transitionDuration,
+            reverseDuration: _transitionDuration,
+            layoutBuilder: (currentChild, previousChildren) {
+              return Stack(
+                alignment: Alignment.topCenter,
+                clipBehavior: Clip.hardEdge,
+                children: [
+                  if (currentChild != null) currentChild,
+
+                  for (final previousChild in previousChildren)
+                    Positioned(top: 0, left: 0, right: 0, child: previousChild),
+                ],
+              );
+            },
+            transitionBuilder: (child, animation) {
+              final isIncoming = child.key == currentKey;
+
+              final incomingOffset = view == _AuthView.registration
+                  ? const Offset(0.055, 0)
+                  : const Offset(-0.055, 0);
+
+              final initialOffset = isIncoming
+                  ? incomingOffset
+                  : Offset(-incomingOffset.dx, 0);
+
+              final curvedAnimation = CurvedAnimation(
+                parent: animation,
+                curve: Curves.easeInOutCubic,
+                reverseCurve: Curves.easeInOutCubic,
+              );
+
+              final slideAnimation = Tween<Offset>(
+                begin: initialOffset,
+                end: Offset.zero,
+              ).animate(curvedAnimation);
+
+              return FadeTransition(
+                opacity: animation,
+                child: SlideTransition(position: slideAnimation, child: child),
+              );
+            },
+            child: KeyedSubtree(key: currentKey, child: content),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LoginContent extends StatelessWidget {
+  const _LoginContent({
     required this.isCompact,
     required this.formKey,
     required this.isLoading,
@@ -529,6 +669,7 @@ class _LoginCard extends StatelessWidget {
     required this.onForgotPassword,
     required this.onGoogleSignIn,
     required this.onAppleSignIn,
+    super.key,
   });
 
   final bool isCompact;
@@ -548,40 +689,65 @@ class _LoginCard extends StatelessWidget {
   final VoidCallback onGoogleSignIn;
   final VoidCallback onAppleSignIn;
 
-  @override
-  Widget build(BuildContext context) {
+  ThemeData _buildActionTheme(BuildContext context) {
     final theme = Theme.of(context);
     final colors = FixbackColors.of(context);
+    final primary = theme.colorScheme.primary;
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(FixbackSizes.space4),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(FixbackSizes.radiusLarge),
-        border: Border.all(color: colors.borderSubtle, width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: colors.shadow,
-            blurRadius: 24,
-            spreadRadius: -7,
-            offset: const Offset(0, 9),
-          ),
-        ],
+    final overlayColor = WidgetStateProperty.resolveWith<Color?>((states) {
+      if (states.contains(WidgetState.pressed)) {
+        return primary.withValues(alpha: 0.085);
+      }
+
+      if (states.contains(WidgetState.hovered)) {
+        return primary.withValues(alpha: 0.045);
+      }
+
+      return Colors.transparent;
+    });
+
+    final actionShape = WidgetStateProperty.resolveWith<OutlinedBorder>((
+      states,
+    ) {
+      final focused = states.contains(WidgetState.focused);
+
+      return RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(FixbackSizes.radiusSmall),
+        side: BorderSide(
+          color: focused ? colors.borderSubtle : Colors.transparent,
+          width: 1,
+        ),
+      );
+    });
+
+    return theme.copyWith(
+      textButtonTheme: TextButtonThemeData(
+        style: ButtonStyle(
+          overlayColor: overlayColor,
+          splashFactory: NoSplash.splashFactory,
+          shape: actionShape,
+        ),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AnimatedOpacity(
-            duration: const Duration(milliseconds: 160),
-            opacity: isLoading ? 0.45 : 1,
-            child: AuthBrandHeader(isCompact: isCompact),
-          ),
-          SizedBox(
-            height: isCompact ? FixbackSizes.space2 : FixbackSizes.space3,
-          ),
-          LoginForm(
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AnimatedOpacity(
+          duration: const Duration(milliseconds: 160),
+          opacity: isLoading ? 0.45 : 1,
+          child: AuthBrandHeader(isCompact: isCompact),
+        ),
+
+        SizedBox(height: isCompact ? FixbackSizes.space2 : FixbackSizes.space3),
+
+        Theme(
+          data: _buildActionTheme(context),
+          child: LoginForm(
             key: formKey,
             isLoading: isLoading,
             isSuccess: isSuccess,
@@ -594,8 +760,8 @@ class _LoginCard extends StatelessWidget {
             onGoogleSignIn: onGoogleSignIn,
             onAppleSignIn: onAppleSignIn,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

@@ -2,9 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
 class AuthBrandHeader extends StatelessWidget {
-  const AuthBrandHeader({this.isCompact = false, super.key});
+  const AuthBrandHeader({
+    this.isCompact = false,
+    this.title = 'Welcome Back',
+    this.subtitle = 'Report issues. Help improve the places we share.',
+    super.key,
+  });
 
   final bool isCompact;
+  final String title;
+  final String subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -19,7 +26,7 @@ class AuthBrandHeader extends StatelessWidget {
         SizedBox(height: isCompact ? FixbackSizes.space1 : FixbackSizes.space2),
 
         Text(
-          'Welcome Back',
+          title,
           textAlign: TextAlign.center,
           style: FixbackTypography.headingMediumStyle.copyWith(
             color: theme.colorScheme.onSurface,
@@ -33,7 +40,7 @@ class AuthBrandHeader extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 285),
           child: Center(
             child: Text(
-              'Report issues. Help improve the places we share.',
+              subtitle,
               textAlign: TextAlign.center,
               style: FixbackTypography.bodySmallStyle.copyWith(
                 color: FixbackColors.of(context).textSecondary,
@@ -76,6 +83,7 @@ class _DummyBrandMark extends StatelessWidget {
             size: size * 0.53,
           ),
         ),
+
         Positioned(
           top: -4,
           right: -4,

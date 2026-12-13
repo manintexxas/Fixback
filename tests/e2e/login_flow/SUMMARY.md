@@ -15,7 +15,7 @@ This file is the permanent evidence ledger for the universal login-flow test and
 ## 2. Status values
 
 | Status | Meaning |
-|---|---|
+| --- | --- |
 | OPEN | Evidence indicates a problem; no fix selected yet |
 | INVESTIGATING | Root-cause analysis is in progress |
 | FIXED | A change has been made but full verification is incomplete |
@@ -73,7 +73,7 @@ Record the permanent test added or updated to prevent recurrence.
 #### Performance evidence (for optimizations)
 
 | Metric | Before | After | Delta | Same conditions? |
-|---|---:|---:|---:|---|
+| --- | ---: | ---: | ---: | --- |
 | p50 latency | | | | |
 | p95 latency | | | | |
 | p99 latency | | | | |
@@ -126,7 +126,7 @@ The full acceptance run returned `PASS`, including `session_and_audit_storage_in
 ### Test phase results
 
 | Phase / check | Result | Evidence boundary |
-|---|---|---|
+ ---|
 | Universal acceptance | PASS | Full `TestLoginFlow` output supplied; User, Concurrency, Attacker, and Auditor groups passed. |
 | Harness statement coverage | 60.9% | Measures `tests/e2e/login_flow` only. It is not backend/API code coverage. |
 | Harness race detector | Reached completion in the final four-phase run | An earlier run failed because a parallel login received HTTP 429. After API rate-limit overrides were set, the runner reached phase `[4/4]` and benchmark exited `PASS`. The detailed successful `[3/4]` stdout was not retained in the evidence excerpt, so preserve the full next-run output if strict standalone race evidence is required. This race run instruments the test harness, not the already-running API process. |
@@ -142,10 +142,10 @@ The full acceptance run returned `PASS`, including `session_and_audit_storage_in
 
 The following values are copied from the completed benchmark output. The five `ns/op` values are five Go benchmark rounds, not per-request p50/p95/p99 latency samples. The mean and median below summarize those five reported round-level values only.
 
-**BenchmarkLoginSessionLifecycle**
+### BenchmarkLoginSessionLifecycle
 
 | Round | ns/op | B/op | allocs/op |
-|---:|---:|---:|---:|
+| ---: | ---: | ---: | ---: |
 | 1 | 37,403,026 | 16,175 | 168 |
 | 2 | 37,049,093 | 19,085 | 170 |
 | 3 | 36,340,471 | 19,620 | 170 |
@@ -154,10 +154,10 @@ The following values are copied from the completed benchmark output. The five `n
 | **Mean** | **37,919,868** | **18,808** | **170.2** |
 | **Median (of five rounds)** | **37,049,093** | | |
 
-**BenchmarkRefreshRotation**
+### BenchmarkRefreshRotation
 
 | Round | ns/op | B/op | allocs/op |
-|---:|---:|---:|---:|
+| ---: | ---: | ---: | ---: |
 | 1 | 2,435,290 | 8,612 | 91 |
 | 2 | 2,914,459 | 8,568 | 91 |
 | 3 | 3,648,662 | 8,532 | 91 |
@@ -478,7 +478,7 @@ No code optimization has been performed.
 The benchmark results in §4 are the initial performance baseline only. This section must remain empty until measurements identify a real bottleneck and an optimization is implemented and re-tested under comparable conditions.
 
 | Optimization ID | Target | Status | Before benchmark | After benchmark | Decision |
-|---|---|---|---|---|---|
+ --- ---|
 | None | None | NOT STARTED | Baseline recorded in §4 | Not available | Do not optimize without a measured bottleneck |
 
 ---
