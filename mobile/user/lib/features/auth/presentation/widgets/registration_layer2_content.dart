@@ -49,7 +49,7 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
 
   static const Duration _errorPulseDuration = Duration(milliseconds: 220);
 
-  static const Duration _successHold = Duration(milliseconds: 190);
+  static const Duration _successHold = Duration(milliseconds: 480);
 
   static const Duration _requestTimeout = Duration(seconds: 12);
 
@@ -80,8 +80,6 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
   bool _isResending = false;
   bool _isVerified = false;
 
-  // Keyboard focus may exist before interaction.
-  // The visual caret remains hidden until the user interacts.
   bool _showCaret = false;
 
   bool _rateLimitDialogOpen = false;
@@ -272,8 +270,6 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
 
     _pasteTimers.clear();
 
-    // Keep the OTP cursor sequential.
-    // Any selection that is not at the end is moved to the end.
     final selection = _codeController.selection;
 
     if (selection.isValid && selection.extentOffset != value.length) {
@@ -324,7 +320,6 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
 
     _codeFocusNode.requestFocus();
 
-    // All six visual slots point to the end of the input.
     final targetOffset = _codeController.text.length;
 
     _codeController.selection = TextSelection.collapsed(offset: targetOffset);
@@ -402,8 +397,6 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
   }
 
   void _showOtpRequestError(String message) {
-    // A request error does not prove that the OTP is invalid.
-    // Keep the entered digits so the user can retry.
     setState(() {
       _errorMessage = message;
       _statusMessage = null;
@@ -546,8 +539,6 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       return;
     }
 
-    // Resending clears the displayed OTP only.
-    // Verification limiter state is deliberately preserved.
     _clearCode();
 
     setState(() {
@@ -840,34 +831,16 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     }
 
     if (remaining > 0) {
-      final labelStyle = FixbackTypography.labelLargeStyle.copyWith(
-        fontSize: 11,
-        fontWeight: FontWeight.w500,
-        color: colors.textSecondary,
-        letterSpacing: 0.15,
-      );
-
-      final timerStyle = FixbackTypography.labelLargeStyle.copyWith(
-        fontSize: 16,
-        fontWeight: FontWeight.w700,
-        color: colors.warning,
-        letterSpacing: 0.3,
-        fontFeatures: const [FontFeature.tabularFigures()],
-      );
-
       return TextButton(
         onPressed: null,
         style: TextButton.styleFrom(
           minimumSize: const Size(48, 40),
           padding: const EdgeInsets.symmetric(horizontal: FixbackSizes.space2),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('RESEND IN', style: labelStyle),
-            const SizedBox(width: 8),
-            AuthRollingCountdownDigits(seconds: remaining, style: timerStyle),
-          ],
+        child: AuthCountdownLabel(
+          label: 'RESEND IN',
+          seconds: remaining,
+          timerColor: colors.info,
         ),
       );
     }

@@ -34,8 +34,8 @@ Future<T?> showAuthAnchoredDialog<T>({
       barrierDismissible: false,
       barrierColor: Colors.black.withValues(alpha: 0.12),
       barrierLabel: 'Authentication dialog',
-      transitionDuration: const Duration(milliseconds: 250),
-      reverseTransitionDuration: const Duration(milliseconds: 180),
+      transitionDuration: const Duration(milliseconds: 280),
+      reverseTransitionDuration: const Duration(milliseconds: 220),
       pageBuilder: (dialogContext, animation, secondaryAnimation) {
         return Material(
           color: Colors.transparent,
@@ -57,7 +57,7 @@ Future<T?> showAuthAnchoredDialog<T>({
         );
 
         final scaleAnimation = Tween<double>(
-          begin: 0.96,
+          begin: 0.94,
           end: 1,
         ).animate(curvedAnimation);
 

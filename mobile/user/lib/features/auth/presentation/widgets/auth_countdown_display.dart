@@ -67,6 +67,73 @@ class AuthRollingCountdownDigits extends StatelessWidget {
   }
 }
 
+class AuthCountdownLabel extends StatelessWidget {
+  const AuthCountdownLabel({
+    this.label = 'TRY AGAIN IN',
+    required this.seconds,
+    required this.timerColor,
+    this.liveRegion = false,
+    super.key,
+  });
+
+  final String label;
+  final int seconds;
+  final Color timerColor;
+  final bool liveRegion;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = FixbackColors.of(context);
+
+    final safeSeconds = seconds.clamp(0, 5999).toInt();
+
+    final minutes = (safeSeconds ~/ 60).toString().padLeft(2, '0');
+    final remainder = (safeSeconds % 60).toString().padLeft(2, '0');
+
+    final labelStyle = FixbackTypography.labelLargeStyle.copyWith(
+      fontSize: 11,
+      height: 1,
+      fontWeight: FontWeight.w500,
+      color: colors.textSecondary,
+      letterSpacing: 0.15,
+    );
+
+    final timerStyle = FixbackTypography.labelLargeStyle.copyWith(
+      fontSize: 16,
+      height: 1,
+      fontWeight: FontWeight.w700,
+      color: timerColor,
+      letterSpacing: 0.3,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
+    return Semantics(
+      label: '$label $minutes:$remainder',
+      liveRegion: liveRegion,
+      child: ExcludeSemantics(
+        child: SizedBox(
+          height: 18,
+          child: Center(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Center(child: Text(label, style: labelStyle)),
+                const SizedBox(width: 8),
+                AuthRollingCountdownDigits(
+                  seconds: safeSeconds,
+                  style: timerStyle,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class AuthRateLimitCountdown extends StatefulWidget {
   const AuthRateLimitCountdown({
     required this.retryAfter,
@@ -100,14 +167,6 @@ class _AuthRateLimitCountdownState extends State<AuthRateLimitCountdown> {
     }
 
     return (remaining.inMilliseconds / 1000).ceil();
-  }
-
-  String get _formattedRemaining {
-    final seconds = _remainingSeconds;
-    final minutes = (seconds ~/ 60).toString().padLeft(2, '0');
-    final remainder = (seconds % 60).toString().padLeft(2, '0');
-
-    return '$minutes:$remainder';
   }
 
   @override
@@ -180,54 +239,26 @@ class _AuthRateLimitCountdownState extends State<AuthRateLimitCountdown> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = FixbackColors.of(context);
-
-    final labelStyle = FixbackTypography.labelLargeStyle.copyWith(
-      fontSize: 11,
-      fontWeight: FontWeight.w500,
-      color: colors.textSecondary,
-      letterSpacing: 0.15,
-    );
-
-    final timerStyle = FixbackTypography.labelLargeStyle.copyWith(
-      fontSize: 16,
-      fontWeight: FontWeight.w700,
-      color: widget.foregroundColor,
-      letterSpacing: 0.3,
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
-
-    return Semantics(
-      label: 'Try again in $_formattedRemaining',
-      liveRegion: true,
-      child: ExcludeSemantics(
-        child: SizedBox(
-          width: double.infinity,
-          height: 44,
-          child: FilledButton(
-            onPressed: null,
-            style: FilledButton.styleFrom(
-              disabledBackgroundColor: widget.containerColor,
-              disabledForegroundColor: widget.foregroundColor,
-              minimumSize: const Size.fromHeight(44),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text('TRY AGAIN IN', style: labelStyle),
-                const SizedBox(width: 8),
-                AuthRollingCountdownDigits(
-                  seconds: _remainingSeconds,
-                  style: timerStyle,
-                ),
-              ],
-            ),
+    return SizedBox(
+      width: double.infinity,
+      height: 44,
+      child: FilledButton(
+        onPressed: null,
+        style: FilledButton.styleFrom(
+          disabledBackgroundColor: widget.containerColor,
+          disabledForegroundColor: widget.foregroundColor,
+          minimumSize: const Size.fromHeight(44),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+          ),
+        ),
+        child: Center(
+          child: AuthCountdownLabel(
+            seconds: _remainingSeconds,
+            timerColor: widget.foregroundColor,
+            liveRegion: true,
           ),
         ),
       ),
