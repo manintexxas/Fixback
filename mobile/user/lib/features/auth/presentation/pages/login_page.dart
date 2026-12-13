@@ -15,6 +15,8 @@ import '../widgets/registration_layer3_content.dart';
 import '../widgets/registration_email_debug_fixture.dart';
 import '../widgets/registration_otp_debug_fixture.dart';
 import '../widgets/forgot_account_layer1_content.dart';
+import '../widgets/forgot_account_layer2_content.dart';
+import '../widgets/forgot_account_otp_debug_fixture.dart';
 
 enum _AuthView {
   login,
@@ -22,6 +24,7 @@ enum _AuthView {
   registrationVerification,
   registrationDetails,
   forgotAccount,
+  forgotAccountVerification,
 }
 
 class LoginPage extends StatefulWidget {
@@ -312,6 +315,7 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
       if (error.isRateLimited || error.code == 'too_many_requests') {
         _startRateLimitCountdown(error.retryAfterSeconds ?? 1);
+
         return LoginResult.failure;
       }
 
@@ -430,7 +434,9 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   }
 
   void _handleRegistrationLayer2Back() {
-    if (_authView != _AuthView.registrationVerification) return;
+    if (_authView != _AuthView.registrationVerification) {
+      return;
+    }
 
     _dismissNotification();
 
@@ -454,7 +460,9 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   }
 
   void _handleRegistrationVerified() {
-    if (_authView != _AuthView.registrationVerification) return;
+    if (_authView != _AuthView.registrationVerification) {
+      return;
+    }
 
     _dismissNotification();
 
@@ -464,7 +472,9 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   }
 
   void _handleRegistrationChangeEmail() {
-    if (_authView != _AuthView.registrationDetails) return;
+    if (_authView != _AuthView.registrationDetails) {
+      return;
+    }
 
     _dismissNotification();
 
@@ -479,7 +489,9 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
   }
 
   void _handleRegistrationSessionExpired() {
-    if (_authView != _AuthView.registrationDetails) return;
+    if (_authView != _AuthView.registrationDetails) {
+      return;
+    }
 
     _dismissNotification();
 
@@ -532,21 +544,26 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     _forgotAccountReturnView = returnView;
     _forgotAccountEmail = initialEmail.trim().toLowerCase();
 
+    ForgotAccountOtpDebugFixture.reset();
+
     setState(() {
       _authView = _AuthView.forgotAccount;
     });
   }
 
-  // Registration Layer 1: Email Already Used -> Forgot Account Layer 1.
+  // Registration Layer 1:
+  // Email Already Used -> Forgot Account Layer 1.
   void _handleRegistrationRecovery(String email) {
     _openForgotAccount(returnView: _AuthView.registration, initialEmail: email);
   }
 
-  // Login Form: Forgot account? -> Forgot Account Layer 1.
+  // Login Form:
+  // Forgot account? -> Forgot Account Layer 1.
   void _handleForgotAccount() {
     _openForgotAccount(returnView: _AuthView.login);
   }
 
+  // Forgot Account Layer 1 -> original entry point.
   void _handleForgotAccountBack() {
     if (_authView != _AuthView.forgotAccount) return;
 
@@ -561,13 +578,59 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     _forgotAccountEmail = email;
   }
 
-  // Layer 1 found an account. The recovery OTP layer is the next step.
+  // Forgot Account Layer 1 -> Forgot Account Layer 2.
   void _handleForgotAccountContinue(String email) {
+    if (_authView != _AuthView.forgotAccount) return;
+
+    _dismissNotification();
+
+    _forgotAccountEmail = email.trim().toLowerCase();
+
+    setState(() {
+      _authView = _AuthView.forgotAccountVerification;
+    });
+  }
+
+  // Forgot Account Layer 2 -> Forgot Account Layer 1.
+  void _handleForgotAccountLayer2Back() {
+    if (_authView != _AuthView.forgotAccountVerification) {
+      return;
+    }
+
+    _dismissNotification();
+
+    setState(() {
+      _authView = _AuthView.forgotAccount;
+    });
+  }
+
+  // Exit the complete recovery flow and return to its entry point.
+  void _handleForgotAccountExit() {
+    if (_authView != _AuthView.forgotAccountVerification) {
+      return;
+    }
+
+    _dismissNotification();
+
+    ForgotAccountOtpDebugFixture.reset();
+
+    setState(() {
+      _authView = _forgotAccountReturnView;
+    });
+  }
+
+  // Layer 2 success.
+  // Layer 3 will consume the verified email when implemented.
+  void _handleForgotAccountVerified(String email) {
+    if (_authView != _AuthView.forgotAccountVerification) {
+      return;
+    }
+
     _forgotAccountEmail = email.trim().toLowerCase();
 
     _showNotification(
-      title: 'Account found',
-      message: 'Your account is ready for email verification.',
+      title: 'Email verified',
+      message: 'Your email has been successfully verified.',
       tone: AuthNotificationTone.success,
     );
   }
@@ -578,6 +641,8 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
 
     _dismissNotification();
 
+    ForgotAccountOtpDebugFixture.reset();
+
     _registrationEmail = email.trim().toLowerCase();
     _registrationUsername = '';
 
@@ -587,6 +652,10 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
     setState(() {
       _authView = _AuthView.registration;
     });
+  }
+
+  void _handleForgotAccountRequestTimeout() {
+    _handleRegistrationRequestTimeout();
   }
 
   void _handleGoogleSignIn() {
@@ -677,7 +746,19 @@ class _LoginPageState extends State<LoginPage> with WidgetsBindingObserver {
           onBack: _handleForgotAccountBack,
           onContinue: _handleForgotAccountContinue,
           onCreateAccount: _handleForgotAccountCreateAccount,
-          onRequestTimeout: _handleRegistrationRequestTimeout,
+          onRequestTimeout: _handleForgotAccountRequestTimeout,
+        );
+
+      case _AuthView.forgotAccountVerification:
+        return ForgotAccountLayer2Content(
+          key: const ValueKey('auth-forgot-account-layer-2'),
+          email: _forgotAccountEmail,
+          isCompact: isCompact,
+          cardAnchorKey: _authCardKey,
+          onBack: _handleForgotAccountLayer2Back,
+          onExit: _handleForgotAccountExit,
+          onVerified: _handleForgotAccountVerified,
+          onRequestTimeout: _handleForgotAccountRequestTimeout,
         );
     }
   }
@@ -845,7 +926,9 @@ class _AuthCardState extends State<_AuthCard> {
       _transitionScheduled = true;
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || schedule != _scheduleGeneration) return;
+        if (!mounted || schedule != _scheduleGeneration) {
+          return;
+        }
 
         _transitionScheduled = false;
 
@@ -881,11 +964,15 @@ class _AuthCardState extends State<_AuthCard> {
 
     await Future<void>.delayed(_fadeOutDuration);
 
-    if (!mounted || generation != _transitionGeneration) return;
+    if (!mounted || generation != _transitionGeneration) {
+      return;
+    }
 
     await Future<void>.delayed(_pauseAfterFadeOut);
 
-    if (!mounted || generation != _transitionGeneration) return;
+    if (!mounted || generation != _transitionGeneration) {
+      return;
+    }
 
     setState(() {
       _displayedView = targetView;
@@ -894,11 +981,15 @@ class _AuthCardState extends State<_AuthCard> {
 
     await Future<void>.delayed(_resizeDuration);
 
-    if (!mounted || generation != _transitionGeneration) return;
+    if (!mounted || generation != _transitionGeneration) {
+      return;
+    }
 
     await Future<void>.delayed(_pauseAfterResize);
 
-    if (!mounted || generation != _transitionGeneration) return;
+    if (!mounted || generation != _transitionGeneration) {
+      return;
+    }
 
     setState(() {
       _contentVisible = true;
@@ -906,7 +997,9 @@ class _AuthCardState extends State<_AuthCard> {
 
     await Future<void>.delayed(_fadeInDuration);
 
-    if (!mounted || generation != _transitionGeneration) return;
+    if (!mounted || generation != _transitionGeneration) {
+      return;
+    }
 
     _transitionRunning = false;
   }
