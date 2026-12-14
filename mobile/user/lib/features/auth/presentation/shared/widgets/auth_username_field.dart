@@ -79,31 +79,36 @@ class _LowercaseUsernameFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    // Avoid modifying an active IME composing region.
     if (!newValue.composing.isCollapsed) {
       return newValue;
     }
 
-    final lowerText = newValue.text.toLowerCase();
+    final normalizedText = newValue.text
+        .replaceAll(RegExp(r'\s+'), '')
+        .toLowerCase();
 
-    if (lowerText == newValue.text) {
+    if (normalizedText == newValue.text) {
       return newValue;
     }
 
     int mapOffset(int offset) {
       if (offset < 0) {
-        return lowerText.length;
+        return normalizedText.length;
       }
 
       final safeOffset = offset.clamp(0, newValue.text.length).toInt();
 
-      return newValue.text.substring(0, safeOffset).toLowerCase().length;
+      return newValue.text
+          .substring(0, safeOffset)
+          .replaceAll(RegExp(r'\s+'), '')
+          .toLowerCase()
+          .length;
     }
 
     final selection = newValue.selection;
 
     return newValue.copyWith(
-      text: lowerText,
+      text: normalizedText,
       selection: TextSelection(
         baseOffset: mapOffset(selection.baseOffset),
         extentOffset: mapOffset(selection.extentOffset),

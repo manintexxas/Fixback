@@ -184,6 +184,26 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
     return _hasPasswordInputAttempt && !_isPasswordUpdateComplete;
   }
 
+  IconData? get _usernameAccordionStatusIcon {
+    if (!_hasUsernameInput) {
+      return null;
+    }
+
+    return _isUsernameValid
+        ? Icons.check_circle_outline_rounded
+        : Icons.highlight_off_rounded;
+  }
+
+  IconData? get _passwordAccordionStatusIcon {
+    if (!_hasPasswordInputAttempt) {
+      return null;
+    }
+
+    return _isPasswordUpdateComplete
+        ? Icons.check_circle_outline_rounded
+        : Icons.highlight_off_rounded;
+  }
+
   // Both sections are validated together.
   // An invalid or incomplete input blocks the entire submission.
   bool get _canSave {
@@ -942,6 +962,7 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
     required _RecoverySection section,
     required String title,
     required Widget content,
+    required IconData? statusIcon,
   }) {
     final theme = Theme.of(context);
     final colors = FixbackColors.of(context);
@@ -988,6 +1009,46 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
                       ),
                     ),
                   ),
+                  const SizedBox(width: FixbackSizes.space2),
+                  SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: Center(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, animation) {
+                          final curvedAnimation = CurvedAnimation(
+                            parent: animation,
+                            curve: Curves.easeOutCubic,
+                          );
+
+                          return FadeTransition(
+                            opacity: curvedAnimation,
+                            child: ScaleTransition(
+                              scale: Tween<double>(
+                                begin: 0.82,
+                                end: 1,
+                              ).animate(curvedAnimation),
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: statusIcon == null
+                            ? const SizedBox.shrink(
+                                key: ValueKey('recovery-status-empty'),
+                              )
+                            : Icon(
+                                statusIcon,
+                                key: ValueKey<int>(statusIcon.codePoint),
+                                color: theme.colorScheme.primary,
+                                size: 16,
+                              ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: FixbackSizes.space2),
                   AnimatedRotation(
                     turns: expanded ? 0.5 : 0,
                     duration: _accordionDuration,
@@ -1374,6 +1435,7 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
         _buildAccordion(
           section: _RecoverySection.username,
           title: 'Change Username',
+          statusIcon: _usernameAccordionStatusIcon,
           content: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
@@ -1394,6 +1456,7 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
         _buildAccordion(
           section: _RecoverySection.password,
           title: 'Change Password',
+          statusIcon: _passwordAccordionStatusIcon,
           content: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
@@ -1426,30 +1489,42 @@ class _RecoveryLowercaseFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) {
-    final normalizedText = newValue.text.toLowerCase();
+    if (!newValue.composing.isCollapsed) {
+      return newValue;
+    }
+
+    final normalizedText = newValue.text
+        .replaceAll(RegExp(r'\s+'), '')
+        .toLowerCase();
 
     if (normalizedText == newValue.text) {
       return newValue;
     }
 
-    final selection = newValue.selection;
+    int mapOffset(int offset) {
+      if (offset < 0) {
+        return normalizedText.length;
+      }
 
-    final normalizedSelection = selection.isValid
-        ? TextSelection(
-            baseOffset: selection.baseOffset
-                .clamp(0, normalizedText.length)
-                .toInt(),
-            extentOffset: selection.extentOffset
-                .clamp(0, normalizedText.length)
-                .toInt(),
-            affinity: selection.affinity,
-            isDirectional: selection.isDirectional,
-          )
-        : TextSelection.collapsed(offset: normalizedText.length);
+      final safeOffset = offset.clamp(0, newValue.text.length).toInt();
+
+      return newValue.text
+          .substring(0, safeOffset)
+          .replaceAll(RegExp(r'\s+'), '')
+          .toLowerCase()
+          .length;
+    }
+
+    final selection = newValue.selection;
 
     return newValue.copyWith(
       text: normalizedText,
-      selection: normalizedSelection,
+      selection: TextSelection(
+        baseOffset: mapOffset(selection.baseOffset),
+        extentOffset: mapOffset(selection.extentOffset),
+        affinity: selection.affinity,
+        isDirectional: selection.isDirectional,
+      ),
       composing: TextRange.empty,
     );
   }
