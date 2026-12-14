@@ -75,6 +75,16 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
   static const Duration _accordionDuration = Duration(milliseconds: 280);
   static const Duration _statusAnimationDuration = Duration(milliseconds: 220);
 
+  static const Duration _validationDebounceDuration = Duration(
+    milliseconds: 350,
+  );
+
+  Timer? _usernameValidationTimer;
+  Timer? _passwordValidationTimer;
+
+  bool _isUsernameValidationPending = false;
+  bool _isPasswordValidationPending = false;
+
   late final TextEditingController _usernameController;
   late final TextEditingController _passwordController;
   late final TextEditingController _confirmPasswordController;
@@ -196,6 +206,10 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
             curve: Curves.easeInOutCubic,
           ),
         );
+
+    if (_isUsernameCurrentlyValid) {
+      _activeSection = _RegistrationSection.password;
+    }
   }
 
   @override
@@ -227,6 +241,9 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
 
     _fieldErrorPulseController.dispose();
 
+    _usernameValidationTimer?.cancel();
+    _passwordValidationTimer?.cancel();
+
     super.dispose();
   }
 
@@ -238,6 +255,51 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
     _fieldErrorPulseController.forward(from: 0);
   }
 
+  void _scheduleUsernameValidation(String value) {
+    _usernameValidationTimer?.cancel();
+
+    _isUsernameValidationPending = value.isNotEmpty;
+
+    if (!_isUsernameValidationPending) {
+      return;
+    }
+
+    _usernameValidationTimer = Timer(_validationDebounceDuration, () {
+      if (!mounted) return;
+
+      setState(() {
+        _isUsernameValidationPending = false;
+
+        // Setelah username valid dan input berhenti,
+        // pindahkan accordion ke Password.
+        if (_isUsernameCurrentlyValid &&
+            _activeSection == _RegistrationSection.username) {
+          _activeSection = _RegistrationSection.password;
+        }
+      });
+    });
+  }
+
+  void _schedulePasswordValidation() {
+    _passwordValidationTimer?.cancel();
+
+    final hasInput = _hasPasswordInput || _hasConfirmPasswordInput;
+
+    _isPasswordValidationPending = hasInput;
+
+    if (!hasInput) {
+      return;
+    }
+
+    _passwordValidationTimer = Timer(_validationDebounceDuration, () {
+      if (!mounted) return;
+
+      setState(() {
+        _isPasswordValidationPending = false;
+      });
+    });
+  }
+
   void _handleUsernameChanged(String value) {
     final normalizedUsername = _normalizeUsername(value);
 
@@ -245,18 +307,18 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
 
     setState(() {
       _usernameServerInvalid = false;
+
+      _scheduleUsernameValidation(normalizedUsername);
+
+      if (!_isUsernameCurrentlyValid) {
+        _activeSection = _RegistrationSection.username;
+
+        _confirmPasswordFocusNode.unfocus();
+        _passwordFocusNode.unfocus();
+      }
     });
 
     if (!_isUsernameCurrentlyValid) {
-      _confirmPasswordFocusNode.unfocus();
-      _passwordFocusNode.unfocus();
-
-      if (_activeSection != _RegistrationSection.username) {
-        setState(() {
-          _activeSection = _RegistrationSection.username;
-        });
-      }
-
       _usernameFocusNode.requestFocus();
     }
   }
@@ -273,6 +335,8 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
       if (shouldClearConfirmation) {
         _confirmPasswordController.clear();
       }
+
+      _schedulePasswordValidation();
     });
 
     if (!passwordIsValid && _confirmPasswordFocusNode.hasFocus) {
@@ -282,7 +346,9 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
   }
 
   void _handleConfirmPasswordChanged(String value) {
-    setState(() {});
+    setState(() {
+      _schedulePasswordValidation();
+    });
   }
 
   void _showSystemNotification({
@@ -877,6 +943,16 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
     }
   }
 
+  bool _isSectionValidationPending(_RegistrationSection section) {
+    switch (section) {
+      case _RegistrationSection.username:
+        return _isUsernameValidationPending;
+
+      case _RegistrationSection.password:
+        return _isUsernameCurrentlyValid && _isPasswordValidationPending;
+    }
+  }
+
   bool _isSectionEnabled(_RegistrationSection section) {
     switch (section) {
       case _RegistrationSection.username:
@@ -918,6 +994,8 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
     final expanded = _activeSection == section;
     final enabled = _isSectionEnabled(section);
     final statusIcon = _sectionStatusIcon(section);
+
+    final isValidating = _isSectionValidationPending(section);
 
     return AnimatedContainer(
       duration: _accordionDuration,
@@ -979,7 +1057,19 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
                             ),
                           );
                         },
-                        child: statusIcon == null
+                        child: isValidating
+                            ? SizedBox(
+                                key: ValueKey(
+                                  'status-pending-${section.index}',
+                                ),
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: theme.colorScheme.primary,
+                                ),
+                              )
+                            : statusIcon == null
                             ? const SizedBox.shrink(
                                 key: ValueKey('status-empty'),
                               )
@@ -1036,55 +1126,36 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
     final theme = Theme.of(context);
     final colors = FixbackColors.of(context);
 
-    return SizedBox(
-      height: AuthFieldFrame.interactionHeight,
+    final descriptionStyle = FixbackTypography.bodySmallStyle.copyWith(
+      color: colors.textSecondary,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: FixbackSizes.space1),
       child: Row(
         children: [
-          Text(
-            'Using',
-            style: FixbackTypography.bodySmallStyle.copyWith(
-              color: colors.textSecondary,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(width: FixbackSizes.space1),
           Expanded(
             child: Text(
-              widget.email,
-              key: const ValueKey('registration-verified-email'),
+              'Using ${widget.email}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: FixbackTypography.bodyMediumStyle.copyWith(
-                color: theme.colorScheme.onSurface,
-              ),
+              style: descriptionStyle,
             ),
           ),
-          const SizedBox(width: FixbackSizes.space2),
-          OutlinedButton(
+          TextButton(
             key: const ValueKey('layer3-change-email'),
             onPressed: _isBusy ? null : _handleChangeEmail,
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(68, 44),
-              maximumSize: const Size(84, 44),
-              padding: const EdgeInsets.symmetric(
-                horizontal: FixbackSizes.space2,
-              ),
-              side: BorderSide(
-                color: theme.colorScheme.primary.withValues(alpha: 0.65),
-              ),
-              foregroundColor: theme.colorScheme.primary,
+            style: TextButton.styleFrom(
+              minimumSize: Size.zero,
+              padding: const EdgeInsets.only(left: FixbackSizes.space1),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               visualDensity: VisualDensity.compact,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
-              ),
             ),
             child: Text(
-              'CHANGE',
+              'Change',
               style: FixbackTypography.labelSmallStyle.copyWith(
                 color: theme.colorScheme.primary,
                 fontWeight: FontWeight.w700,
-                letterSpacing: 0.45,
               ),
             ),
           ),

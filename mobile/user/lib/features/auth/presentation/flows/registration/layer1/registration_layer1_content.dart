@@ -77,7 +77,8 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
   bool _isCheckSuccessful = false;
 
   bool get _canContinue {
-    return AuthValidators.isValidEmailSyntax(_emailController.text) && !_isProcessing;
+    return AuthValidators.isValidEmailSyntax(_emailController.text) &&
+        !_isProcessing;
   }
 
   double get _sectionGap {
@@ -100,8 +101,6 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
 
     super.dispose();
   }
-
-
 
   void _handleEmailChanged(String value) {
     widget.onEmailChanged?.call(value);
@@ -498,6 +497,7 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
         disabledIdleForegroundColor: disabledForegroundColor,
         morphBackgroundColor: theme.colorScheme.primary,
         morphForegroundColor: theme.colorScheme.onPrimary,
+        colorAnimationDuration: Duration.zero,
         idleChild: Text(
           'CONTINUE',
           style: FixbackTypography.labelLargeStyle.copyWith(

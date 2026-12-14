@@ -73,6 +73,16 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
 
   static const Duration _accordionDuration = Duration(milliseconds: 280);
 
+  static const Duration _validationDebounceDuration = Duration(
+    milliseconds: 350,
+  );
+
+  Timer? _usernameValidationTimer;
+  Timer? _passwordValidationTimer;
+
+  bool _isUsernameValidationPending = false;
+  bool _isPasswordValidationPending = false;
+
   late final TextEditingController _currentUsernameController;
   late final TextEditingController _usernameController;
   late final TextEditingController _passwordController;
@@ -281,6 +291,9 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
 
     _fieldErrorPulseController.dispose();
 
+    _usernameValidationTimer?.cancel();
+    _passwordValidationTimer?.cancel();
+
     super.dispose();
   }
 
@@ -440,8 +453,46 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
     });
   }
 
+  void _scheduleUsernameValidation() {
+    _usernameValidationTimer?.cancel();
+
+    _isUsernameValidationPending = _hasUsernameInput;
+
+    if (!_isUsernameValidationPending) {
+      return;
+    }
+
+    _usernameValidationTimer = Timer(_validationDebounceDuration, () {
+      if (!mounted) return;
+
+      setState(() {
+        _isUsernameValidationPending = false;
+      });
+    });
+  }
+
+  void _schedulePasswordValidation() {
+    _passwordValidationTimer?.cancel();
+
+    _isPasswordValidationPending = _hasPasswordInputAttempt;
+
+    if (!_isPasswordValidationPending) {
+      return;
+    }
+
+    _passwordValidationTimer = Timer(_validationDebounceDuration, () {
+      if (!mounted) return;
+
+      setState(() {
+        _isPasswordValidationPending = false;
+      });
+    });
+  }
+
   void _handleUsernameChanged(String value) {
     setState(() {
+      _scheduleUsernameValidation();
+
       if (_rejectedField == _RecoveryRejectedField.username) {
         _rejectedField = null;
       }
@@ -450,6 +501,8 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
 
   void _handlePasswordChanged(String value) {
     setState(() {
+      _schedulePasswordValidation();
+
       if (_rejectedField == _RecoveryRejectedField.password) {
         _rejectedField = null;
       }
@@ -457,7 +510,9 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
   }
 
   void _handleConfirmPasswordChanged(String value) {
-    setState(() {});
+    setState(() {
+      _schedulePasswordValidation();
+    });
   }
 
   Future<void> _showFieldRejected({
@@ -963,6 +1018,7 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
     required String title,
     required Widget content,
     required IconData? statusIcon,
+    required bool isValidating,
   }) {
     final theme = Theme.of(context);
     final colors = FixbackColors.of(context);
@@ -1035,7 +1091,19 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
                             ),
                           );
                         },
-                        child: statusIcon == null
+                        child: isValidating
+                            ? SizedBox(
+                                key: ValueKey(
+                                  'recovery-status-pending-${section.index}',
+                                ),
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: theme.colorScheme.primary,
+                                ),
+                              )
+                            : statusIcon == null
                             ? const SizedBox.shrink(
                                 key: ValueKey('recovery-status-empty'),
                               )
@@ -1436,6 +1504,7 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
           section: _RecoverySection.username,
           title: 'Change Username',
           statusIcon: _usernameAccordionStatusIcon,
+          isValidating: _isUsernameValidationPending,
           content: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
@@ -1457,6 +1526,7 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
           section: _RecoverySection.password,
           title: 'Change Password',
           statusIcon: _passwordAccordionStatusIcon,
+          isValidating: _isPasswordValidationPending,
           content: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,

@@ -80,7 +80,8 @@ class _ForgotAccountLayer1ContentState
   bool _isCheckSuccessful = false;
 
   bool get _canContinue {
-    return AuthValidators.isValidEmailSyntax(_emailController.text) && !_isProcessing;
+    return AuthValidators.isValidEmailSyntax(_emailController.text) &&
+        !_isProcessing;
   }
 
   double get _sectionGap {
@@ -119,8 +120,6 @@ class _ForgotAccountLayer1ContentState
 
     super.dispose();
   }
-
-
 
   void _handleEmailChanged(String value) {
     widget.onEmailChanged?.call(value);
@@ -209,7 +208,8 @@ class _ForgotAccountLayer1ContentState
       _isCheckSuccessful = false;
     });
 
-    final checker = widget.checkAccount ?? AuthDebugFixture.checkRecoveryAccount;
+    final checker =
+        widget.checkAccount ?? AuthDebugFixture.checkRecoveryAccount;
 
     late final ForgotAccountCheckResult result;
 
@@ -445,6 +445,7 @@ class _ForgotAccountLayer1ContentState
         disabledIdleForegroundColor: disabledForegroundColor,
         morphBackgroundColor: theme.colorScheme.primary,
         morphForegroundColor: theme.colorScheme.onPrimary,
+        colorAnimationDuration: Duration.zero,
         idleChild: Text(
           'CONTINUE',
           style: FixbackTypography.labelLargeStyle.copyWith(

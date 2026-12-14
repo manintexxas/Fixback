@@ -17,6 +17,7 @@ class AuthMorphingButton extends StatelessWidget {
     required this.disabledIdleForegroundColor,
     required this.morphBackgroundColor,
     required this.morphForegroundColor,
+    this.colorAnimationDuration = morphDuration,
     this.loadingChild,
     this.successChild,
     super.key,
@@ -45,6 +46,8 @@ class AuthMorphingButton extends StatelessWidget {
 
   final Color morphBackgroundColor;
   final Color morphForegroundColor;
+
+  final Duration colorAnimationDuration;
 
   @override
   Widget build(BuildContext context) {
@@ -130,7 +133,7 @@ class AuthMorphingButton extends StatelessWidget {
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 padding: EdgeInsets.zero,
                 elevation: 0,
-                animationDuration: morphDuration,
+                animationDuration: colorAnimationDuration,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(buttonRadius),
                 ),
