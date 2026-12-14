@@ -61,55 +61,58 @@ class _AppShellState extends State<AppShell> {
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: _ShellNavigationItem(
-                  tooltip: 'Home',
-                  icon: Icons.home_outlined,
-                  selectedIcon: Icons.home_rounded,
-                  selected: _selectedIndex == _homeIndex,
-                  onTap: () => _selectTab(_homeIndex),
+          child: SizedBox(
+            height: 50,
+            child: Row(
+              children: [
+                Expanded(
+                  child: _ShellNavigationItem(
+                    tooltip: 'Home',
+                    icon: Icons.home_outlined,
+                    selectedIcon: Icons.home_rounded,
+                    selected: _selectedIndex == _homeIndex,
+                    onTap: () => _selectTab(_homeIndex),
+                  ),
                 ),
-              ),
-              Expanded(
-                child: _ShellNavigationItem(
-                  tooltip: 'Activity',
-                  icon: Icons.notifications_none_rounded,
-                  selectedIcon: Icons.notifications_rounded,
-                  selected: _selectedIndex == _activityIndex,
-                  onTap: () => _selectTab(_activityIndex),
+                Expanded(
+                  child: _ShellNavigationItem(
+                    tooltip: 'Activity',
+                    icon: Icons.notifications_none_rounded,
+                    selectedIcon: Icons.notifications_rounded,
+                    selected: _selectedIndex == _activityIndex,
+                    onTap: () => _selectTab(_activityIndex),
+                  ),
                 ),
-              ),
-              Expanded(
-                child: _ShellNavigationItem(
-                  tooltip: 'Maps',
-                  icon: Icons.map_outlined,
-                  selectedIcon: Icons.map_rounded,
-                  selected: _selectedIndex == _mapsIndex,
-                  isCenterHero: true,
-                  onTap: () => _selectTab(_mapsIndex),
+                Expanded(
+                  child: _ShellNavigationItem(
+                    tooltip: 'Maps',
+                    icon: Icons.map_outlined,
+                    selectedIcon: Icons.map_rounded,
+                    selected: _selectedIndex == _mapsIndex,
+                    isCenterHero: true,
+                    onTap: () => _selectTab(_mapsIndex),
+                  ),
                 ),
-              ),
-              Expanded(
-                child: _ShellNavigationItem(
-                  tooltip: 'Message',
-                  icon: Icons.chat_bubble_outline_rounded,
-                  selectedIcon: Icons.chat_bubble_rounded,
-                  selected: _selectedIndex == _messageIndex,
-                  onTap: () => _selectTab(_messageIndex),
+                Expanded(
+                  child: _ShellNavigationItem(
+                    tooltip: 'Message',
+                    icon: Icons.chat_bubble_outline_rounded,
+                    selectedIcon: Icons.chat_bubble_rounded,
+                    selected: _selectedIndex == _messageIndex,
+                    onTap: () => _selectTab(_messageIndex),
+                  ),
                 ),
-              ),
-              Expanded(
-                child: _ShellNavigationItem(
-                  tooltip: 'Profile',
-                  icon: Icons.person_outline_rounded,
-                  selectedIcon: Icons.person_rounded,
-                  selected: _selectedIndex == _profileIndex,
-                  onTap: () => _selectTab(_profileIndex),
+                Expanded(
+                  child: _ShellNavigationItem(
+                    tooltip: 'Profile',
+                    icon: Icons.person_outline_rounded,
+                    selectedIcon: Icons.person_rounded,
+                    selected: _selectedIndex == _profileIndex,
+                    onTap: () => _selectTab(_profileIndex),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -125,13 +128,7 @@ class _HomePage extends StatelessWidget {
     return Column(
       children: [
         _PageHeader(
-          leading: Text(
-            'FIXBACK',
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.1,
-                ),
-          ),
+          leading: const _HomeBrandMark(),
           actions: [
             _HeaderIconButton(
               tooltip: 'Search',
@@ -147,6 +144,26 @@ class _HomePage extends StatelessWidget {
         ),
         const Expanded(child: _UnderConstructionPlaceholder()),
       ],
+    );
+  }
+}
+
+class _HomeBrandMark extends StatelessWidget {
+  const _HomeBrandMark();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: colors.primary,
+        borderRadius: BorderRadius.circular(13),
+      ),
+      alignment: Alignment.center,
+      child: Icon(Icons.location_on_rounded, size: 24, color: colors.onPrimary),
     );
   }
 }
@@ -201,9 +218,7 @@ class _MapsPage extends StatelessWidget {
 
     return Stack(
       children: [
-        const Positioned.fill(
-          child: _UnderConstructionPlaceholder(),
-        ),
+        const Positioned.fill(child: _UnderConstructionPlaceholder()),
         Positioned(
           top: 14,
           left: 16,
@@ -328,10 +343,7 @@ class _ProfilePage extends StatelessWidget {
 }
 
 class _PageHeader extends StatelessWidget {
-  const _PageHeader({
-    required this.leading,
-    required this.actions,
-  });
+  const _PageHeader({required this.leading, required this.actions});
 
   final Widget leading;
   final List<Widget> actions;
@@ -363,11 +375,7 @@ class _HeaderIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: tooltip,
-      onPressed: onPressed,
-      icon: Icon(icon),
-    );
+    return IconButton(tooltip: tooltip, onPressed: onPressed, icon: Icon(icon));
   }
 }
 
