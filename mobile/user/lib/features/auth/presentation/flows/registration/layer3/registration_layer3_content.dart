@@ -171,7 +171,11 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
   }
 
   bool get _canCreateAccount {
-    return _isUsernameCurrentlyValid && _isPasswordSectionValid && !_isBusy;
+    return _isUsernameCurrentlyValid &&
+        _isPasswordSectionValid &&
+        !_isUsernameValidationPending &&
+        !_isPasswordValidationPending &&
+        !_isBusy;
   }
 
   double get _sectionGap {
