@@ -1,10 +1,10 @@
-import 'package:flutter/material.dart';
 
-/// FIXBACK's temporary application shell.
-///
-/// This widget owns only the five-tab presentation layer. It does not perform
-/// authentication, routing to the login flow, API requests, GPS access, or any
-/// feature-specific business logic.
+import 'package:flutter/material.dart';
+import 'package:user/features/message/presentation/pages/message_page.dart';
+import 'package:user/features/profile/presentation/pages/profile_page.dart';
+
+/// FIXBACK application shell.
+/// AppShell owns the five-tab navigation and displays each feature page.
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -21,6 +21,7 @@ class _AppShellState extends State<AppShell> {
 
   int _selectedIndex = _homeIndex;
 
+  // Changes the active tab while preserving each page's state.
   void _selectTab(int index) {
     if (index == _selectedIndex) return;
     setState(() => _selectedIndex = index);
@@ -37,8 +38,8 @@ class _AppShellState extends State<AppShell> {
             _HomePage(),
             _ActivityPage(),
             _MapsPage(),
-            _MessagePage(),
-            _ProfilePage(),
+            MessagePage(),
+            ProfilePage(),
           ],
         ),
       ),
@@ -46,6 +47,7 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  // The five-tab navigation remains owned by AppShell.
   Widget _buildBottomNavigation(BuildContext context) {
     return SafeArea(
       top: false,
@@ -120,6 +122,7 @@ class _AppShellState extends State<AppShell> {
   }
 }
 
+// HOME
 class _HomePage extends StatelessWidget {
   const _HomePage();
 
@@ -163,11 +166,16 @@ class _HomeBrandMark extends StatelessWidget {
         borderRadius: BorderRadius.circular(13),
       ),
       alignment: Alignment.center,
-      child: Icon(Icons.location_on_rounded, size: 24, color: colors.onPrimary),
+      child: Icon(
+        Icons.location_on_rounded,
+        size: 24,
+        color: colors.onPrimary,
+      ),
     );
   }
 }
 
+// ACTIVITY
 class _ActivityPage extends StatelessWidget {
   const _ActivityPage();
 
@@ -182,7 +190,10 @@ class _ActivityPage extends StatelessWidget {
           leading: Text('Activity', style: textTheme.titleLarge),
           actions: [
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 7,
+              ),
               decoration: BoxDecoration(
                 color: colors.surfaceContainerHighest,
                 borderRadius: BorderRadius.circular(20),
@@ -208,6 +219,7 @@ class _ActivityPage extends StatelessWidget {
   }
 }
 
+// MAPS
 class _MapsPage extends StatelessWidget {
   const _MapsPage();
 
@@ -218,7 +230,9 @@ class _MapsPage extends StatelessWidget {
 
     return Stack(
       children: [
-        const Positioned.fill(child: _UnderConstructionPlaceholder()),
+        const Positioned.fill(
+          child: _UnderConstructionPlaceholder(),
+        ),
         Positioned(
           top: 14,
           left: 16,
@@ -276,74 +290,12 @@ class _MapsPage extends StatelessWidget {
   }
 }
 
-class _MessagePage extends StatelessWidget {
-  const _MessagePage();
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colors = Theme.of(context).colorScheme;
-
-    return Column(
-      children: [
-        _PageHeader(
-          leading: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Message', style: textTheme.titleLarge),
-              const SizedBox(width: 8),
-              Container(
-                width: 7,
-                height: 7,
-                decoration: BoxDecoration(
-                  color: colors.primary,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            _HeaderIconButton(
-              tooltip: 'Compose message',
-              icon: Icons.edit_outlined,
-              onPressed: () {},
-            ),
-          ],
-        ),
-        const Expanded(child: _UnderConstructionPlaceholder()),
-      ],
-    );
-  }
-}
-
-class _ProfilePage extends StatelessWidget {
-  const _ProfilePage();
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        _PageHeader(
-          leading: Text(
-            'Profile',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          actions: [
-            _HeaderIconButton(
-              tooltip: 'Settings',
-              icon: Icons.settings_outlined,
-              onPressed: () {},
-            ),
-          ],
-        ),
-        const Expanded(child: _UnderConstructionPlaceholder()),
-      ],
-    );
-  }
-}
-
+// SHARED HEADER
 class _PageHeader extends StatelessWidget {
-  const _PageHeader({required this.leading, required this.actions});
+  const _PageHeader({
+    required this.leading,
+    required this.actions,
+  });
 
   final Widget leading;
   final List<Widget> actions;
@@ -375,10 +327,15 @@ class _HeaderIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IconButton(tooltip: tooltip, onPressed: onPressed, icon: Icon(icon));
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Icon(icon),
+    );
   }
 }
 
+// PLACEHOLDER FOR FEATURES THAT ARE NOT IMPLEMENTED YET
 class _UnderConstructionPlaceholder extends StatelessWidget {
   const _UnderConstructionPlaceholder();
 
@@ -422,6 +379,7 @@ class _UnderConstructionPlaceholder extends StatelessWidget {
   }
 }
 
+// BOTTOM NAVIGATION ITEM
 class _ShellNavigationItem extends StatelessWidget {
   const _ShellNavigationItem({
     required this.tooltip,
