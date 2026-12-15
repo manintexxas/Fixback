@@ -64,21 +64,42 @@ func TestAccountRecoveryHTTPWorkerE2E(t *testing.T) {
 	f := newAuthPersistenceIntegrationFixture(t)
 	ctx := f.ctx
 
-	userID, email, oldUsername := f.createRegisteredUser(t)
+	email := newAuthPersistenceIntegrationEmail(t)
+	oldUsername := newAuthPersistenceTestUsername(t)
 	hasher := password.NewArgon2id()
 	oldPassword := "ExistingPassword123!"
 	oldPasswordHash, err := hasher.Hash(oldPassword)
 	if err != nil {
 		t.Fatalf("hash existing password: %v", err)
 	}
-	if _, err := f.pool.Exec(
+
+	// Password must be part of the initial registration insert. Migration
+	// 000014 intentionally rejects password changes outside a recovery grant.
+	registrationGrant, _, verifiedAt := f.createRegistrationGrant(
+		t,
+		email,
+		authPersistenceTestGrantValidity,
+	)
+	registeredUser, err := f.registrations.CreateWithGrant(
 		ctx,
-		"UPDATE public.users SET password_hash = $2 WHERE id = $1::uuid",
-		userID,
-		oldPasswordHash,
-	); err != nil {
-		t.Fatalf("set existing account password: %v", err)
+		appauth.CreateRegisteredAccountCommand{
+			Username:        oldUsername,
+			Email:           email,
+			PasswordHash:    oldPasswordHash,
+			EmailVerifiedAt: verifiedAt,
+			Grant: appauth.RegistrationGrantAuthorization{
+				GrantID:   registrationGrant.ID,
+				Email:     registrationGrant.Email,
+				Digest:    append([]byte(nil), registrationGrant.Digest...),
+				ExpiresAt: registrationGrant.ExpiresAt,
+			},
+		},
+	)
+	if err != nil {
+		t.Fatalf("create registered recovery E2E account: %v", err)
 	}
+	userID := registeredUser.ID
+	f.userIDs = append(f.userIDs, userID)
 
 	usernameValidator, err := sanitizer.NewUsernameValidator()
 	if err != nil {
