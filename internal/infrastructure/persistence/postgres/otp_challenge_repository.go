@@ -148,6 +148,34 @@ func (r *OTPChallengeRepository) CreateWithInitialDelivery(
 	}
 	defer rollbackOTPTransaction(ctx, tx)
 
+	// A previously verified recovery challenge cannot be resumed to mint a
+	// grant without another OTP. Retire it in the same transaction that
+	// creates the replacement challenge, preserving the active-identity index.
+	if challenge.Purpose == domainotp.PurposeAccountRecovery {
+		_, err = tx.Exec(
+			ctx,
+			`
+UPDATE public.auth_email_otp_challenges
+SET
+	status = 'SUPERSEDED',
+	code_digest = NULL,
+	updated_at = $3
+WHERE purpose = 'ACCOUNT_RECOVERY'
+  AND email = $1
+  AND user_id = $2::uuid
+  AND status = 'VERIFIED'
+`,
+			challenge.Email,
+			challenge.UserID,
+			challenge.UpdatedAt,
+		)
+		if err != nil {
+			return mapOTPPostgresError(
+				fmt.Errorf("supersede previously verified recovery challenge: %w", err),
+			)
+		}
+	}
+
 	const insertChallenge = `
 INSERT INTO public.auth_email_otp_challenges (
 	id,
@@ -543,36 +571,6 @@ WHERE id = $1::uuid
 
 	if err != nil {
 		return false, mapOTPPostgresError(err)
-	}
-
-	// A locked challenge must not retain queued or processing deliveries.
-	// Updating both records in the same transaction prevents a stale
-	// delivery from being completed after the challenge becomes LOCKED.
-	if locked {
-		_, err = tx.Exec(
-			ctx,
-			`
-UPDATE public.auth_email_otp_deliveries
-SET
-	status = 'CANCELLED',
-	sent_at = NULL,
-	failed_at = NULL,
-	locked_until = NULL,
-	lease_token = NULL,
-	last_error_code = 'OTP_MAX_ATTEMPTS_REACHED',
-	updated_at = $2
-WHERE challenge_id = $1::uuid
-  AND status IN ('QUEUED', 'PROCESSING')
-`,
-			challengeID,
-			now,
-		)
-
-		if err != nil {
-			return false, mapOTPPostgresError(
-				fmt.Errorf("cancel OTP deliveries for locked challenge: %w", err),
-			)
-		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {

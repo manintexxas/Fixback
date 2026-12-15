@@ -34,10 +34,14 @@ func run() error {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	if err := cfg.Auth.Validate(); err != nil {
-		return fmt.Errorf("validate authentication secrets: %w", err)
+	if err := cfg.Auth.ValidateRecovery(); err != nil {
+		return fmt.Errorf("validate authentication and recovery secrets: %w", err)
 	}
 
+	recoverySettings, err := config.LoadRecoveryRuntimeConfig(cfg.App.Environment)
+	if err != nil {
+		return fmt.Errorf("load recovery runtime configuration: %w", err)
+}
 	rateLimitSettings, err := config.LoadLoginRateLimitConfig()
 	if err != nil {
 		return fmt.Errorf("load login rate limit config: %w", err)
@@ -145,6 +149,7 @@ func run() error {
 		pool,
 		cfg.Auth,
 		rateLimitSettings,
+		recoverySettings,
 		authTimeoutSettings.RequestTimeout,
 		appLogger,
 	)
@@ -162,6 +167,7 @@ func run() error {
 	)
 
 	authModule.Handler.RegisterRoutes(apiHandler)
+	authModule.RecoveryHandler.RegisterRoutes(apiHandler)
 
 	var serverHandler http.Handler = apiHandler
 

@@ -22,27 +22,44 @@ typedef ForgotAccountLayer2Callback = void Function(
   String recoveryGrant,
 );
 
+typedef ForgotAccountOtpVerifier = Future<AuthOtpVerificationResult> Function(
+  String email,
+  String code,
+);
+
+typedef ForgotAccountOtpResender = Future<AuthOtpResendResult> Function(
+  String email,
+);
+
 class ForgotAccountLayer2Content extends StatefulWidget {
   const ForgotAccountLayer2Content({
     required this.email,
+    this.initialCooldown = const Duration(seconds: 30),
     required this.onBack,
     required this.onExit,
     required this.onVerified,
     required this.onRequestTimeout,
     required this.cardAnchorKey,
+    this.verifyOtp,
+    this.resendOtp,
+    this.onRequestFailure,
     this.isCompact = false,
     super.key,
   });
 
   final String email;
+  final Duration initialCooldown;
 
   final VoidCallback onBack;
   final VoidCallback onExit;
 
   final ForgotAccountLayer2Callback onVerified;
   final VoidCallback onRequestTimeout;
+  final VoidCallback? onRequestFailure;
 
   final GlobalKey cardAnchorKey;
+  final ForgotAccountOtpVerifier? verifyOtp;
+  final ForgotAccountOtpResender? resendOtp;
   final bool isCompact;
 
   @override
@@ -167,7 +184,7 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
       curve: Curves.easeInOut,
     );
 
-    _resendDeadline = DateTime.now().add(AuthDebugFixture.initialCooldown);
+    _resendDeadline = DateTime.now().add(widget.initialCooldown);
 
     _startResendTicker();
 
@@ -425,10 +442,8 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
     late final AuthOtpVerificationResult result;
 
     try {
-      result = await AuthDebugFixture.verifyRecoveryOtp(
-        widget.email,
-        submittedCode,
-      ).timeout(_requestTimeout);
+      final verifier = widget.verifyOtp ?? AuthDebugFixture.verifyRecoveryOtp;
+      result = await verifier(widget.email, submittedCode).timeout(_requestTimeout);
     } on TimeoutException {
       if (!mounted) return;
 
@@ -446,8 +461,11 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
         _isVerifying = false;
       });
 
-      _showOtpRequestError('We could not verify the code. Please try again.');
-
+      if (widget.onRequestFailure != null) {
+        widget.onRequestFailure!.call();
+      } else {
+        _showOtpRequestError('We could not verify the code. Please try again.');
+      }
       return;
     }
 
@@ -525,8 +543,8 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
     late final AuthOtpResendResult result;
 
     try {
-      result = await AuthDebugFixture.resendRecoveryOtp(widget.email)
-          .timeout(_requestTimeout);
+      final resender = widget.resendOtp ?? AuthDebugFixture.resendRecoveryOtp;
+      result = await resender(widget.email).timeout(_requestTimeout);
     } on TimeoutException {
       if (!mounted) return;
 
@@ -543,8 +561,11 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
         _isResending = false;
       });
 
-      _showOtpRequestError('We could not resend the code. Please try again.');
-
+      if (widget.onRequestFailure != null) {
+        widget.onRequestFailure!.call();
+      } else {
+        _showOtpRequestError('We could not resend the code. Please try again.');
+      }
       return;
     }
 

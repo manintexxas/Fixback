@@ -2,11 +2,12 @@ import 'package:flutter/foundation.dart';
 
 import '../data/auth_repository.dart';
 import '../data/auth_session.dart';
+import '../data/recovery_models.dart';
 
 enum AuthStatus { restoring, signedOut, loginPending, signedIn, unavailable }
 
 class AuthController extends ChangeNotifier {
-  AuthController({required this._repository});
+  AuthController({required AuthRepository repository}) : _repository = repository;
 
   final AuthRepository _repository;
 
@@ -22,6 +23,38 @@ class AuthController extends ChangeNotifier {
   AuthSession? get session => _session;
 
   bool get isBusy => _isBusy;
+
+
+  Future<ForgotAccountCheckResult> startAccountRecovery(String email) {
+    return _repository.startAccountRecovery(email);
+  }
+
+  Future<AuthOtpVerificationResult> verifyAccountRecoveryOtp(
+    String email,
+    String code,
+  ) {
+    return _repository.verifyAccountRecoveryOtp(email, code);
+  }
+
+  Future<AuthOtpResendResult> resendAccountRecoveryOtp(String email) {
+    return _repository.resendAccountRecoveryOtp(email);
+  }
+
+  Future<String> loadRecoveryUsername(String recoveryGrant) {
+    return _repository.loadRecoveryUsername(recoveryGrant);
+  }
+
+  Future<void> updateRecoveryCredentials({
+    required String recoveryGrant,
+    String? newUsername,
+    String? newPassword,
+  }) {
+    return _repository.updateRecoveryCredentials(
+      recoveryGrant: recoveryGrant,
+      newUsername: newUsername,
+      newPassword: newPassword,
+    );
+  }
 
   Future<void> restoreSession() async {
     if (_isBusy) return;

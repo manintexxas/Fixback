@@ -20,6 +20,11 @@ typedef ForgotAccountChecker = Future<ForgotAccountCheckResult> Function(
 
 typedef ForgotAccountCallback = void Function(String email);
 
+typedef ForgotAccountContinueCallback = void Function(
+  String email,
+  Duration initialCooldown,
+);
+
 enum _AccountNotFoundAction { close, createAccount }
 
 class ForgotAccountLayer1Content extends StatefulWidget {
@@ -28,6 +33,7 @@ class ForgotAccountLayer1Content extends StatefulWidget {
     required this.onContinue,
     required this.onCreateAccount,
     required this.onRequestTimeout,
+    this.onRequestFailure,
     this.initialEmail = '',
     this.onEmailChanged,
     this.checkAccount,
@@ -38,10 +44,11 @@ class ForgotAccountLayer1Content extends StatefulWidget {
 
   final VoidCallback onBack;
 
-  final ForgotAccountCallback onContinue;
+  final ForgotAccountContinueCallback onContinue;
   final ForgotAccountCallback onCreateAccount;
 
   final VoidCallback onRequestTimeout;
+  final VoidCallback? onRequestFailure;
 
   final String initialEmail;
   final ValueChanged<String>? onEmailChanged;
@@ -228,8 +235,12 @@ class _ForgotAccountLayer1ContentState
 
       if (!mounted) return;
 
-      _showEmailError('We could not check this account. Please try again.');
-
+      _restoreAfterRequest();
+      if (widget.onRequestFailure != null) {
+        widget.onRequestFailure!.call();
+      } else {
+        _showEmailError('We could not check this account. Please try again.');
+      }
       return;
     }
 
@@ -309,7 +320,7 @@ class _ForgotAccountLayer1ContentState
           _isProcessing = false;
         });
 
-        widget.onContinue(email);
+        widget.onContinue(email, result.initialCooldown);
         return;
     }
   }

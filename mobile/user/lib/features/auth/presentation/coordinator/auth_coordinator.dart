@@ -80,6 +80,7 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
 
   String _forgotAccountEmail = '';
   String _forgotAccountRecoveryGrant = '';
+  Duration _forgotAccountInitialCooldown = const Duration(seconds: 30);
 
   @override
   void initState() {
@@ -500,26 +501,36 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
           onContinue: _handleForgotAccountContinue,
           onCreateAccount: _handleForgotAccountCreateAccount,
           onRequestTimeout: _handleForgotAccountRequestTimeout,
+          onRequestFailure: _handleForgotAccountRequestFailure,
+          checkAccount: widget.authController?.startAccountRecovery,
         );
 
       case _AuthView.forgotAccountVerification:
         return ForgotAccountLayer2Content(
           key: const ValueKey('auth-forgot-account-layer-2'),
           email: _forgotAccountEmail,
+          initialCooldown: _forgotAccountInitialCooldown,
           isCompact: isCompact,
           cardAnchorKey: _authCardKey,
           onBack: _handleForgotAccountLayer2Back,
           onExit: _handleForgotAccountExit,
           onVerified: _handleForgotAccountVerified,
           onRequestTimeout: _handleForgotAccountRequestTimeout,
+          onRequestFailure: _handleForgotAccountRequestFailure,
+          verifyOtp: widget.authController?.verifyAccountRecoveryOtp,
+          resendOtp: widget.authController?.resendAccountRecoveryOtp,
         );
 
       case _AuthView.forgotAccountUpdate:
         return ForgotAccountLayer3Content(
           key: const ValueKey('auth-forgot-account-layer-3'),
           recoveryGrant: _forgotAccountRecoveryGrant,
-          loadCurrentUsername: AuthDebugFixture.loadCurrentUsername,
-          updateCredential: AuthDebugFixture.updateCredential,
+          loadCurrentUsername:
+              widget.authController?.loadRecoveryUsername ??
+              AuthDebugFixture.loadCurrentUsername,
+          updateCredential:
+              widget.authController?.updateRecoveryCredentials ??
+              AuthDebugFixture.updateCredential,
           isCompact: isCompact,
           cardAnchorKey: _authCardKey,
           onExit: _handleForgotAccountUpdateExit,

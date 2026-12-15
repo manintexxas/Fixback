@@ -3,12 +3,14 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import 'auth_session.dart';
+import 'recovery_models.dart';
 
 class AuthRepository {
   AuthRepository({
-    required this._apiClient,
-    required this._secureStorage,
-  });
+    required ApiClient apiClient,
+    required FlutterSecureStorage secureStorage,
+  }) : _apiClient = apiClient,
+       _secureStorage = secureStorage;
 
   static const String _sessionStorageKey = 'fixback.auth.session.v1';
 
@@ -138,6 +140,161 @@ class AuthRepository {
     );
 
     await _clearSession();
+  }
+
+
+  Future<ForgotAccountCheckResult> startAccountRecovery(String email) async {
+    try {
+      final response = await _apiClient.postJson(
+        'v1/auth/recovery/start',
+        body: {'email': email},
+      );
+      final data = _readData(response);
+      final accountFound = data['account_found'];
+      if (accountFound is! bool) {
+        throw const ApiException(code: 'invalid_server_response');
+      }
+      if (!accountFound) {
+        return const ForgotAccountCheckResult.accountNotFound();
+      }
+      final challengeValue = data['challenge'];
+      if (challengeValue is! Map) {
+        throw const ApiException(code: 'invalid_server_response');
+      }
+      final challenge = Map<String, dynamic>.from(challengeValue);
+      final rawCooldown = challenge['resend_cooldown_seconds'];
+      final seconds = rawCooldown is num ? rawCooldown.toInt() : 30;
+      final configuredCooldown = Duration(
+        seconds: seconds.clamp(1, 3600).toInt(),
+      );
+      return ForgotAccountCheckResult.accountFound(
+        initialCooldown: _readResendCooldown(
+          challenge,
+          fallback: configuredCooldown,
+        ),
+      );
+    } on ApiException catch (error) {
+      if (error.isRateLimited) {
+        return ForgotAccountCheckResult.rateLimited(
+          retryAfter: _retryAfter(error),
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<AuthOtpVerificationResult> verifyAccountRecoveryOtp(
+    String email,
+    String code,
+  ) async {
+    try {
+      final response = await _apiClient.postJson(
+        'v1/auth/recovery/verify',
+        body: {'email': email, 'code': code},
+      );
+      final data = _readData(response);
+      final grant = data['recovery_grant'];
+      if (grant is! String || grant.trim().isEmpty) {
+        throw const ApiException(code: 'invalid_server_response');
+      }
+      return AuthOtpVerificationResult.verified(recoveryGrant: grant);
+    } on ApiException catch (error) {
+      if (error.code == 'invalid_otp') {
+        return const AuthOtpVerificationResult.invalid();
+      }
+      if (error.code == 'recovery_grant_expired' ||
+          error.code == 'otp_expired' ||
+          error.statusCode == 410) {
+        return const AuthOtpVerificationResult.expired();
+      }
+      if (error.isRateLimited) {
+        return AuthOtpVerificationResult.rateLimited(
+          retryAfter: _retryAfter(error),
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<AuthOtpResendResult> resendAccountRecoveryOtp(String email) async {
+    try {
+      final response = await _apiClient.postJson(
+        'v1/auth/recovery/resend',
+        body: {'email': email},
+      );
+      final data = _readData(response);
+      return AuthOtpResendResult.sent(
+        cooldown: _readResendCooldown(data),
+      );
+    } on ApiException catch (error) {
+      if (error.isRateLimited) {
+        return AuthOtpResendResult.rateLimited(
+          retryAfter: _retryAfter(error),
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<String> loadRecoveryUsername(String recoveryGrant) async {
+    final response = await _apiClient.postJson(
+      'v1/auth/recovery/current-username',
+      body: {'recovery_grant': recoveryGrant},
+    );
+    final data = _readData(response);
+    final username = data['username'];
+    if (username is! String || username.isEmpty) {
+      throw const ApiException(code: 'invalid_server_response');
+    }
+    return username;
+  }
+
+  Future<void> updateRecoveryCredentials({
+    required String recoveryGrant,
+    String? newUsername,
+    String? newPassword,
+  }) async {
+    await _apiClient.postJson(
+      'v1/auth/recovery/credentials',
+      body: {
+        'recovery_grant': recoveryGrant,
+        'new_username': newUsername,
+        'new_password': newPassword,
+      },
+    );
+  }
+
+  Map<String, dynamic> _readData(Map<String, dynamic> response) {
+    final value = response['data'];
+    if (value is Map<String, dynamic>) {
+      return value;
+    }
+    if (value is Map) {
+      return Map<String, dynamic>.from(value);
+    }
+    throw const ApiException(code: 'invalid_server_response');
+  }
+
+  Duration _retryAfter(ApiException error) {
+    final seconds = (error.retryAfterSeconds ?? 30).clamp(1, 86400).toInt();
+    return Duration(seconds: seconds);
+  }
+
+  Duration _readResendCooldown(
+    Map<String, dynamic> data, {
+    Duration fallback = const Duration(seconds: 30),
+  }) {
+    final rawNow = data['server_now'];
+    final rawNext = data['resend_available_at'];
+    if (rawNow is String && rawNext is String) {
+      final serverNow = DateTime.tryParse(rawNow);
+      final availableAt = DateTime.tryParse(rawNext);
+      if (serverNow != null && availableAt != null) {
+        final remaining = availableAt.difference(serverNow);
+        return remaining > Duration.zero ? remaining : Duration.zero;
+      }
+    }
+    return fallback;
   }
 
   Future<AuthSession?> _readSession() async {
