@@ -7,9 +7,10 @@ import 'recovery_models.dart';
 
 class AuthRepository {
   AuthRepository({
-    required this._apiClient,
-    required this._secureStorage,
-  });
+    required ApiClient apiClient,
+    required FlutterSecureStorage secureStorage,
+  }) : _apiClient = apiClient,
+       _secureStorage = secureStorage;
 
   static const String _sessionStorageKey = 'fixback.auth.session.v1';
 
