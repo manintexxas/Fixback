@@ -4,38 +4,10 @@ import 'package:flutter/foundation.dart';
 
 import 'package:user/core/network/api_exception.dart';
 import 'package:user/features/auth/data/recovery_models.dart';
+import 'package:user/features/auth/data/registration_models.dart';
 
 export 'package:user/features/auth/data/recovery_models.dart';
-
-enum RegistrationEmailCheckStatus {
-  available,
-  alreadyUsed,
-  invalidFormat,
-  invalidDomain,
-  rateLimited,
-}
-
-class RegistrationEmailCheckResult {
-  const RegistrationEmailCheckResult._(this.status, [this.retryAfter = Duration.zero]);
-
-  const RegistrationEmailCheckResult.available()
-      : this._(RegistrationEmailCheckStatus.available);
-
-  const RegistrationEmailCheckResult.alreadyUsed()
-      : this._(RegistrationEmailCheckStatus.alreadyUsed);
-
-  const RegistrationEmailCheckResult.invalidFormat()
-      : this._(RegistrationEmailCheckStatus.invalidFormat);
-
-  const RegistrationEmailCheckResult.invalidDomain()
-      : this._(RegistrationEmailCheckStatus.invalidDomain);
-
-  const RegistrationEmailCheckResult.rateLimited({required Duration retryAfter})
-      : this._(RegistrationEmailCheckStatus.rateLimited, retryAfter);
-
-  final RegistrationEmailCheckStatus status;
-  final Duration retryAfter;
-}
+export 'package:user/features/auth/data/registration_models.dart';
 
 /// Development-only deterministic scenarios for the authentication UI.
 ///
