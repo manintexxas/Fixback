@@ -224,7 +224,11 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
   // Both sections are validated together.
   // An invalid or incomplete input blocks the entire submission.
   bool get _canSave {
-    if (_isBusy || _isLoadingUsername || _hasLoadFailed) {
+    if (_isBusy ||
+        _isLoadingUsername ||
+        _hasLoadFailed ||
+        _isUsernameValidationPending ||
+        _isPasswordValidationPending) {
       return false;
     }
 
