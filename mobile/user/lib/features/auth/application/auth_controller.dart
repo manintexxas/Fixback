@@ -50,6 +50,10 @@ class AuthController extends ChangeNotifier {
     return _repository.verifyRegistrationOtp(email, code);
   }
 
+  Future<AuthOtpResendResult> loadRegistrationOtpState(String email) {
+    return _repository.loadRegistrationOtpState(email);
+  }
+
   Future<AuthOtpResendResult> resendRegistrationOtp(String email) {
     return _repository.resendRegistrationOtp(email);
   }
@@ -94,6 +98,10 @@ class AuthController extends ChangeNotifier {
     String code,
   ) {
     return _repository.verifyAccountRecoveryOtp(email, code);
+  }
+
+  Future<AuthOtpResendResult> loadAccountRecoveryOtpState(String email) {
+    return _repository.loadAccountRecoveryOtpState(email);
   }
 
   Future<AuthOtpResendResult> resendAccountRecoveryOtp(String email) {

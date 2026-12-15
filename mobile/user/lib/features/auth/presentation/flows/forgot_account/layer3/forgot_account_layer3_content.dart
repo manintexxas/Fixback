@@ -133,7 +133,9 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
   }
 
   bool get _hasUsernameInput {
-    return _usernameController.text.isNotEmpty;
+    // Cooldown disables the username operation entirely. A hidden or stale
+    // username value must never keep Save Changes enabled or enter the payload.
+    return !_usernameChangeRestricted && _usernameController.text.isNotEmpty;
   }
 
   bool get _hasPasswordInput {
@@ -234,7 +236,8 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
       return false;
     }
 
-    final hasValidUsernameUpdate = _hasUsernameInput && _isUsernameValid;
+    final hasValidUsernameUpdate =
+        !_usernameChangeRestricted && _hasUsernameInput && _isUsernameValid;
 
     final hasValidPasswordUpdate = _isPasswordUpdateComplete;
 
@@ -824,7 +827,7 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
     FocusScope.of(context).unfocus();
 
     final confirmed = await _showConfirmChangesDialog(
-      includesUsernameChange: _hasUsernameInput,
+      includesUsernameChange: !_usernameChangeRestricted && _hasUsernameInput,
     );
 
     if (!mounted || confirmed != true) {
@@ -838,7 +841,9 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
     }
 
     // Submit every valid change, regardless of the currently expanded menu.
-    final newUsername = _hasUsernameInput ? _normalizedNewUsername : null;
+    final newUsername = !_usernameChangeRestricted && _hasUsernameInput
+        ? _normalizedNewUsername
+        : null;
 
     final newPassword = _hasPasswordInput ? _passwordController.text : null;
 

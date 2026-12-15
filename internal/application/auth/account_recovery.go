@@ -125,6 +125,33 @@ func (s *RecoveryAccountService) Start(ctx context.Context, rawEmail string) (Re
 	return RecoveryStartResult{AccountFound: true, Challenge: state}, nil
 }
 
+// LoadOTPState reads delivery status without issuing or queueing another email.
+func (s *RecoveryAccountService) LoadOTPState(ctx context.Context, rawEmail string) (OTPChallengeState, error) {
+	if err := ctx.Err(); err != nil {
+		return OTPChallengeState{}, err
+	}
+	email := identity.NormalizeEmail(rawEmail)
+	if email == "" || identity.ValidateEmailSyntax(email) != nil {
+		return OTPChallengeState{}, domainrecovery.ErrInvalidRecoveryRequest
+	}
+	account, err := s.accounts.FindActiveByEmail(ctx, email)
+	if err != nil {
+		if errors.Is(err, domainrecovery.ErrRecoveryAccountNotFound) {
+			return OTPChallengeState{}, domainotp.ErrChallengeNotFound
+		}
+		return OTPChallengeState{}, s.repositoryFailure(ctx, "auth.account_recovery.otp_status_account_lookup_failed")
+	}
+	state, err := s.otp.GetState(ctx, OTPChallengeIdentity{
+		Purpose: domainotp.PurposeAccountRecovery,
+		Email: email,
+		UserID: account.ID,
+	})
+	if err != nil {
+		return OTPChallengeState{}, mapRecoveryOTPError(err)
+	}
+	return state, nil
+}
+
 func (s *RecoveryAccountService) Resend(ctx context.Context, rawEmail string) (OTPChallengeState, error) {
 	if err := ctx.Err(); err != nil {
 		return OTPChallengeState{}, err

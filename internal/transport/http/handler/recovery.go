@@ -18,6 +18,7 @@ import (
 type accountRecoveryWorkflow interface {
 	Start(ctx context.Context, email string) (auth.RecoveryStartResult, error)
 	Resend(ctx context.Context, email string) (auth.OTPChallengeState, error)
+	LoadOTPState(ctx context.Context, email string) (auth.OTPChallengeState, error)
 	Verify(ctx context.Context, email, code string) (auth.AccountRecoveryGrantCredential, error)
 	LoadCurrentUsername(ctx context.Context, grant string) (auth.RecoveryUsernameState, error)
 	UpdateCredentials(ctx context.Context, grant string, username *string, password *string) error
@@ -65,6 +66,7 @@ func (h *RecoveryHandler) RegisterRoutes(engine *gin.Engine) {
 	timeout := h.requestTimeoutMiddleware()
 	engine.POST("/v1/auth/recovery/start", timeout, h.Start)
 	engine.POST("/v1/auth/recovery/resend", timeout, h.Resend)
+	engine.POST("/v1/auth/recovery/status", timeout, h.Status)
 	engine.POST("/v1/auth/recovery/verify", timeout, h.Verify)
 	engine.POST("/v1/auth/recovery/current-username", timeout, h.CurrentUsername)
 	engine.POST("/v1/auth/recovery/credentials", timeout, h.UpdateCredentials)
@@ -107,6 +109,20 @@ func (h *RecoveryHandler) Resend(c *gin.Context) {
 	state, err := h.workflow.Resend(c.Request.Context(), request.Email)
 	if err != nil {
 		h.writeError(c, err, "resend")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": state})
+}
+
+func (h *RecoveryHandler) Status(c *gin.Context) {
+	var request recoveryEmailRequest
+	if err := decodeAuthJSON(c, &request); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "message": "The request is invalid."})
+		return
+	}
+	state, err := h.workflow.LoadOTPState(c.Request.Context(), request.Email)
+	if err != nil {
+		h.writeError(c, err, "otp_status")
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"data": state})
@@ -198,7 +214,9 @@ func (h *RecoveryHandler) writeError(c *gin.Context, err error, operation string
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "recovery_grant_expired", "message": "The recovery session is no longer valid."})
 	case errors.Is(err, domainotp.ErrInvalidOTPCode):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_otp", "message": "The verification code is incorrect."})
-	case errors.Is(err, domainotp.ErrChallengeLocked), errors.Is(err, domainotp.ErrResendLimit), errors.Is(err, domainotp.ErrResendCooldown):
+	case errors.Is(err, domainotp.ErrResendCooldown):
+		c.JSON(http.StatusConflict, gin.H{"error": "otp_resend_cooldown", "message": "The resend cooldown is still active."})
+	case errors.Is(err, domainotp.ErrChallengeLocked), errors.Is(err, domainotp.ErrResendLimit):
 		c.JSON(http.StatusTooManyRequests, gin.H{"error": "too_many_requests", "message": "Please wait before trying again.", "retry_after_seconds": 30})
 	case errors.Is(err, domainotp.ErrChallengeDeliveryPending), errors.Is(err, domainotp.ErrDeliveryAlreadyPending):
 		c.JSON(http.StatusConflict, gin.H{"error": "otp_delivery_pending", "message": "The verification code is still being delivered."})

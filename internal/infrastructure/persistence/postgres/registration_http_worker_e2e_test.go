@@ -273,6 +273,30 @@ func TestRegistrationHTTPWorkerE2E(t *testing.T) {
 		t.Fatalf("queued registration deliveries = %d, want 1", queuedDeliveryCount)
 	}
 
+	// Repeated resend taps while initial delivery is queued reuse the same job.
+	for attempt := 0; attempt < 3; attempt++ {
+		status, response = postJSON("/v1/auth/registration/resend", map[string]any{
+			"email": email,
+		})
+		if status != http.StatusOK {
+			t.Fatalf("resend while delivery pending: status=%d response=%#v", status, response)
+		}
+		data, _ := response["data"].(map[string]any)
+		if data["delivery_pending"] != true {
+			t.Fatalf("resend while queued should remain pending: %#v", data)
+		}
+	}
+	if err := f.pool.QueryRow(
+		ctx,
+		"SELECT count(*) FROM public.auth_email_otp_deliveries WHERE challenge_id = $1::uuid",
+		challengeID,
+	).Scan(&queuedDeliveryCount); err != nil {
+		t.Fatalf("count registration deliveries after repeated resend: %v", err)
+	}
+	if queuedDeliveryCount != 1 {
+		t.Fatalf("repeated resend created %d delivery rows, want exactly 1", queuedDeliveryCount)
+	}
+
 	processed, err := worker.ProcessOne(ctx)
 	if err != nil || !processed {
 		t.Fatalf("process registration OTP delivery: processed=%t err=%v", processed, err)
@@ -280,6 +304,24 @@ func TestRegistrationHTTPWorkerE2E(t *testing.T) {
 	code := sender.latestCode()
 	if code == "" {
 		t.Fatal("registration OTP worker did not send a code to the test sender")
+	}
+
+	// A resend during the post-delivery cooldown returns normal state (200).
+	status, response = postJSON("/v1/auth/registration/resend", map[string]any{
+		"email": email,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("resend during cooldown: status=%d response=%#v", status, response)
+	}
+	data, _ = response["data"].(map[string]any)
+	if data["delivery_pending"] != false || data["countdown_started"] != true {
+		t.Fatalf("delivered challenge should expose cooldown state: %#v", data)
+	}
+	status, response = postJSON("/v1/auth/registration/status", map[string]any{
+		"email": email,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("read registration delivery status: status=%d response=%#v", status, response)
 	}
 
 	status, response = postJSON("/v1/auth/registration/verify", map[string]any{

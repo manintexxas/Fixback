@@ -152,6 +152,56 @@ void main() {
     expect(result.status, AuthOtpVerificationStatus.deliveryPending);
   });
 
+  test('registration status reads the current delivery state', () async {
+    createRepository((request) async {
+      expect(request.url.path, '/v1/auth/registration/status');
+      expect(jsonDecode(request.body), {'email': 'new@example.test'});
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'delivery_pending': false,
+            'delivery_status': 'SENT',
+            'countdown_started': true,
+            'server_now': '2026-12-16T10:00:00Z',
+            'resend_available_at': '2026-12-16T10:00:30Z',
+          },
+        }),
+        200,
+      );
+    });
+
+    final result = await repository.loadRegistrationOtpState('new@example.test');
+    expect(result.rateLimited, isFalse);
+    expect(result.deliveryPending, isFalse);
+    expect(result.cooldown, const Duration(seconds: 30));
+  });
+
+  test('registration cooldown conflict returns status instead of rate limit', () async {
+    createRepository((request) async {
+      if (request.url.path == '/v1/auth/registration/resend') {
+        return http.Response(jsonEncode({'error': 'otp_resend_cooldown'}), 409);
+      }
+      expect(request.url.path, '/v1/auth/registration/status');
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'delivery_pending': false,
+            'delivery_status': 'SENT',
+            'countdown_started': true,
+            'server_now': '2026-12-16T10:00:00Z',
+            'resend_available_at': '2026-12-16T10:00:15Z',
+          },
+        }),
+        200,
+      );
+    });
+
+    final result = await repository.resendRegistrationOtp('new@example.test');
+    expect(result.rateLimited, isFalse);
+    expect(result.cooldown, const Duration(seconds: 15));
+    expect(requests, hasLength(2));
+  });
+
   test('registration resend reports delivery still queued', () async {
     createRepository((request) async {
       expect(request.url.path, '/v1/auth/registration/resend');
@@ -201,6 +251,29 @@ void main() {
 
     expect(result.status, ForgotAccountCheckStatus.accountFound);
     expect(result.initialCooldown, const Duration(seconds: 20));
+  });
+
+  test('recovery status reads the current delivery state', () async {
+    createRepository((request) async {
+      expect(request.url.path, '/v1/auth/recovery/status');
+      expect(jsonDecode(request.body), {'email': 'person@example.test'});
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'delivery_pending': true,
+            'delivery_status': 'PROCESSING',
+            'countdown_started': false,
+            'server_now': '2026-12-16T10:00:00Z',
+          },
+        }),
+        200,
+      );
+    });
+
+    final result = await repository.loadAccountRecoveryOtpState('person@example.test');
+    expect(result.rateLimited, isFalse);
+    expect(result.deliveryPending, isTrue);
+    expect(result.cooldown, Duration.zero);
   });
 
   test('recovery resend returns delivery retry state without resend cooldown', () async {

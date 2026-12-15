@@ -135,6 +135,14 @@ class AuthRepository {
     }
   }
 
+  Future<AuthOtpResendResult> loadRegistrationOtpState(String email) async {
+    final response = await _apiClient.postJson(
+      'v1/auth/registration/status',
+      body: {'email': email},
+    );
+    return _readOtpDeliveryState(_readData(response));
+  }
+
   Future<AuthOtpResendResult> resendRegistrationOtp(String email) async {
     try {
       final response = await _apiClient.postJson(
@@ -142,13 +150,13 @@ class AuthRepository {
         body: {'email': email},
       );
       final data = _readData(response);
-      return AuthOtpResendResult.sent(
-        cooldown: _readResendCooldown(data),
-        deliveryPending: data['delivery_pending'] == true,
-        deliveryFailed: data['delivery_status'] == 'FAILED',
-        deliveryRetryAfter: _readDeliveryRetryAfter(data),
-      );
+      return _readOtpDeliveryState(data);
     } on ApiException catch (error) {
+      if (error.code == 'otp_resend_cooldown' ||
+          error.code == 'otp_delivery_pending' ||
+          error.code == 'otp_delivery_retry_cooldown') {
+        return loadRegistrationOtpState(email);
+      }
       if (error.isRateLimited) {
         return AuthOtpResendResult.rateLimited(
           retryAfter: _retryAfter(error),
@@ -356,6 +364,14 @@ class AuthRepository {
     }
   }
 
+  Future<AuthOtpResendResult> loadAccountRecoveryOtpState(String email) async {
+    final response = await _apiClient.postJson(
+      'v1/auth/recovery/status',
+      body: {'email': email},
+    );
+    return _readOtpDeliveryState(_readData(response));
+  }
+
   Future<AuthOtpResendResult> resendAccountRecoveryOtp(String email) async {
     try {
       final response = await _apiClient.postJson(
@@ -363,13 +379,13 @@ class AuthRepository {
         body: {'email': email},
       );
       final data = _readData(response);
-      return AuthOtpResendResult.sent(
-        cooldown: _readResendCooldown(data),
-        deliveryPending: data['delivery_pending'] == true,
-        deliveryFailed: data['delivery_status'] == 'FAILED',
-        deliveryRetryAfter: _readDeliveryRetryAfter(data),
-      );
+      return _readOtpDeliveryState(data);
     } on ApiException catch (error) {
+      if (error.code == 'otp_resend_cooldown' ||
+          error.code == 'otp_delivery_pending' ||
+          error.code == 'otp_delivery_retry_cooldown') {
+        return loadAccountRecoveryOtpState(email);
+      }
       if (error.isRateLimited) {
         return AuthOtpResendResult.rateLimited(
           retryAfter: _retryAfter(error),
@@ -466,6 +482,15 @@ class AuthRepository {
 
     final remaining = retryAvailableAt.difference(serverNow);
     return remaining > Duration.zero ? remaining : Duration.zero;
+  }
+
+  AuthOtpResendResult _readOtpDeliveryState(Map<String, dynamic> data) {
+    return AuthOtpResendResult.sent(
+      cooldown: _readResendCooldown(data),
+      deliveryPending: data['delivery_pending'] == true,
+      deliveryFailed: data['delivery_status'] == 'FAILED',
+      deliveryRetryAfter: _readDeliveryRetryAfter(data),
+    );
   }
 
   Duration _readResendCooldown(Map<String, dynamic> data) {
