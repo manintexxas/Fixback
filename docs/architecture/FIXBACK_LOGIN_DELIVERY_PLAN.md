@@ -8,6 +8,8 @@
 
 ---
 
+> **Implementation status update, December 16, 2026:** This document records the original username/password login delivery baseline and its historical scope. Its earlier exclusions for registration and account recovery are no longer current. Login now uses the real Flutter-to-Go API; Sign Up uses registration OTP, a one-time registration grant, account creation, and session issuance; Forgot Account uses the recovery API; and Remember Me selects a server-enforced refresh-session lifetime. See [AUTH_FRONTEND_BACKEND_INTEGRATION.md](../implementation/AUTH_FRONTEND_BACKEND_INTEGRATION.md) for the current endpoint contract, local environment requirements, migration, and operational steps. The original batch notes below remain as historical planning context, not a statement that registration or recovery is unavailable.
+
 ## 1. Goal
 
 Deliver one complete development authentication flow:
