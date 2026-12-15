@@ -77,7 +77,7 @@ jobs:
 
       - name: Verify PostgreSQL persistence and HTTP recovery E2E
         run: |
-          go test ./internal/infrastructure/persistence/postgres -run 'TestAuthPersistenceIntegration|TestAccountRecoveryHTTPWorkerE2E' -count=1
+          go test ./internal/infrastructure/persistence/postgres -run 'TestAuthPersistenceIntegration|TestAccountRecoveryHTTPWorkerE2E|TestRegistrationHTTPWorkerE2E' -count=1
 
       - name: Run authentication-focused Go test suite
         run: |
