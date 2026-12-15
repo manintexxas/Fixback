@@ -1,7 +1,9 @@
 # Authentication Flow Architecture
 
-Status: Implemented in `refactor/auth-flow-isolation`
-Scope: Flutter user application authentication presentation and debug fixtures.
+Status: Implemented on `main` (December 16, 2026)
+Scope: Flutter authentication presentation, API coordination, and test-only debug fixtures.
+
+The original document described a presentation-only refactor. The current implementation also connects Login, Sign Up, and Forgot Account to their production backend endpoints. Debug fixtures remain available for automated tests, but are not fallback providers in the running application flow.
 
 ## Architecture
 
@@ -37,70 +39,39 @@ Successful navigation contract:
 | Sign Up | App Entry Point observes signed-in state and shows App Shell |
 | Forgot Account | Clears recovery state and returns to Login |
 
-## Universal debug fixture
+## Production API coordination
 
-`presentation/debug/auth_debug_fixture.dart` is the only UI debug fixture. It is guarded by `kDebugMode`, is deterministic, and keeps Registration and Recovery OTP counters separate.
+The coordinator supplies real `AuthController` callbacks to the existing flow layers. Missing controller dependencies fail closed with an error; they do not trigger an OTP or account-creation fixture.
 
-### Login identifiers
-
-| Identifier | Password | Result |
-| --- | --- | --- |
-| `success` or `success@fixback.test` | `Fixback123!` | Successful debug login |
-| `invalid_password` | Any | Generic invalid credentials |
-| `not_found` | Any | Generic invalid credentials |
-| `rate_limit` | Any | Rate limited |
-| `timeout` | Any | Request timeout |
-| `server_error` | Any | Server error |
-
-The same identifiers can be used with the `@fixback.test` suffix, except the exact values are always compared after lowercase normalization.
-
-### Registration email scenarios
-
-| Email / input | Result |
+| Flow | API contract |
 | --- | --- |
-| `available@fixback.test` | Available |
-| `already-used@fixback.test` or `email_used@fixback.test` | Email already used |
-| `invalid-format` or `invalid_format@fixback.test` | Invalid format |
-| `qa@invalid-domain.test` | Invalid domain |
-| `rate_limit@fixback.test` | Rate limited |
-| `registration_timeout@fixback.test` | Timeout |
-| `registration_server_error@fixback.test` | Server error |
+| Login | `POST /v1/auth/login`, including `remember_me` |
+| Sign Up email | `POST /v1/auth/registration/start` |
+| Sign Up OTP | `POST /v1/auth/registration/verify` |
+| Sign Up resend | `POST /v1/auth/registration/resend` |
+| Sign Up completion | `POST /v1/auth/registration/complete`, including the one-time registration grant |
+| Forgot Account start | `POST /v1/auth/recovery/start` |
+| Forgot Account OTP | `POST /v1/auth/recovery/verify` |
+| Forgot Account resend | `POST /v1/auth/recovery/resend` |
+| Forgot Account username | `POST /v1/auth/recovery/current-username` |
+| Forgot Account credentials | `POST /v1/auth/recovery/credentials` |
 
-### OTP scenarios
+Registration and recovery OTP challenges are delivered through the PostgreSQL delivery outbox and the separate OTP worker. Flutter distinguishes a queued/processing delivery from an SMTP-accepted delivery and never treats a debug code as an actual verification result.
 
-| Code | Result |
-| --- | --- |
-| `123456` | Verified |
-| `000000` | Expired |
-| Any other six-digit code | Invalid; repeated failures trigger rate limiting |
-| `otp_timeout@fixback.test` at the OTP layer | Timeout |
-| `otp_server_error@fixback.test` at the OTP layer | Server error |
-| `otp_rate_limit@fixback.test` at the OTP layer | Rate limited |
+### Remember Me
 
-Resend succeeds twice per flow and then triggers a cooldown. Registration and Recovery use independent counters.
+The existing Login checkbox is forwarded as `remember_me` to the API. Both choices use secure local refresh-session storage. The backend applies the configured absolute refresh-session expiry:
 
-### Recovery scenarios
+| Selection | Default refresh-session lifetime |
+| --- | ---: |
+| Off | 24 hours |
+| On | 30 days |
 
-| Email | Result |
-| --- | --- |
-| `recovery@fixback.test` | Account found |
-| `recovery_not_found@fixback.test` or `not-found@fixback.test` | Account not found |
-| `recovery_rate_limit@fixback.test` | Rate limited |
-| `recovery_timeout@fixback.test` | Timeout |
-| `recovery_server_error@fixback.test` | Server error |
+Access-token expiry remains unchanged. Refresh-token rotation preserves the original absolute expiry. The Sign Up UI does not currently expose a Remember Me control, so newly registered accounts receive the standard 24-hour refresh-session lifetime.
 
-A successful Recovery OTP returns the development-only grant `debug-recovery-grant`. The current fixture username starts as `fixback_demo`.
+## Test-only debug fixture
 
-### Layer 3 credential scenarios
-
-- `taken_user`: username already taken.
-- `blocked_user`: username rejected.
-- `Rejected1!`: password update rejected.
-- Other valid updates succeed in fixture memory only.
-
-### Debug session boundary
-
-A successful debug Login or Sign Up creates an in-memory `AuthSession` marked as a debug fixture. The marker is not serialized to secure storage. Debug logout clears the in-memory session without calling the production logout endpoint. Normal identifiers continue through the production `AuthRepository`.
+`presentation/debug/auth_debug_fixture.dart` remains available to automated fixture tests in `mobile/user/test`. Its deterministic credentials and OTP values are not used as fallback handlers by the application coordinator or the registration/recovery flow widgets. The Login, Sign Up, and Forgot Account application flows call their real controller/repository methods.
 
 ## Cleanup policy
 
