@@ -26,6 +26,10 @@ typedef RegistrationOtpResender = Future<AuthOtpResendResult> Function(
   String email,
 );
 
+typedef RegistrationOtpStateLoader = Future<AuthOtpResendResult> Function(
+  String email,
+);
+
 typedef RegistrationVerifiedCallback = void Function(String registrationGrant);
 
 class RegistrationLayer2Content extends StatefulWidget {
@@ -40,6 +44,7 @@ class RegistrationLayer2Content extends StatefulWidget {
     required this.onVerified,
     required this.onRequestTimeout,
     required this.verifyOtp,
+    required this.loadOtpState,
     required this.resendOtp,
     required this.cardAnchorKey,
     this.isCompact = false,
@@ -56,6 +61,7 @@ class RegistrationLayer2Content extends StatefulWidget {
   final RegistrationVerifiedCallback onVerified;
   final VoidCallback onRequestTimeout;
   final RegistrationOtpVerifier verifyOtp;
+  final RegistrationOtpStateLoader loadOtpState;
   final RegistrationOtpResender resendOtp;
 
   final GlobalKey cardAnchorKey;
@@ -91,6 +97,10 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
   late final Animation<double> _errorResetPulse;
 
   Timer? _resendTimer;
+  Timer? _deliveryStatusTimer;
+  bool _isPollingDeliveryStatus = false;
+  bool _deliveryPending = false;
+  bool _deliveryFailed = false;
   DateTime? _resendDeadline;
   DateTime? _deliveryRetryDeadline;
 
@@ -119,6 +129,7 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
   bool get _canResend {
     return !_isBusy &&
         !_isVerified &&
+        !_deliveryPending &&
         _remainingResendSeconds <= 0 &&
         _remainingDeliveryRetrySeconds <= 0;
   }
@@ -192,6 +203,8 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       curve: Curves.easeInOut,
     );
 
+    _deliveryPending = widget.initialDeliveryPending;
+    _deliveryFailed = widget.initialDeliveryFailed;
     _resendDeadline = widget.initialDeliveryPending ||
             widget.initialCooldown <= Duration.zero
         ? null
@@ -208,6 +221,7 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     }
 
     _startResendTicker();
+    _startDeliveryStatusPolling();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -219,6 +233,7 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
   @override
   void dispose() {
     _resendTimer?.cancel();
+    _deliveryStatusTimer?.cancel();
 
     for (final timer in _pasteTimers) {
       timer.cancel();
@@ -265,6 +280,57 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
         _resendTimer = null;
       }
     });
+  }
+
+  void _startDeliveryStatusPolling() {
+    _deliveryStatusTimer?.cancel();
+    _deliveryStatusTimer = null;
+    if (!mounted || !_deliveryPending) return;
+
+    _deliveryStatusTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => unawaited(_refreshDeliveryStatus()),
+    );
+  }
+
+  Future<void> _refreshDeliveryStatus() async {
+    if (!mounted || !_deliveryPending || _isPollingDeliveryStatus) return;
+    _isPollingDeliveryStatus = true;
+    try {
+      final state = await widget.loadOtpState(widget.email).timeout(_requestTimeout);
+      if (!mounted || state.rateLimited) return;
+
+      final now = DateTime.now();
+      setState(() {
+        _deliveryPending = state.deliveryPending;
+        _deliveryFailed = state.deliveryFailed;
+        _resendDeadline = state.deliveryPending || state.deliveryFailed ||
+                state.cooldown <= Duration.zero
+            ? null
+            : now.add(state.cooldown);
+        _deliveryRetryDeadline = state.deliveryFailed &&
+                state.deliveryRetryAfter > Duration.zero
+            ? now.add(state.deliveryRetryAfter)
+            : null;
+        if (state.deliveryPending) {
+          _statusMessage = 'Your verification code is being prepared for delivery.';
+        } else if (state.deliveryFailed) {
+          _statusMessage = 'Email delivery failed. You can retry when delivery becomes available.';
+        } else {
+          _statusMessage = 'Your verification code has been sent.';
+        }
+      });
+
+      if (!_deliveryPending) {
+        _deliveryStatusTimer?.cancel();
+        _deliveryStatusTimer = null;
+        _startResendTicker();
+      }
+    } catch (_) {
+      // Keep resend locked until a server read confirms delivery.
+    } finally {
+      _isPollingDeliveryStatus = false;
+    }
   }
 
   String _maskEmail(String email) {
@@ -340,7 +406,7 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       _showCaret = revealCaret;
 
       _errorMessage = null;
-      _statusMessage = null;
+      _statusMessage = _deliveryPending ? 'Your verification code is being prepared for delivery.' : null;
 
       if (!isBulkChange) {
         _displayedCode = value;
@@ -609,6 +675,8 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       _isResending = false;
       _showCaret = false;
       _errorMessage = null;
+      _deliveryPending = result.deliveryPending;
+      _deliveryFailed = result.deliveryFailed;
       if (result.deliveryPending) {
         _statusMessage = 'Your verification code is being prepared for delivery.';
         _resendDeadline = null;
@@ -629,6 +697,12 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       }
     });
 
+    if (_deliveryPending) {
+      _startDeliveryStatusPolling();
+    } else {
+      _deliveryStatusTimer?.cancel();
+      _deliveryStatusTimer = null;
+    }
     _startResendTicker();
 
     _codeFocusNode.requestFocus();
@@ -910,6 +984,24 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       );
     }
 
+    if (_deliveryPending) {
+      return TextButton(
+        onPressed: null,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 40),
+          padding: const EdgeInsets.symmetric(horizontal: FixbackSizes.space2),
+        ),
+        child: Text(
+          'SENDING CODE',
+          style: FixbackTypography.labelSmallStyle.copyWith(
+            color: colors.textSecondary,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.45,
+          ),
+        ),
+      );
+    }
+
     if (remaining > 0) {
       return TextButton(
         onPressed: null,
@@ -950,7 +1042,7 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
         foregroundColor: theme.colorScheme.primary,
       ),
       child: Text(
-        'RESEND CODE',
+        _deliveryFailed ? 'RETRY DELIVERY' : 'RESEND CODE',
         style: FixbackTypography.labelSmallStyle.copyWith(
           color: _canResend ? theme.colorScheme.primary : colors.textSecondary,
           fontWeight: FontWeight.w700,

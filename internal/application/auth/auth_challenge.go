@@ -673,7 +673,9 @@ func (s *OTPChallengeService) RequestResend(
 
 	nextAllowedAt := challenge.LastSentAt.Add(s.config.ResendCooldown)
 	if now.Before(nextAllowedAt) {
-		return OTPChallengeState{}, domainotp.ErrResendCooldown
+		// Cooldown is ordinary resend state, not an HTTP rate-limit error.
+		// Return the authoritative server deadline for the client countdown.
+		return s.stateOf(challenge), nil
 	}
 
 	if challenge.CodeGeneration <= 0 ||
@@ -760,7 +762,8 @@ func (s *OTPChallengeService) RequestResend(
 
 	if err := s.repository.QueueResend(ctx, command); err != nil {
 		if errors.Is(err, domainotp.ErrDeliveryAlreadyPending) ||
-			errors.Is(err, domainotp.ErrChallengeConflict) {
+			errors.Is(err, domainotp.ErrChallengeConflict) ||
+			errors.Is(err, domainotp.ErrResendCooldown) {
 			return s.GetState(ctx, request)
 		}
 

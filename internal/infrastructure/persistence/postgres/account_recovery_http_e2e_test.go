@@ -252,6 +252,31 @@ func TestAccountRecoveryHTTPWorkerE2E(t *testing.T) {
 		t.Fatal("start response has an empty challenge ID")
 	}
 
+	// Repeated resend taps while initial delivery is queued reuse the same job.
+	for attempt := 0; attempt < 3; attempt++ {
+		status, response = postJSON("/v1/auth/recovery/resend", map[string]any{
+			"email": email,
+		})
+		if status != http.StatusOK {
+			t.Fatalf("recovery resend while pending: status=%d response=%#v", status, response)
+		}
+		data, _ = response["data"].(map[string]any)
+		if data["delivery_pending"] != true {
+			t.Fatalf("recovery delivery should still be pending: %#v", data)
+		}
+	}
+	var initialDeliveryRows int
+	if err := f.pool.QueryRow(
+		ctx,
+		"SELECT count(*) FROM public.auth_email_otp_deliveries WHERE challenge_id = $1::uuid",
+		firstChallengeID,
+	).Scan(&initialDeliveryRows); err != nil {
+		t.Fatalf("count initial recovery deliveries: %v", err)
+	}
+	if initialDeliveryRows != 1 {
+		t.Fatalf("repeated recovery resend created %d delivery rows, want 1", initialDeliveryRows)
+	}
+
 	processed, err := worker.ProcessOne(ctx)
 	if err != nil || !processed {
 		t.Fatalf("process initial OTP delivery: processed=%t err=%v", processed, err)
@@ -259,6 +284,24 @@ func TestAccountRecoveryHTTPWorkerE2E(t *testing.T) {
 	firstCode := sender.latestCode()
 	if firstCode == "" {
 		t.Fatal("worker did not deliver the first OTP to the test sender")
+	}
+
+	// A resend during cooldown returns normal state, not a rate-limit response.
+	status, response = postJSON("/v1/auth/recovery/resend", map[string]any{
+		"email": email,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("recovery resend during cooldown: status=%d response=%#v", status, response)
+	}
+	data, _ = response["data"].(map[string]any)
+	if data["delivery_pending"] != false || data["countdown_started"] != true {
+		t.Fatalf("recovery cooldown state = %#v", data)
+	}
+	status, response = postJSON("/v1/auth/recovery/status", map[string]any{
+		"email": email,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("read recovery delivery status: status=%d response=%#v", status, response)
 	}
 
 	// Simulate a process interruption after OTP verification but before grant

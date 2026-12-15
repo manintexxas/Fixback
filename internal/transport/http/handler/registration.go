@@ -19,6 +19,7 @@ import (
 type registrationWorkflow interface {
 	Start(ctx context.Context, email string) (appauth.RegistrationStartResult, error)
 	Resend(ctx context.Context, email string) (appauth.OTPChallengeState, error)
+	LoadOTPState(ctx context.Context, email string) (appauth.OTPChallengeState, error)
 	Verify(ctx context.Context, email, code string) (appauth.RegistrationGrantCredential, error)
 	Complete(ctx context.Context, request appauth.RegistrationRequest) (identity.User, error)
 }
@@ -92,6 +93,7 @@ func (h *RegistrationHandler) RegisterRoutes(engine *gin.Engine) {
 	timeout := h.requestTimeoutMiddleware()
 	engine.POST("/v1/auth/registration/start", timeout, h.Start)
 	engine.POST("/v1/auth/registration/resend", timeout, h.Resend)
+	engine.POST("/v1/auth/registration/status", timeout, h.Status)
 	engine.POST("/v1/auth/registration/verify", timeout, h.Verify)
 	engine.POST("/v1/auth/registration/complete", timeout, h.Complete)
 }
@@ -135,6 +137,20 @@ func (h *RegistrationHandler) Resend(c *gin.Context) {
 	state, err := h.workflow.Resend(c.Request.Context(), request.Email)
 	if err != nil {
 		h.writeError(c, err, "resend")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": state})
+}
+
+func (h *RegistrationHandler) Status(c *gin.Context) {
+	var request registrationEmailRequest
+	if err := decodeAuthJSON(c, &request); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	state, err := h.workflow.LoadOTPState(c.Request.Context(), request.Email)
+	if err != nil {
+		h.writeError(c, err, "otp_status")
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"data": state})
@@ -227,9 +243,10 @@ func (h *RegistrationHandler) writeError(c *gin.Context, err error, operation st
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "registration_grant_invalid"})
 	case errors.Is(err, domainotp.ErrInvalidOTPCode):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_otp"})
+	case errors.Is(err, domainotp.ErrResendCooldown):
+		c.JSON(http.StatusConflict, gin.H{"error": "otp_resend_cooldown"})
 	case errors.Is(err, domainotp.ErrChallengeLocked),
-		errors.Is(err, domainotp.ErrResendLimit),
-		errors.Is(err, domainotp.ErrResendCooldown):
+		errors.Is(err, domainotp.ErrResendLimit):
 		c.JSON(http.StatusTooManyRequests, gin.H{"error": "too_many_requests", "retry_after_seconds": 30})
 	case errors.Is(err, domainotp.ErrChallengeDeliveryPending),
 		errors.Is(err, domainotp.ErrDeliveryAlreadyPending):

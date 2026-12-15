@@ -497,6 +497,11 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
               Future<AuthOtpVerificationResult>.error(
                 StateError('Registration service is not configured.'),
               ),
+          loadOtpState: (email) =>
+              widget.authController?.loadRegistrationOtpState(email) ??
+              Future<AuthOtpResendResult>.error(
+                StateError('Registration service is not configured.'),
+              ),
           resendOtp: (email) =>
               widget.authController?.resendRegistrationOtp(email) ??
               Future<AuthOtpResendResult>.error(
@@ -574,6 +579,11 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
           verifyOtp: (email, code) =>
               widget.authController?.verifyAccountRecoveryOtp(email, code) ??
               Future<AuthOtpVerificationResult>.error(
+                StateError('Account recovery service is not configured.'),
+              ),
+          loadOtpState: (email) =>
+              widget.authController?.loadAccountRecoveryOtpState(email) ??
+              Future<AuthOtpResendResult>.error(
                 StateError('Account recovery service is not configured.'),
               ),
           resendOtp: (email) =>

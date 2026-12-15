@@ -21,6 +21,7 @@ import (
 type registrationWorkflowFake struct {
 	startEmail string
 	resendEmail string
+	resendErr error
 	verifyEmail string
 	verifyCode string
 	completed appauth.RegistrationRequest
@@ -43,6 +44,9 @@ func (f *registrationWorkflowFake) Start(_ context.Context, email string) (appau
 
 func (f *registrationWorkflowFake) Resend(_ context.Context, email string) (appauth.OTPChallengeState, error) {
 	f.resendEmail = email
+	if f.resendErr != nil {
+		return appauth.OTPChallengeState{}, f.resendErr
+	}
 	return appauth.OTPChallengeState{
 		ChallengeID: "challenge-1",
 		Purpose: domainotp.PurposeRegistration,
@@ -50,6 +54,16 @@ func (f *registrationWorkflowFake) Resend(_ context.Context, email string) (appa
 		DeliveryPending: true,
 		DeliveryStatus: domainotp.DeliveryQueued,
 		ResendCooldownSeconds: 30,
+	}, nil
+}
+
+func (f *registrationWorkflowFake) LoadOTPState(_ context.Context, email string) (appauth.OTPChallengeState, error) {
+	return appauth.OTPChallengeState{
+		ChallengeID: "challenge-1",
+		Purpose: domainotp.PurposeRegistration,
+		Status: domainotp.StatusDeliveryPending,
+		DeliveryPending: true,
+		DeliveryStatus: domainotp.DeliveryProcessing,
 	}, nil
 }
 
@@ -131,6 +145,47 @@ func TestRegistrationHandlerRegistersAndServesAllRoutes(t *testing.T) {
 		}
 		if !payload.Data.EmailAvailable || !payload.Data.Challenge.DeliveryPending {
 			t.Fatalf("unexpected start response: %+v", payload.Data)
+		}
+	})
+
+	t.Run("status reads the current delivery state", func(t *testing.T) {
+		response := performRegistrationRequest(
+			t, engine, http.MethodPost, "/v1/auth/registration/status",
+			`{"email":"new@example.test"}`,
+		)
+		if response.Code != http.StatusOK {
+			t.Fatalf("status = %d, want %d; body=%s", response.Code, http.StatusOK, response.Body.String())
+		}
+		var payload struct {
+			Data struct {
+				DeliveryPending bool `json:"delivery_pending"`
+				DeliveryStatus string `json:"delivery_status"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("decode status response: %v", err)
+		}
+		if !payload.Data.DeliveryPending || payload.Data.DeliveryStatus != string(domainotp.DeliveryProcessing) {
+			t.Fatalf("unexpected status response: %+v", payload.Data)
+		}
+	})
+
+	t.Run("resend cooldown is not classified as rate limiting", func(t *testing.T) {
+		workflow.resendErr = domainotp.ErrResendCooldown
+		response := performRegistrationRequest(
+			t, engine, http.MethodPost, "/v1/auth/registration/resend",
+			`{"email":"new@example.test"}`,
+		)
+		workflow.resendErr = nil
+		if response.Code != http.StatusConflict {
+			t.Fatalf("status = %d, want %d; body=%s", response.Code, http.StatusConflict, response.Body.String())
+		}
+		var payload map[string]string
+		if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("decode cooldown response: %v", err)
+		}
+		if payload["error"] != "otp_resend_cooldown" {
+			t.Fatalf("error = %q, want otp_resend_cooldown", payload["error"])
 		}
 	})
 

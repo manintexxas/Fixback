@@ -97,6 +97,32 @@ func (s *RegistrationFlowService) Start(ctx context.Context, rawEmail string) (R
 	return RegistrationStartResult{EmailAvailable: true, Challenge: state}, nil
 }
 
+// LoadOTPState reads the current challenge without queueing another email.
+func (s *RegistrationFlowService) LoadOTPState(ctx context.Context, rawEmail string) (OTPChallengeState, error) {
+	if err := ctx.Err(); err != nil {
+		return OTPChallengeState{}, err
+	}
+	email := identity.NormalizeEmail(rawEmail)
+	if email == "" || identity.ValidateEmailSyntax(email) != nil {
+		return OTPChallengeState{}, domainregistration.ErrInvalidRegistrationRequest
+	}
+	available, err := s.emails.IsEmailAvailable(ctx, email)
+	if err != nil {
+		return OTPChallengeState{}, domainregistration.ErrRegistrationUnavailable
+	}
+	if !available {
+		return OTPChallengeState{}, domainotp.ErrChallengeNotFound
+	}
+	state, err := s.otp.GetState(ctx, OTPChallengeIdentity{
+		Purpose: domainotp.PurposeRegistration,
+		Email: email,
+	})
+	if err != nil {
+		return OTPChallengeState{}, mapRegistrationOTPError(err)
+	}
+	return state, nil
+}
+
 func (s *RegistrationFlowService) Resend(ctx context.Context, rawEmail string) (OTPChallengeState, error) {
 	if err := ctx.Err(); err != nil {
 		return OTPChallengeState{}, err
