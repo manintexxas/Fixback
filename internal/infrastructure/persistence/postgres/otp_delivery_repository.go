@@ -60,7 +60,14 @@ SELECT EXISTS (
 	  AND d.status = 'PROCESSING'
 	  AND d.lease_token::text = $2
 	  AND d.locked_until > clock_timestamp()
-	  AND c.status = d.expected_status
+	  AND (
+	    c.status = d.expected_status
+	    OR (
+	      d.delivery_kind = 'RESEND'
+	      AND d.expected_status = 'EXPIRED'
+	      AND c.status = 'DELIVERY_PENDING'
+	    )
+	  )
 	  AND c.code_generation = d.expected_generation
 	  AND c.code_digest IS NOT DISTINCT FROM d.expected_code_digest
 )

@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"strconv"
 	"strings"
 	"time"
@@ -49,10 +50,19 @@ func (e *DeliveryError) Error() string {
 func (e *DeliveryError) Unwrap() error { return e.Cause }
 
 func (e *DeliveryError) Temporary() bool {
-	if e.StatusCode == 0 {
+	if e.StatusCode != 0 {
+		return e.StatusCode >= 400 && e.StatusCode < 500
+	}
+	if e.Cause == nil {
+		return false
+	}
+	var networkError net.Error
+	if errors.As(e.Cause, &networkError) {
 		return true
 	}
-	return e.StatusCode >= 400 && e.StatusCode < 500
+	return errors.Is(e.Cause, io.EOF) ||
+		errors.Is(e.Cause, io.ErrUnexpectedEOF) ||
+		errors.Is(e.Cause, context.DeadlineExceeded)
 }
 
 func NewSender(config Config) (*Sender, error) {
@@ -132,7 +142,7 @@ func (s *Sender) SendOTP(ctx context.Context, recipient string, purpose domainot
 
 	client, err := smtp.NewClient(connection, s.config.Host)
 	if err != nil {
-		return &DeliveryError{Operation: "SMTP greeting", Cause: err}
+		return smtpCommandError("SMTP greeting", err)
 	}
 	defer func() { _ = client.Close() }()
 
@@ -142,7 +152,7 @@ func (s *Sender) SendOTP(ctx context.Context, recipient string, purpose domainot
 			return &DeliveryError{Operation: "STARTTLS", Cause: errors.New("server does not advertise STARTTLS")}
 		}
 		if err := client.StartTLS(tlsConfig); err != nil {
-			return &DeliveryError{Operation: "STARTTLS", Cause: err}
+			return smtpCommandError("STARTTLS", err)
 		}
 	}
 	if ctx.Err() != nil {
@@ -152,7 +162,7 @@ func (s *Sender) SendOTP(ctx context.Context, recipient string, purpose domainot
 	if s.config.Username != "" {
 		auth := smtp.PlainAuth("", s.config.Username, s.config.Password, s.config.Host)
 		if err := client.Auth(auth); err != nil {
-			return &DeliveryError{Operation: "authentication", Cause: err}
+			return smtpCommandError("authentication", err)
 		}
 	}
 
@@ -200,7 +210,7 @@ func (s *Sender) SendOTP(ctx context.Context, recipient string, purpose domainot
 }
 
 func smtpCommandError(operation string, err error) error {
-	var reply *smtp.SMTPError
+	var reply *textproto.Error
 	if errors.As(err, &reply) {
 		return &DeliveryError{StatusCode: reply.Code, Operation: operation, Cause: err}
 	}

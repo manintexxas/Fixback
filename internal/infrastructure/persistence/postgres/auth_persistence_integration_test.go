@@ -2032,3 +2032,104 @@ func TestAuthPersistenceIntegrationRecoveryCredentialUpdate(t *testing.T) {
 		t.Fatal("password recovery did not revoke the active refresh session")
 	}
 }
+
+
+// TestAuthPersistenceIntegrationExpiredResendLeaseActive ensures a resend
+// for an expired challenge remains eligible for SMTP after QueueResend moves
+// the challenge from EXPIRED to DELIVERY_PENDING.
+func TestAuthPersistenceIntegrationExpiredResendLeaseActive(t *testing.T) {
+	f := newAuthPersistenceIntegrationFixture(t)
+	email := newAuthPersistenceIntegrationEmail(t)
+	challengeID, _ := f.createInitialOTP(
+		t,
+		domainotp.PurposeRegistration,
+		email,
+		"",
+	)
+
+	initialJob := f.claimDelivery(t, challengeID)
+	f.completeDelivery(t, initialJob, 50*time.Millisecond)
+	time.Sleep(80 * time.Millisecond)
+
+	if err := f.otpChallenges.MarkExpired(
+		f.ctx,
+		challengeID,
+		1,
+		f.databaseNow(t),
+	); err != nil {
+		t.Fatalf("mark OTP challenge expired: %v", err)
+	}
+
+	expired, err := f.otpChallenges.FindByID(f.ctx, challengeID)
+	if err != nil {
+		t.Fatalf("load expired challenge: %v", err)
+	}
+	if expired.Status != domainotp.StatusExpired || len(expired.CodeDigest) != 0 {
+		t.Fatalf("expired challenge state = %q digest_len=%d", expired.Status, len(expired.CodeDigest))
+	}
+
+	now := f.databaseNow(t)
+	newDigest := authPersistenceTestDigest("expired-resend:" + challengeID)
+	delivery := domainotp.Delivery{
+		ID:                 newAuthPersistenceTestUUID(t),
+		ChallengeID:        challengeID,
+		Kind:               domainotp.DeliveryResend,
+		Status:             domainotp.DeliveryQueued,
+		Generation:         expired.CodeGeneration + 1,
+		ExpectedStatus:     domainotp.StatusExpired,
+		ExpectedGeneration: expired.CodeGeneration,
+		ExpectedCodeDigest: nil,
+		CodeDigest:         newDigest,
+		EncryptedCode:      authPersistenceTestEncryptedCode(),
+		AvailableAt:        now,
+		CreatedAt:          now,
+		UpdatedAt:          now,
+	}
+	if err := f.otpChallenges.QueueResend(
+		f.ctx,
+		appauth.OTPResendCommand{
+			ChallengeID:        challengeID,
+			ExpectedStatus:     domainotp.StatusExpired,
+			ExpectedGeneration: expired.CodeGeneration,
+			ExpectedDigest:     nil,
+			Delivery:           delivery,
+			RequestedAt:        now,
+			ResendCooldown:     time.Millisecond,
+			MaxResends:         2,
+			MaxAttempts:        5,
+		},
+	); err != nil {
+		t.Fatalf("queue resend for expired OTP: %v", err)
+	}
+
+	job := f.claimDelivery(t, challengeID)
+	if job.ExpectedStatus != domainotp.StatusExpired {
+		t.Fatalf("claimed delivery expected status = %q, want EXPIRED", job.ExpectedStatus)
+	}
+	active, err := f.otpDeliveries.IsDeliveryClaimActive(
+		f.ctx,
+		job.ID,
+		job.LeaseToken,
+	)
+	if err != nil {
+		t.Fatalf("validate claimed expired-resend lease: %v", err)
+	}
+	if !active {
+		t.Fatal("expired challenge resend lease is inactive before SMTP")
+	}
+
+	f.completeDelivery(t, job, authPersistenceTestOTPValidity)
+	updated, err := f.otpChallenges.FindByID(f.ctx, challengeID)
+	if err != nil {
+		t.Fatalf("reload resent challenge: %v", err)
+	}
+	if updated.Status != domainotp.StatusPending {
+		t.Fatalf("resent challenge status = %q, want PENDING", updated.Status)
+	}
+	if updated.CodeGeneration != expired.CodeGeneration+1 {
+		t.Fatalf("resent generation = %d, want %d", updated.CodeGeneration, expired.CodeGeneration+1)
+	}
+	if !bytes.Equal(updated.CodeDigest, newDigest) {
+		t.Fatal("expired resend did not activate the queued OTP digest")
+	}
+}

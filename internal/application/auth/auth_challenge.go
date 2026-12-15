@@ -349,7 +349,13 @@ func (s *OTPChallengeService) StartOrResume(
 	}
 
 	if found {
-		return s.stateOf(existing), nil
+		// A verified recovery challenge cannot be used to issue another grant.
+		// Starting recovery again creates a fresh OTP and atomically supersedes
+		// the previous VERIFIED challenge in CreateWithInitialDelivery.
+		if request.Purpose != domainotp.PurposeAccountRecovery ||
+			existing.Status != domainotp.StatusVerified {
+			return s.stateOf(existing), nil
+		}
 	}
 
 	now := s.now().UTC()
@@ -505,50 +511,6 @@ func (s *OTPChallengeService) GetState(
 		return OTPChallengeState{}, domainotp.ErrChallengeNotFound
 	}
 
-	return s.stateOf(challenge), nil
-}
-
-// OTPRecoveryChallengeReader is implemented by persistence adapters that
-// include the CONSUMED challenge for a recovery-grant retry.
-type OTPRecoveryChallengeReader interface {
-	FindLatestRecoveryChallenge(
-		ctx context.Context,
-		purpose domainotp.Purpose,
-		email string,
-		userID string,
-	) (domainotp.Challenge, bool, error)
-}
-
-// GetRecoveryState includes CONSUMED challenges so a client can retry grant
-// issuance when the previous HTTP response was lost after commit.
-func (s *OTPChallengeService) GetRecoveryState(
-	ctx context.Context,
-	request OTPChallengeIdentity,
-) (OTPChallengeState, error) {
-	if err := ctx.Err(); err != nil {
-		return OTPChallengeState{}, err
-	}
-	if request.Purpose != domainotp.PurposeAccountRecovery {
-		return OTPChallengeState{}, domainotp.ErrInvalidChallengeRequest
-	}
-	if err := validateOTPIdentity(request); err != nil {
-		return OTPChallengeState{}, err
-	}
-	reader, ok := s.repository.(OTPRecoveryChallengeReader)
-	if !ok {
-		return OTPChallengeState{}, domainotp.ErrChallengeUnavailable
-	}
-	challenge, found, err := reader.FindLatestRecoveryChallenge(
-		ctx, request.Purpose, request.Email, request.UserID,
-	)
-	if err != nil {
-		return OTPChallengeState{}, s.repositoryError(
-			ctx, "auth.otp.recovery_state_load_failed", request.Purpose, err,
-		)
-	}
-	if !found {
-		return OTPChallengeState{}, domainotp.ErrChallengeNotFound
-	}
 	return s.stateOf(challenge), nil
 }
 

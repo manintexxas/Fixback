@@ -7,9 +7,10 @@ import 'recovery_models.dart';
 
 class AuthRepository {
   AuthRepository({
-    required this._apiClient,
-    required this._secureStorage,
-  });
+    required ApiClient apiClient,
+    required FlutterSecureStorage secureStorage,
+  }) : _apiClient = apiClient,
+       _secureStorage = secureStorage;
 
   static const String _sessionStorageKey = 'fixback.auth.session.v1';
 
@@ -163,8 +164,14 @@ class AuthRepository {
       final challenge = Map<String, dynamic>.from(challengeValue);
       final rawCooldown = challenge['resend_cooldown_seconds'];
       final seconds = rawCooldown is num ? rawCooldown.toInt() : 30;
+      final configuredCooldown = Duration(
+        seconds: seconds.clamp(1, 3600).toInt(),
+      );
       return ForgotAccountCheckResult.accountFound(
-        initialCooldown: Duration(seconds: seconds.clamp(1, 3600).toInt()),
+        initialCooldown: _readResendCooldown(
+          challenge,
+          fallback: configuredCooldown,
+        ),
       );
     } on ApiException catch (error) {
       if (error.isRateLimited) {
@@ -269,11 +276,14 @@ class AuthRepository {
   }
 
   Duration _retryAfter(ApiException error) {
-    final seconds = (error.retryAfterSeconds ?? 30).clamp(1, 86400);
+    final seconds = (error.retryAfterSeconds ?? 30).clamp(1, 86400).toInt();
     return Duration(seconds: seconds);
   }
 
-  Duration _readResendCooldown(Map<String, dynamic> data) {
+  Duration _readResendCooldown(
+    Map<String, dynamic> data, {
+    Duration fallback = const Duration(seconds: 30),
+  }) {
     final rawNow = data['server_now'];
     final rawNext = data['resend_available_at'];
     if (rawNow is String && rawNext is String) {
@@ -281,12 +291,10 @@ class AuthRepository {
       final availableAt = DateTime.tryParse(rawNext);
       if (serverNow != null && availableAt != null) {
         final remaining = availableAt.difference(serverNow);
-        if (remaining > Duration.zero) {
-          return remaining;
-        }
+        return remaining > Duration.zero ? remaining : Duration.zero;
       }
     }
-    return const Duration(seconds: 30);
+    return fallback;
   }
 
   Future<AuthSession?> _readSession() async {

@@ -100,40 +100,6 @@ LIMIT 1
 	return challenge, true, nil
 }
 
-// FindLatestRecoveryChallenge includes CONSUMED for the narrow grant retry
-// path. Normal OTP start/resume continues to exclude consumed challenges.
-func (r *OTPChallengeRepository) FindLatestRecoveryChallenge(
-	ctx context.Context,
-	purpose domainotp.Purpose,
-	email string,
-	userID string,
-) (domainotp.Challenge, bool, error) {
-	if err := r.validate(); err != nil {
-		return domainotp.Challenge{}, false, err
-	}
-	if purpose != domainotp.PurposeAccountRecovery || email == "" || userID == "" {
-		return domainotp.Challenge{}, false, domainotp.ErrInvalidChallengeRequest
-	}
-	const query = otpChallengeSelect + `
-WHERE c.purpose = $1
-  AND c.email = $2
-  AND c.user_id = $3::uuid
-  AND c.status <> 'SUPERSEDED'
-ORDER BY c.created_at DESC, c.id DESC
-LIMIT 1
-`
-	challenge, err := scanOTPChallenge(r.pool.QueryRow(ctx, query, purpose, email, userID))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domainotp.Challenge{}, false, nil
-	}
-	if err != nil {
-		return domainotp.Challenge{}, false, mapOTPPostgresError(
-			fmt.Errorf("find latest recovery OTP challenge including consumed state: %w", err),
-		)
-	}
-	return challenge, true, nil
-}
-
 func (r *OTPChallengeRepository) FindByID(
 	ctx context.Context,
 	challengeID string,
@@ -181,6 +147,34 @@ func (r *OTPChallengeRepository) CreateWithInitialDelivery(
 		return fmt.Errorf("begin initial OTP transaction: %w", err)
 	}
 	defer rollbackOTPTransaction(ctx, tx)
+
+	// A previously verified recovery challenge cannot be resumed to mint a
+	// grant without another OTP. Retire it in the same transaction that
+	// creates the replacement challenge, preserving the active-identity index.
+	if challenge.Purpose == domainotp.PurposeAccountRecovery {
+		_, err = tx.Exec(
+			ctx,
+			`
+UPDATE public.auth_email_otp_challenges
+SET
+	status = 'SUPERSEDED',
+	code_digest = NULL,
+	updated_at = $3
+WHERE purpose = 'ACCOUNT_RECOVERY'
+  AND email = $1
+  AND user_id = $2::uuid
+  AND status = 'VERIFIED'
+`,
+			challenge.Email,
+			challenge.UserID,
+			challenge.UpdatedAt,
+		)
+		if err != nil {
+			return mapOTPPostgresError(
+				fmt.Errorf("supersede previously verified recovery challenge: %w", err),
+			)
+		}
+	}
 
 	const insertChallenge = `
 INSERT INTO public.auth_email_otp_challenges (

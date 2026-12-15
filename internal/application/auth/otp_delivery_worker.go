@@ -207,8 +207,9 @@ func isTemporaryOTPDeliveryError(err error) bool {
 	if errors.As(err, &networkError) {
 		return true
 	}
-	// Unknown sender errors may represent transient transport failure.
-	return true
+	// Unknown validation/configuration errors are permanent. Retry only
+	// errors explicitly classified by the transport or a net.Error.
+	return false
 }
 
 func sleepContext(ctx context.Context, duration time.Duration) bool {
