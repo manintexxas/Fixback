@@ -25,7 +25,7 @@ class ForgotAccountCheckResult {
 
 enum ForgotAccountCheckStatus { accountFound, accountNotFound, rateLimited }
 
-enum AuthOtpVerificationStatus { verified, invalid, expired, rateLimited }
+enum AuthOtpVerificationStatus { verified, invalid, expired, rateLimited, deliveryPending }
 
 class AuthOtpVerificationResult {
   const AuthOtpVerificationResult._(
@@ -43,6 +43,9 @@ class AuthOtpVerificationResult {
   const AuthOtpVerificationResult.invalid()
       : this._(AuthOtpVerificationStatus.invalid);
 
+  const AuthOtpVerificationResult.deliveryPending()
+      : this._(AuthOtpVerificationStatus.deliveryPending);
+
   const AuthOtpVerificationResult.expired()
       : this._(AuthOtpVerificationStatus.expired);
 
@@ -58,15 +61,19 @@ class AuthOtpVerificationResult {
 }
 
 class AuthOtpResendResult {
-  const AuthOtpResendResult.sent({required this.cooldown})
-      : rateLimited = false,
-        retryAfter = Duration.zero;
+  const AuthOtpResendResult.sent({
+    required this.cooldown,
+    this.deliveryPending = false,
+  }) : rateLimited = false,
+       retryAfter = Duration.zero;
 
   const AuthOtpResendResult.rateLimited({required this.retryAfter})
       : rateLimited = true,
-        cooldown = Duration.zero;
+        cooldown = Duration.zero,
+        deliveryPending = false;
 
   final bool rateLimited;
   final Duration cooldown;
   final Duration retryAfter;
+  final bool deliveryPending;
 }
