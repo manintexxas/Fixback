@@ -199,7 +199,9 @@ class _MapsPageState extends State<MapsPage> {
           const Positioned(
             left: FixbackSizes.space4,
             right: FixbackSizes.space4,
-            bottom: FixbackSizes.space3,
+            bottom: FixbackSizes.space8 +
+                FixbackSizes.space5 +
+                MediaQuery.viewPaddingOf(context).bottom,
             child: _LocationDetailsSheet(),
           ),
         ],
