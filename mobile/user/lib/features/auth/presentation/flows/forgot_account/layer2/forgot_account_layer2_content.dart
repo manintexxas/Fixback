@@ -111,6 +111,9 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
   bool _deliveryFailed = false;
   DateTime? _resendDeadline;
   DateTime? _deliveryRetryDeadline;
+  DateTime? _rateLimitDeadline;
+  bool _resendLimitReached = false;
+  bool _challengeLocked = false;
 
   String _lastCode = '';
   String _displayedCode = '';
@@ -140,8 +143,11 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
   bool get _canResend {
     return !_isBusy &&
         !_deliveryPending &&
+        !_resendLimitReached &&
+        !_challengeLocked &&
         _remainingResendSeconds <= 0 &&
-        _remainingDeliveryRetrySeconds <= 0;
+        _remainingDeliveryRetrySeconds <= 0 &&
+        _remainingRateLimitSeconds <= 0;
   }
 
   int get _remainingResendSeconds {
@@ -158,6 +164,14 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
 
   int get _remainingDeliveryRetrySeconds {
     final deadline = _deliveryRetryDeadline;
+    if (deadline == null) return 0;
+    final remaining = deadline.difference(DateTime.now());
+    if (remaining <= Duration.zero) return 0;
+    return (remaining.inMilliseconds / 1000).ceil();
+  }
+
+  int get _remainingRateLimitSeconds {
+    final deadline = _rateLimitDeadline;
     if (deadline == null) return 0;
     final remaining = deadline.difference(DateTime.now());
     if (remaining <= Duration.zero) return 0;
@@ -236,6 +250,7 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _codeFocusNode.requestFocus();
+        unawaited(_refreshDeliveryStatus(force: true));
       }
     });
   }
@@ -264,7 +279,8 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
 
     if (!mounted ||
         (_remainingResendSeconds <= 0 &&
-            _remainingDeliveryRetrySeconds <= 0)) {
+            _remainingDeliveryRetrySeconds <= 0 &&
+            _remainingRateLimitSeconds <= 0)) {
       return;
     }
 
@@ -277,15 +293,22 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
       final retryExpired =
           _deliveryRetryDeadline != null &&
           _remainingDeliveryRetrySeconds <= 0;
+      final rateLimitExpired =
+          _rateLimitDeadline != null && _remainingRateLimitSeconds <= 0;
       setState(() {
         if (retryExpired) {
           _deliveryRetryDeadline = null;
           _statusMessage = 'Email delivery failed. You can retry now.';
         }
+        if (rateLimitExpired) {
+          _rateLimitDeadline = null;
+          _statusMessage = 'You can request another code now.';
+        }
       });
 
       if (_remainingResendSeconds <= 0 &&
-          _remainingDeliveryRetrySeconds <= 0) {
+          _remainingDeliveryRetrySeconds <= 0 &&
+          _remainingRateLimitSeconds <= 0) {
         timer.cancel();
         _resendTimer = null;
       }
@@ -303,8 +326,10 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
     );
   }
 
-  Future<void> _refreshDeliveryStatus() async {
-    if (!mounted || !_deliveryPending || _isPollingDeliveryStatus) return;
+  Future<void> _refreshDeliveryStatus({bool force = false}) async {
+    if (!mounted || (!force && !_deliveryPending) || _isPollingDeliveryStatus) {
+      return;
+    }
     _isPollingDeliveryStatus = true;
     try {
       final state = await widget.loadOtpState(widget.email).timeout(_requestTimeout);
@@ -314,6 +339,8 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
       setState(() {
         _deliveryPending = state.deliveryPending;
         _deliveryFailed = state.deliveryFailed;
+        _resendLimitReached = state.resendLimitReached;
+        _challengeLocked = state.challengeLocked;
         _resendDeadline = state.deliveryPending || state.deliveryFailed ||
                 state.cooldown <= Duration.zero
             ? null
@@ -326,6 +353,10 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
           _statusMessage = 'Your recovery code is being prepared for delivery.';
         } else if (state.deliveryFailed) {
           _statusMessage = 'Email delivery failed. You can retry when delivery becomes available.';
+        } else if (state.challengeLocked) {
+          _statusMessage = 'Verification is locked for this code. Request a new challenge to continue.';
+        } else if (state.resendLimitReached) {
+          _statusMessage = 'You have reached the resend limit for this code.';
         } else {
           _statusMessage = 'Your recovery code has been sent.';
         }
@@ -334,8 +365,10 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
       if (!_deliveryPending) {
         _deliveryStatusTimer?.cancel();
         _deliveryStatusTimer = null;
-        _startResendTicker();
+      } else {
+        _startDeliveryStatusPolling();
       }
+      _startResendTicker();
     } catch (_) {
       // Keep resend locked until a server read confirms delivery.
     } finally {
@@ -682,14 +715,29 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
     if (!mounted) return;
 
     if (result.rateLimited) {
+      final retryAfter = result.retryAfter > Duration.zero
+          ? result.retryAfter
+          : const Duration(seconds: 30);
       setState(() {
         _isResending = false;
-        // User rate limits are handled by the dedicated modal, not the
-        // separate OTP delivery retry state.
+        _rateLimitDeadline = DateTime.now().add(retryAfter);
+        _statusMessage = 'Too many code requests. Please wait before trying again.';
       });
+      _startResendTicker();
 
-      await _showResendRateLimitDialog(result.retryAfter);
+      await _showResendRateLimitDialog(retryAfter);
+      return;
+    }
 
+    if (result.resendLimitReached || result.challengeLocked) {
+      setState(() {
+        _isResending = false;
+        _resendLimitReached = result.resendLimitReached;
+        _challengeLocked = result.challengeLocked;
+        _statusMessage = result.challengeLocked
+            ? 'Verification is locked for this code. Request a new challenge to continue.'
+            : 'You have reached the resend limit for this code.';
+      });
       return;
     }
 
@@ -701,6 +749,9 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
       _errorMessage = null;
       _deliveryPending = result.deliveryPending;
       _deliveryFailed = result.deliveryFailed;
+      _resendLimitReached = result.resendLimitReached;
+      _challengeLocked = result.challengeLocked;
+      _rateLimitDeadline = null;
       if (result.deliveryPending) {
         _statusMessage = 'Your recovery code is being prepared for delivery.';
         _resendDeadline = null;
@@ -1008,6 +1059,24 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
       );
     }
 
+    if (_resendLimitReached || _challengeLocked) {
+      return TextButton(
+        onPressed: null,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 40),
+          padding: const EdgeInsets.symmetric(horizontal: FixbackSizes.space2),
+        ),
+        child: Text(
+          _challengeLocked ? 'VERIFICATION LOCKED' : 'RESEND LIMIT REACHED',
+          style: FixbackTypography.labelSmallStyle.copyWith(
+            color: colors.textSecondary,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.45,
+          ),
+        ),
+      );
+    }
+
     if (_deliveryPending) {
       return TextButton(
         onPressed: null,
@@ -1037,6 +1106,22 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
           label: 'RESEND IN',
           seconds: remaining,
           timerColor: colors.info,
+        ),
+      );
+    }
+
+    final rateLimitRemaining = _remainingRateLimitSeconds;
+    if (rateLimitRemaining > 0) {
+      return TextButton(
+        onPressed: null,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 40),
+          padding: const EdgeInsets.symmetric(horizontal: FixbackSizes.space2),
+        ),
+        child: AuthCountdownLabel(
+          label: 'TRY AGAIN IN',
+          seconds: rateLimitRemaining,
+          timerColor: colors.warning,
         ),
       );
     }
