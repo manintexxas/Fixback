@@ -16,6 +16,7 @@ type AuthConfig struct {
  OTPDeliveryEncryptionKey []byte
  OTPDeliveryEncryptionKeyID string
  AccountRecoveryGrantHMACKey []byte
+ RegistrationGrantHMACKey []byte
 }
 
 func loadAuthConfig() (AuthConfig, error) {
@@ -29,6 +30,8 @@ func loadAuthConfig() (AuthConfig, error) {
  if err != nil { return AuthConfig{}, err }
  recoveryGrantKey, err := readBase64Secret("AUTH_ACCOUNT_RECOVERY_GRANT_HMAC_KEY")
  if err != nil { return AuthConfig{}, err }
+ registrationGrantKey, err := readBase64Secret("AUTH_REGISTRATION_GRANT_HMAC_KEY")
+ if err != nil { return AuthConfig{}, err }
 
  return AuthConfig{
   JWTSigningKey: jwtKey,
@@ -37,6 +40,7 @@ func loadAuthConfig() (AuthConfig, error) {
   OTPDeliveryEncryptionKey: otpDeliveryKey,
   OTPDeliveryEncryptionKeyID: strings.TrimSpace(os.Getenv("AUTH_OTP_DELIVERY_ENCRYPTION_KEY_ID")),
   AccountRecoveryGrantHMACKey: recoveryGrantKey,
+  RegistrationGrantHMACKey: registrationGrantKey,
  }, nil
 }
 
@@ -66,11 +70,14 @@ func (c AuthConfig) ValidateRecovery() error {
  if len(c.AccountRecoveryGrantHMACKey) < 32 {
   return errors.New("AUTH_ACCOUNT_RECOVERY_GRANT_HMAC_KEY must decode to at least 32 bytes")
  }
- keys := [][]byte{c.JWTSigningKey, c.RefreshTokenPepper, c.OTPHMACKey, c.OTPDeliveryEncryptionKey, c.AccountRecoveryGrantHMACKey}
+ if len(c.RegistrationGrantHMACKey) < 32 {
+  return errors.New("AUTH_REGISTRATION_GRANT_HMAC_KEY must decode to at least 32 bytes")
+ }
+ keys := [][]byte{c.JWTSigningKey, c.RefreshTokenPepper, c.OTPHMACKey, c.OTPDeliveryEncryptionKey, c.AccountRecoveryGrantHMACKey, c.RegistrationGrantHMACKey}
  for i := range keys {
   for j := i + 1; j < len(keys); j++ {
    if len(keys[i]) == len(keys[j]) && subtle.ConstantTimeCompare(keys[i], keys[j]) == 1 {
-    return errors.New("authentication, OTP, encryption, and recovery secrets must be independent")
+    return errors.New("authentication, OTP, encryption, account recovery, and registration secrets must be independent")
    }
   }
  }
