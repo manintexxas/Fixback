@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
+import 'package:user/features/auth/data/recovery_models.dart';
+
 import 'package:user/features/auth/presentation/shared/widgets/auth_anchored_dialog.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_brand_header.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_countdown_display.dart';
