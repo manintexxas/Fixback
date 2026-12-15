@@ -14,8 +14,7 @@ extension _AuthCoordinatorRegistrationHandlers on _AuthCoordinatorState {
 
     _registrationEmail = '';
     _registrationUsername = '';
-
-    AuthDebugFixture.resetRegistration();
+    _registrationGrant = '';
 
     _setCoordinatorState(() {
       _authView = _AuthView.registration;
@@ -29,8 +28,7 @@ extension _AuthCoordinatorRegistrationHandlers on _AuthCoordinatorState {
 
     _registrationEmail = '';
     _registrationUsername = '';
-
-    AuthDebugFixture.resetRegistration();
+    _registrationGrant = '';
 
     _setCoordinatorState(() {
       _authView = _AuthView.login;
@@ -45,11 +43,13 @@ extension _AuthCoordinatorRegistrationHandlers on _AuthCoordinatorState {
     _registrationUsername = username;
   }
 
-  void _handleRegistrationContinue(String email) {
+  void _handleRegistrationContinue(String email, Duration initialCooldown) {
     _dismissNotification();
 
     _setCoordinatorState(() {
       _registrationEmail = email.trim().toLowerCase();
+      _registrationInitialCooldown = initialCooldown;
+      _registrationGrant = '';
       _authView = _AuthView.registrationVerification;
     });
   }
@@ -69,22 +69,32 @@ extension _AuthCoordinatorRegistrationHandlers on _AuthCoordinatorState {
   void _handleRegistrationDiscard() {
     _dismissNotification();
 
-    AuthDebugFixture.resetRegistration();
-
     _registrationEmail = '';
     _registrationUsername = '';
+    _registrationGrant = '';
 
     _setCoordinatorState(() {
       _authView = _AuthView.login;
     });
   }
 
-  void _handleRegistrationVerified() {
+  void _handleRegistrationVerified(String registrationGrant) {
     if (_authView != _AuthView.registrationVerification) {
       return;
     }
 
+    final normalizedGrant = registrationGrant.trim();
+    if (normalizedGrant.isEmpty) {
+      _showNotification(
+        title: 'Registration unavailable',
+        message: 'We could not verify this registration. Please try again.',
+        tone: AuthNotificationTone.error,
+      );
+      return;
+    }
+
     _dismissNotification();
+    _registrationGrant = normalizedGrant;
 
     _setCoordinatorState(() {
       _authView = _AuthView.registrationDetails;
@@ -99,8 +109,7 @@ extension _AuthCoordinatorRegistrationHandlers on _AuthCoordinatorState {
     _dismissNotification();
 
     _registrationEmail = '';
-
-    AuthDebugFixture.resetRegistration();
+    _registrationGrant = '';
 
     _setCoordinatorState(() {
       _authView = _AuthView.registration;
@@ -113,8 +122,6 @@ extension _AuthCoordinatorRegistrationHandlers on _AuthCoordinatorState {
     }
 
     _dismissNotification();
-
-    AuthDebugFixture.resetRegistration();
 
     _setCoordinatorState(() {
       _authView = _AuthView.registrationVerification;
@@ -136,12 +143,9 @@ extension _AuthCoordinatorRegistrationHandlers on _AuthCoordinatorState {
       throw StateError('The authentication service is not configured.');
     }
 
-    if (kDebugMode && _coordinatorWidget.registrationAccountCreator == null) {
-      controller.completeDebugRegistration();
-      return;
+    if (controller.status != AuthStatus.signedIn) {
+      await controller.restoreSession();
     }
-
-    await controller.restoreSession();
 
     if (controller.status != AuthStatus.signedIn) {
       throw StateError('The registration session could not be restored.');
