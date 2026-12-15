@@ -57,12 +57,16 @@ The test contract is versioned and intentionally explicit:
 
 | Operation | Request | Expected success | Expected rejection |
 |---|---|---|---|
-| Login | `POST /v1/auth/login`, JSON `{username,password}` | `200`, `data.access_token`, `data.refresh_token`, `data.token_type`, `data.expires_in` | `400` malformed input, `401` invalid credentials, `429` limited with `Retry-After`, `503` unavailable, `504` request timeout |
+| Login | `POST /v1/auth/login`, JSON `{username,password,remember_me}` | `200`, `data.access_token`, `data.refresh_token`, `data.token_type`, `data.expires_in` | `400` malformed input, `401` invalid credentials, `429` limited with `Retry-After`, `503` unavailable, `504` request timeout |
 | Refresh | `POST /v1/auth/refresh`, JSON `{refresh_token}` | `200` with a new token pair | `400` malformed/empty input, `401` invalid/replayed/revoked token, `503` unavailable |
 | Logout | `POST /v1/auth/logout`, JSON `{refresh_token}` | `204` | `400` malformed/empty input, `503` unavailable |
 | Logout all | `POST /v1/auth/logout-all`, bearer access token | `204` | `401` missing/invalid access token, `503` unavailable |
 
 A successful response is expected to use a JSON `data` envelope. If the public API contract is deliberately changed, update `REQUIREMENTS.md` and this contract before changing the tests.
+
+### Remember Me policy
+
+`remember_me=false` creates a refresh session with the standard 24-hour default lifetime. `remember_me=true` creates a refresh session with the 30-day default lifetime. Both use secure client-side refresh-token storage. Access-token TTL is unchanged, and refresh-token rotation preserves the session's original absolute expiry. The server enforces the expiry in PostgreSQL; the client checkbox is not the security boundary.
 
 ## 6. Required test fixture
 
