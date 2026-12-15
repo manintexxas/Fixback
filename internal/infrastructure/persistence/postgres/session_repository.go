@@ -159,7 +159,7 @@ func (r *SessionRepository) Rotate(
 			revoked_at,
 			revocation_reason,
 			expires_at
-		 FROM public.refresh_sessions/
+		 FROM public.refresh_sessions
 		 WHERE token_hash = $1
 		 FOR UPDATE`,
 		currentTokenHash,
