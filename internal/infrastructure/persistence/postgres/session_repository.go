@@ -61,13 +61,15 @@ func (r *SessionRepository) Create(
 			family_id,
 			generation,
 			token_hash,
-			created_at
-		) VALUES ($1, $2, $3, 0, $4, $5)`,
+			created_at,
+			expires_at
+		) VALUES ($1, $2, $3, 0, $4, $5, $6)`,
 		record.ID,
 		record.UserID,
 		record.FamilyID,
 		record.TokenHash,
 		record.CreatedAt,
+		record.ExpiresAt,
 	)
 	if err != nil {
 		return fmt.Errorf("insert refresh session: %w", err)
@@ -145,6 +147,7 @@ func (r *SessionRepository) Rotate(
 		generation       int32
 		revokedAt        sql.NullTime
 		revocationReason sql.NullString
+		expiresAt        time.Time
 	)
 
 	err = tx.QueryRow(
@@ -154,8 +157,9 @@ func (r *SessionRepository) Rotate(
 			family_id::text,
 			generation,
 			revoked_at,
-			revocation_reason
-		 FROM public.refresh_sessions
+			revocation_reason,
+			expires_at
+		 FROM public.refresh_sessions/
 		 WHERE token_hash = $1
 		 FOR UPDATE`,
 		currentTokenHash,
@@ -165,6 +169,7 @@ func (r *SessionRepository) Rotate(
 		&generation,
 		&revokedAt,
 		&revocationReason,
+		&expiresAt,
 	)
 
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -175,8 +180,9 @@ func (r *SessionRepository) Rotate(
 	}
 
 	identity := appauth.RotationIdentity{
-		UserID:   userID,
-		FamilyID: familyID,
+		UserID:    userID,
+		FamilyID:  familyID,
+		ExpiresAt: expiresAt,
 	}
 
 	if errors.Is(accountErr, pgx.ErrNoRows) || (accountErr == nil && status != "ACTIVE") {
@@ -249,6 +255,23 @@ func (r *SessionRepository) Rotate(
 		return identity, appauth.ErrInvalidRefreshToken
 	}
 
+	if !now.Before(expiresAt) {
+		_, updateErr := tx.Exec(ctx, `
+UPDATE public.refresh_sessions
+SET revoked_at = $2,
+    revocation_reason = 'EXPIRED'
+WHERE id = $1
+  AND revoked_at IS NULL
+`, currentID, now)
+		if updateErr != nil {
+			return identity, fmt.Errorf("revoke expired refresh session: %w", updateErr)
+		}
+		if commitErr := tx.Commit(ctx); commitErr != nil {
+			return identity, fmt.Errorf("commit expired refresh session: %w", commitErr)
+		}
+		return identity, appauth.ErrInvalidRefreshToken
+	}
+
 	if generation == int32(^uint32(0)>>1) {
 		return identity, errors.New("refresh session generation is exhausted")
 	}
@@ -283,14 +306,16 @@ func (r *SessionRepository) Rotate(
 			family_id,
 			generation,
 			token_hash,
-			created_at
-		) VALUES ($1, $2, $3, $4, $5, $6)`,
+			created_at,
+			expires_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 		nextID,
 		userID,
 		familyID,
 		generation+1,
 		nextTokenHash,
 		now,
+		expiresAt,
 	)
 	if err != nil {
 		return identity, fmt.Errorf("insert rotated refresh token: %w", err)
