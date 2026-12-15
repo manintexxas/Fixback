@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"log/slog"
-	"strings"
 	"time"
 
 	"FB/internal/domain/identity"
@@ -14,22 +13,49 @@ import (
 )
 
 type OTPChallengeRepository interface {
-	// Create inserts a new challenge.
+	// FindLatestByIdentity returns the latest reusable challenge for
+	// this identity. CONSUMED and SUPERSEDED records are excluded.
 	//
-	// The database active-challenge unique index must reject a second
-	// PENDING or VERIFIED challenge for the same purpose and email.
-	Create(
+	// The query must match:
+	//   REGISTRATION: purpose + email + user_id IS NULL
+	//   RECOVERY: purpose + email + server-resolved user_id
+	//
+	// It must also return the currently active outbox delivery, if any.
+	FindLatestByIdentity(
 		ctx context.Context,
-		challenge domainotp.Challenge,
-	) error
+		purpose domainotp.Purpose,
+		email string,
+		userID string,
+	) (domainotp.Challenge, bool, error)
 
 	FindByID(
 		ctx context.Context,
 		challengeID string,
 	) (domainotp.Challenge, error)
 
-	// MarkExpired atomically transitions an expired PENDING challenge
-	// to EXPIRED and clears its digest.
+	// Creates the challenge and initial outbox row in one transaction.
+	// The challenge starts in DELIVERY_PENDING with no active digest,
+	// last_sent_at, or expires_at.
+	CreateWithInitialDelivery(
+		ctx context.Context,
+		challenge domainotp.Challenge,
+		delivery domainotp.Delivery,
+	) error
+
+	// Creates a resend outbox row atomically with the challenge check.
+	//
+	// For PENDING, the currently delivered OTP remains active.
+	// For EXPIRED, the challenge transitions to DELIVERY_PENDING.
+	// Cooldown, resend limit, attempt limit, current generation,
+	// expected digest, and active outbox uniqueness must be checked
+	// inside the same database transaction.
+	QueueResend(
+		ctx context.Context,
+		command OTPResendCommand,
+	) error
+
+	// MarkExpired must not expire a challenge while an active resend
+	// delivery exists. It clears the digest when expiration is applied.
 	MarkExpired(
 		ctx context.Context,
 		challengeID string,
@@ -37,19 +63,20 @@ type OTPChallengeRepository interface {
 		now time.Time,
 	) error
 
-	// RecordFailedAttempt must atomically increment attempt_count.
-	// It must transition the challenge to LOCKED and clear code_digest
-	// when the new count reaches maxAttempts.
+	// Atomically increments attempt_count. When the limit is reached,
+	// transitions to LOCKED and clears code_digest.
 	RecordFailedAttempt(
 		ctx context.Context,
 		challengeID string,
 		expectedGeneration int64,
+		expectedDigest []byte,
 		maxAttempts int,
 		now time.Time,
 	) (locked bool, err error)
 
-	// MarkVerified must conditionally transition PENDING to VERIFIED.
-	// It must check generation, expiry, status, and expectedDigest.
+	// Atomically changes PENDING to VERIFIED and clears code_digest.
+	// It must compare expected generation and digest.
+	// It must cancel queued outbox work for this challenge.
 	MarkVerified(
 		ctx context.Context,
 		challengeID string,
@@ -58,42 +85,27 @@ type OTPChallengeRepository interface {
 		now time.Time,
 	) error
 
-	// Rotate must atomically:
-	//   - verify the old status, generation, and digest,
-	//   - verify cooldown and resend/attempt limits,
-	//   - replace the digest,
-	//   - increment resend_count and code_generation exactly once,
-	//   - preserve attempt_count,
-	//   - return the challenge to PENDING.
-	Rotate(
+	// Requeues the latest FAILED delivery for an explicit user retry.
+	// It reuses the same encrypted OTP, digest, and generation.
+	// It must not increment challenge resend_count or code_generation.
+	RequeueFailedDelivery(
 		ctx context.Context,
-		command OTPChallengeRotation,
-	) error
-
-	// ConsumeVerified must transition VERIFIED to CONSUMED.
-	//
-	// Batch 2C must make this operation transaction-compatible with
-	// Registration Grant or Recovery Grant creation. Do not create a
-	// grant and consume its challenge in separate independent commits.
-	ConsumeVerified(
-		ctx context.Context,
-		verified domainotp.VerifiedChallenge,
-		consumedAt time.Time,
+		challengeID string,
+		expectedDeliveryGeneration int64,
+		now time.Time,
 	) error
 }
 
-type OTPChallengeRotation struct {
+type OTPResendCommand struct {
 	ChallengeID string
 
-	ExpectedGeneration int64
 	ExpectedStatus     domainotp.Status
+	ExpectedGeneration int64
 	ExpectedDigest     []byte
 
-	NextDigest []byte
+	Delivery domainotp.Delivery
 
-	SentAt    time.Time
-	ExpiresAt time.Time
-
+	RequestedAt    time.Time
 	ResendCooldown time.Duration
 	MaxResends     int
 	MaxAttempts    int
@@ -103,6 +115,52 @@ type OTPCodeManager interface {
 	Generate() (string, error)
 	Digest(challenge domainotp.Challenge, code string) ([]byte, error)
 	Matches(challenge domainotp.Challenge, code string) bool
+}
+
+// Implemented by the infrastructure security adapter.
+// The encryption key must be separate from the HMAC key.
+type OTPDeliveryProtector interface {
+	Encrypt(
+		challenge domainotp.Challenge,
+		generation int64,
+		code string,
+	) (domainotp.EncryptedCode, error)
+}
+
+// Worker-side repository contract for Batch 2C.
+//
+// Completion must update the challenge and outbox record in one
+// transaction. Retry and failure operations must validate the lease.
+type OTPDeliveryWorkerRepository interface {
+	ClaimNextDelivery(
+		ctx context.Context,
+		now time.Time,
+		leaseDuration time.Duration,
+	) (domainotp.DeliveryJob, bool, error)
+
+	CompleteDelivery(
+		ctx context.Context,
+		completion domainotp.DeliveryCompletion,
+	) error
+
+	RetryDelivery(
+		ctx context.Context,
+		retry domainotp.DeliveryRetry,
+	) error
+
+	FailDelivery(
+		ctx context.Context,
+		failure domainotp.DeliveryFailure,
+	) error
+}
+
+type OTPEmailSender interface {
+	SendOTP(
+		ctx context.Context,
+		email string,
+		purpose domainotp.Purpose,
+		code string,
+	) error
 }
 
 type OTPChallengeConfig struct {
@@ -116,15 +174,12 @@ func (c OTPChallengeConfig) Validate() error {
 	if c.CodeTTL <= 0 {
 		return errors.New("OTP code TTL must be greater than zero")
 	}
-
 	if c.MaxAttempts <= 0 {
 		return errors.New("OTP maximum attempts must be greater than zero")
 	}
-
 	if c.ResendCooldown <= 0 {
 		return errors.New("OTP resend cooldown must be greater than zero")
 	}
-
 	if c.MaxResends < 0 {
 		return errors.New("OTP maximum resends cannot be negative")
 	}
@@ -132,28 +187,37 @@ func (c OTPChallengeConfig) Validate() error {
 	return nil
 }
 
-type IssueOTPRequest struct {
+type OTPChallengeIdentity struct {
 	Purpose domainotp.Purpose
 	Email   string
 
-	// UserID must come from a server-side account lookup.
-	// Never populate this field directly from an HTTP request.
+	// For ACCOUNT_RECOVERY this must be resolved by the backend.
+	// Never accept an arbitrary user ID directly from the client.
 	UserID string
 }
 
-type IssuedOTP struct {
+type OTPChallengeState struct {
 	ChallengeID string            `json:"challenge_id"`
 	Purpose     domainotp.Purpose `json:"purpose"`
-	ExpiresAt   time.Time         `json:"expires_at"`
+	Status      domainotp.Status  `json:"status"`
 
-	// Code is intended only for the internal email delivery flow.
-	// It must never be included in an HTTP response or application log.
-	Code string `json:"-"`
+	DeliveryPending bool                     `json:"delivery_pending"`
+	DeliveryKind    domainotp.DeliveryKind   `json:"delivery_kind,omitempty"`
+	DeliveryStatus  domainotp.DeliveryStatus `json:"delivery_status,omitempty"`
+
+	CountdownStarted  bool       `json:"countdown_started"`
+	LastSentAt        *time.Time `json:"last_sent_at,omitempty"`
+	ExpiresAt         *time.Time `json:"expires_at,omitempty"`
+	ResendAvailableAt *time.Time `json:"resend_available_at,omitempty"`
+
+	AttemptsRemaining int `json:"attempts_remaining"`
+	ResendsRemaining  int `json:"resends_remaining"`
 }
 
 type OTPChallengeService struct {
 	repository OTPChallengeRepository
 	codes      OTPCodeManager
+	protector  OTPDeliveryProtector
 	config     OTPChallengeConfig
 	logger     *slog.Logger
 	now        func() time.Time
@@ -162,21 +226,22 @@ type OTPChallengeService struct {
 func NewOTPChallengeService(
 	repository OTPChallengeRepository,
 	codes OTPCodeManager,
+	protector OTPDeliveryProtector,
 	config OTPChallengeConfig,
 	logger *slog.Logger,
 ) (*OTPChallengeService, error) {
 	if repository == nil {
 		return nil, errors.New("OTP challenge repository is required")
 	}
-
 	if codes == nil {
 		return nil, errors.New("OTP code manager is required")
 	}
-
+	if protector == nil {
+		return nil, errors.New("OTP delivery protector is required")
+	}
 	if err := config.Validate(); err != nil {
 		return nil, err
 	}
-
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -184,56 +249,67 @@ func NewOTPChallengeService(
 	return &OTPChallengeService{
 		repository: repository,
 		codes:      codes,
+		protector:  protector,
 		config:     config,
 		logger:     logger,
 		now:        time.Now,
 	}, nil
 }
 
-// Issue creates the initial OTP challenge.
+// StartOrResume either returns the latest challenge state or creates
+// exactly one initial challenge and outbox delivery.
 //
-// The returned plaintext code is transient and must be passed only to
-// the internal email delivery component.
-//
-// An active challenge for the same purpose and email is not replaced.
-// The caller must use Resend with the existing challenge ID instead.
-func (s *OTPChallengeService) Issue(
+// Calling this method again for the same identity never generates a
+// new OTP or queues another email while a reusable challenge exists.
+func (s *OTPChallengeService) StartOrResume(
 	ctx context.Context,
-	request IssueOTPRequest,
-) (IssuedOTP, error) {
+	request OTPChallengeIdentity,
+) (OTPChallengeState, error) {
 	if err := ctx.Err(); err != nil {
-		return IssuedOTP{}, err
+		return OTPChallengeState{}, err
+	}
+	if err := validateOTPIdentity(request); err != nil {
+		return OTPChallengeState{}, err
 	}
 
-	if err := validateIssueOTPRequest(request); err != nil {
-		return IssuedOTP{}, err
+	existing, found, err := s.repository.FindLatestByIdentity(
+		ctx,
+		request.Purpose,
+		request.Email,
+		request.UserID,
+	)
+	if err != nil {
+		return OTPChallengeState{}, s.repositoryError(
+			ctx,
+			"auth.otp.resume_failed",
+			request.Purpose,
+			err,
+		)
+	}
+	if found {
+		return s.stateOf(existing), nil
 	}
 
 	now := s.now().UTC()
-	expiresAt := now.Add(s.config.CodeTTL)
 
 	challengeID, err := newOTPChallengeID()
 	if err != nil {
-		s.logFailure(
+		return OTPChallengeState{}, s.unavailable(
 			ctx,
 			"auth.otp.issue_failed",
 			"OTP_ID_GENERATION_FAILED",
 			request.Purpose,
 		)
-
-		return IssuedOTP{}, domainotp.ErrChallengeUnavailable
 	}
 
-	code, err := s.codes.Generate()
+	deliveryID, err := newOTPChallengeID()
 	if err != nil {
-		s.logFailure(
+		return OTPChallengeState{}, s.unavailable(
 			ctx,
 			"auth.otp.issue_failed",
-			"OTP_GENERATION_FAILED",
+			"OTP_DELIVERY_ID_GENERATION_FAILED",
 			request.Purpose,
 		)
-
-		return IssuedOTP{}, domainotp.ErrChallengeUnavailable
 	}
 
 	challenge := domainotp.Challenge{
@@ -241,33 +317,77 @@ func (s *OTPChallengeService) Issue(
 		Purpose:        request.Purpose,
 		Email:          request.Email,
 		UserID:         request.UserID,
-		Status:         domainotp.StatusPending,
+		Status:         domainotp.StatusDeliveryPending,
 		AttemptCount:   0,
 		ResendCount:    0,
 		CodeGeneration: 1,
+		CreatedAt:      now,
+		UpdatedAt:      now,
 
-		CreatedAt:  now,
-		UpdatedAt:  now,
-		LastSentAt: now,
-		ExpiresAt:  expiresAt,
+		// last_sent_at and expires_at deliberately remain zero.
+		// They are set only after SMTP accepts the email.
+	}
+
+	code, err := s.codes.Generate()
+	if err != nil {
+		return OTPChallengeState{}, s.unavailable(
+			ctx,
+			"auth.otp.issue_failed",
+			"OTP_GENERATION_FAILED",
+			request.Purpose,
+		)
 	}
 
 	digest, err := s.codes.Digest(challenge, code)
 	if err != nil {
-		s.logFailure(
+		return OTPChallengeState{}, s.unavailable(
 			ctx,
 			"auth.otp.issue_failed",
 			"OTP_DIGEST_GENERATION_FAILED",
 			request.Purpose,
 		)
-
-		return IssuedOTP{}, domainotp.ErrChallengeUnavailable
 	}
 
-	challenge.CodeDigest = digest
+	encrypted, err := s.protector.Encrypt(
+		challenge,
+		challenge.CodeGeneration,
+		code,
+	)
+	if err != nil {
+		return OTPChallengeState{}, s.unavailable(
+			ctx,
+			"auth.otp.issue_failed",
+			"OTP_ENCRYPTION_FAILED",
+			request.Purpose,
+		)
+	}
 
-	if err := s.repository.Create(ctx, challenge); err != nil {
-		return IssuedOTP{}, s.repositoryError(
+	delivery := domainotp.Delivery{
+		ID:                 deliveryID,
+		ChallengeID:        challenge.ID,
+		Kind:               domainotp.DeliveryInitial,
+		Status:             domainotp.DeliveryQueued,
+		Generation:         1,
+		ExpectedStatus:     domainotp.StatusDeliveryPending,
+		ExpectedGeneration: 1,
+		CodeDigest:         digest,
+		EncryptedCode:      encrypted,
+		AvailableAt:        now,
+		CreatedAt:          now,
+		UpdatedAt:          now,
+	}
+
+	if err := s.repository.CreateWithInitialDelivery(
+		ctx,
+		challenge,
+		delivery,
+	); err != nil {
+		if errors.Is(err, domainotp.ErrChallengeAlreadyActive) {
+			// Another concurrent request created the challenge first.
+			return s.GetState(ctx, request)
+		}
+
+		return OTPChallengeState{}, s.repositoryError(
 			ctx,
 			"auth.otp.issue_failed",
 			request.Purpose,
@@ -275,26 +395,323 @@ func (s *OTPChallengeService) Issue(
 		)
 	}
 
+	challenge.PendingDeliveryKind = domainotp.DeliveryInitial
+	challenge.PendingDeliveryStatus = domainotp.DeliveryQueued
+
 	s.logger.InfoContext(
 		ctx,
-		"auth.otp.issued",
+		"auth.otp.delivery_queued",
 		"challenge_id", challenge.ID,
 		"purpose", challenge.Purpose,
-		"expires_at", challenge.ExpiresAt,
+		"delivery_kind", domainotp.DeliveryInitial,
 	)
 
-	return IssuedOTP{
-		ChallengeID: challenge.ID,
-		Purpose:     challenge.Purpose,
-		ExpiresAt:   challenge.ExpiresAt,
-		Code:        code,
-	}, nil
+	return s.stateOf(challenge), nil
 }
 
-// Verify checks a submitted six-digit OTP.
+// GetState is used when the user reopens the OTP screen.
+// It is a read-only operation and must never generate or send an OTP.
+func (s *OTPChallengeService) GetState(
+	ctx context.Context,
+	request OTPChallengeIdentity,
+) (OTPChallengeState, error) {
+	if err := ctx.Err(); err != nil {
+		return OTPChallengeState{}, err
+	}
+	if err := validateOTPIdentity(request); err != nil {
+		return OTPChallengeState{}, err
+	}
+
+	challenge, found, err := s.repository.FindLatestByIdentity(
+		ctx,
+		request.Purpose,
+		request.Email,
+		request.UserID,
+	)
+	if err != nil {
+		return OTPChallengeState{}, s.repositoryError(
+			ctx,
+			"auth.otp.state_load_failed",
+			request.Purpose,
+			err,
+		)
+	}
+	if !found {
+		return OTPChallengeState{}, domainotp.ErrChallengeNotFound
+	}
+
+	return s.stateOf(challenge), nil
+}
+
+// RequestResend queues a new email for the existing account challenge.
 //
-// Every invalid code submission consumes one attempt, including malformed
-// ASCII input and non-ASCII input. The plaintext code is never persisted.
+// It does not replace the active digest. The current OTP remains valid
+// until the worker confirms successful SMTP acceptance and atomically
+// activates the new digest.
+func (s *OTPChallengeService) RequestResend(
+	ctx context.Context,
+	request OTPChallengeIdentity,
+) (OTPChallengeState, error) {
+	if err := ctx.Err(); err != nil {
+		return OTPChallengeState{}, err
+	}
+	if err := validateOTPIdentity(request); err != nil {
+		return OTPChallengeState{}, err
+	}
+
+	challenge, found, err := s.repository.FindLatestByIdentity(
+		ctx,
+		request.Purpose,
+		request.Email,
+		request.UserID,
+	)
+	if err != nil {
+		return OTPChallengeState{}, s.repositoryError(
+			ctx,
+			"auth.otp.resend_load_failed",
+			request.Purpose,
+			err,
+		)
+	}
+	if !found {
+		return OTPChallengeState{}, domainotp.ErrChallengeNotFound
+	}
+
+	if challenge.LatestDeliveryStatus.Active() {
+		return s.stateOf(challenge), nil
+	}
+
+	if challenge.LatestDeliveryStatus == domainotp.DeliveryFailed {
+		if err := s.repository.RequeueFailedDelivery(
+			ctx,
+			challenge.ID,
+			challenge.LatestDeliveryGeneration,
+			now,
+		); err != nil {
+			return OTPChallengeState{}, s.repositoryError(
+				ctx,
+				"auth.otp.delivery_retry_failed",
+				request.Purpose,
+				err,
+			)
+		}
+
+		return s.GetState(ctx, request)
+	}
+
+	// A queued or processing delivery already exists.
+	// Repeated clicks or opening the screen do not create another email.
+	if challenge.PendingDeliveryStatus.Active() {
+		return s.stateOf(challenge), nil
+	}
+
+	now := s.now().UTC()
+
+	if challenge.Status == domainotp.StatusPending {
+		if challenge.ExpiresAt.IsZero() {
+			return OTPChallengeState{}, domainotp.ErrChallengeUnavailable
+		}
+
+		if !now.Before(challenge.ExpiresAt) {
+			if err := s.repository.MarkExpired(
+				ctx,
+				challenge.ID,
+				challenge.CodeGeneration,
+				now,
+			); err != nil {
+				return OTPChallengeState{}, s.repositoryError(
+					ctx,
+					"auth.otp.resend_expire_failed",
+					request.Purpose,
+					err,
+				)
+			}
+
+			challenge, err = s.repository.FindByID(ctx, challenge.ID)
+			if err != nil {
+				return OTPChallengeState{}, s.repositoryError(
+					ctx,
+					"auth.otp.resend_reload_failed",
+					request.Purpose,
+					err,
+				)
+			}
+
+			// A resend could have been queued by a concurrent request.
+			if challenge.PendingDeliveryStatus.Active() {
+				return s.stateOf(challenge), nil
+			}
+		}
+	}
+
+	switch challenge.Status {
+	case domainotp.StatusPending, domainotp.StatusExpired:
+		// Resend is allowed.
+
+	case domainotp.StatusLocked:
+		return OTPChallengeState{}, domainotp.ErrChallengeLocked
+
+	case domainotp.StatusDeliveryPending:
+		return s.stateOf(challenge), domainotp.ErrChallengeDeliveryPending
+
+	case domainotp.StatusVerified:
+		return OTPChallengeState{}, domainotp.ErrChallengeNotPending
+
+	case domainotp.StatusConsumed:
+		return OTPChallengeState{}, domainotp.ErrChallengeNotPending
+
+	case domainotp.StatusSuperseded:
+		return OTPChallengeState{}, domainotp.ErrChallengeSuperseded
+
+	default:
+		return OTPChallengeState{}, domainotp.ErrChallengeNotPending
+	}
+
+	if challenge.AttemptCount >= s.config.MaxAttempts {
+		return OTPChallengeState{}, domainotp.ErrChallengeLocked
+	}
+
+	if challenge.ResendCount >= s.config.MaxResends {
+		return OTPChallengeState{}, domainotp.ErrResendLimit
+	}
+
+	if challenge.LastSentAt.IsZero() {
+		return OTPChallengeState{}, domainotp.ErrChallengeUnavailable
+	}
+
+	nextAllowedAt := challenge.LastSentAt.Add(s.config.ResendCooldown)
+	if now.Before(nextAllowedAt) {
+		return OTPChallengeState{}, domainotp.ErrResendCooldown
+	}
+
+	if challenge.CodeGeneration <= 0 ||
+		challenge.CodeGeneration >= int64(1<<63-1) {
+		return OTPChallengeState{}, domainotp.ErrChallengeUnavailable
+	}
+
+	nextGeneration := challenge.CodeGeneration + 1
+
+	deliveryID, err := newOTPChallengeID()
+	if err != nil {
+		return OTPChallengeState{}, s.unavailable(
+			ctx,
+			"auth.otp.resend_failed",
+			"OTP_DELIVERY_ID_GENERATION_FAILED",
+			request.Purpose,
+		)
+	}
+
+	code, err := s.codes.Generate()
+	if err != nil {
+		return OTPChallengeState{}, s.unavailable(
+			ctx,
+			"auth.otp.resend_failed",
+			"OTP_GENERATION_FAILED",
+			request.Purpose,
+		)
+	}
+
+	nextChallenge := challenge
+	nextChallenge.CodeGeneration = nextGeneration
+
+	digest, err := s.codes.Digest(nextChallenge, code)
+	if err != nil {
+		return OTPChallengeState{}, s.unavailable(
+			ctx,
+			"auth.otp.resend_failed",
+			"OTP_DIGEST_GENERATION_FAILED",
+			request.Purpose,
+		)
+	}
+
+	encrypted, err := s.protector.Encrypt(
+		nextChallenge,
+		nextGeneration,
+		code,
+	)
+	if err != nil {
+		return OTPChallengeState{}, s.unavailable(
+			ctx,
+			"auth.otp.resend_failed",
+			"OTP_ENCRYPTION_FAILED",
+			request.Purpose,
+		)
+	}
+
+	delivery := domainotp.Delivery{
+		ID:                 deliveryID,
+		ChallengeID:        challenge.ID,
+		Kind:               domainotp.DeliveryResend,
+		Status:             domainotp.DeliveryQueued,
+		Generation:         nextGeneration,
+		ExpectedStatus:     challenge.Status,
+		ExpectedGeneration: challenge.CodeGeneration,
+		ExpectedDigest:     append([]byte(nil), challenge.CodeDigest...),
+		CodeDigest:         digest,
+		EncryptedCode:      encrypted,
+		AvailableAt:        now,
+		CreatedAt:          now,
+		UpdatedAt:          now,
+	}
+
+	command := OTPResendCommand{
+		ChallengeID:        challenge.ID,
+		ExpectedStatus:     challenge.Status,
+		ExpectedGeneration: challenge.CodeGeneration,
+		ExpectedDigest:     append([]byte(nil), challenge.CodeDigest...),
+		Delivery:           delivery,
+		RequestedAt:        now,
+		ResendCooldown:     s.config.ResendCooldown,
+		MaxResends:         s.config.MaxResends,
+		MaxAttempts:        s.config.MaxAttempts,
+	}
+
+	if err := s.repository.QueueResend(ctx, command); err != nil {
+		if errors.Is(err, domainotp.ErrDeliveryAlreadyPending) {
+			return s.GetState(ctx, request)
+		}
+
+		return OTPChallengeState{}, s.repositoryError(
+			ctx,
+			"auth.otp.resend_queue_failed",
+			request.Purpose,
+			err,
+		)
+	}
+
+	updated, found, err := s.repository.FindLatestByIdentity(
+		ctx,
+		request.Purpose,
+		request.Email,
+		request.UserID,
+	)
+	if err != nil {
+		return OTPChallengeState{}, s.repositoryError(
+			ctx,
+			"auth.otp.resend_reload_failed",
+			request.Purpose,
+			err,
+		)
+	}
+	if !found {
+		return OTPChallengeState{}, domainotp.ErrChallengeUnavailable
+	}
+
+	s.logger.InfoContext(
+		ctx,
+		"auth.otp.resend_queued",
+		"challenge_id", challenge.ID,
+		"purpose", challenge.Purpose,
+		"generation", nextGeneration,
+	)
+
+	return s.stateOf(updated), nil
+}
+
+// Verify only accepts a code that has been successfully delivered.
+//
+// During a resend, the previously delivered OTP remains valid until
+// the new delivery is successfully committed.
 func (s *OTPChallengeService) Verify(
 	ctx context.Context,
 	challengeID string,
@@ -304,7 +721,6 @@ func (s *OTPChallengeService) Verify(
 	if err := ctx.Err(); err != nil {
 		return domainotp.VerifiedChallenge{}, err
 	}
-
 	if !validUUID(challengeID) || !purpose.Valid() {
 		return domainotp.VerifiedChallenge{}, domainotp.ErrChallengeNotFound
 	}
@@ -319,12 +735,14 @@ func (s *OTPChallengeService) Verify(
 		)
 	}
 
-	// A purpose mismatch must not reveal whether another challenge exists.
 	if challenge.Purpose != purpose {
 		return domainotp.VerifiedChallenge{}, domainotp.ErrChallengeNotFound
 	}
 
 	switch challenge.Status {
+	case domainotp.StatusDeliveryPending:
+		return domainotp.VerifiedChallenge{}, domainotp.ErrChallengeDeliveryPending
+
 	case domainotp.StatusLocked:
 		return domainotp.VerifiedChallenge{}, domainotp.ErrChallengeLocked
 
@@ -334,6 +752,13 @@ func (s *OTPChallengeService) Verify(
 	case domainotp.StatusPending:
 		// Continue.
 
+	case domainotp.StatusVerified,
+		domainotp.StatusConsumed:
+		return domainotp.VerifiedChallenge{}, domainotp.ErrChallengeNotPending
+
+	case domainotp.StatusSuperseded:
+		return domainotp.VerifiedChallenge{}, domainotp.ErrChallengeSuperseded
+
 	default:
 		return domainotp.VerifiedChallenge{}, domainotp.ErrChallengeNotPending
 	}
@@ -342,14 +767,9 @@ func (s *OTPChallengeService) Verify(
 		return domainotp.VerifiedChallenge{}, domainotp.ErrChallengeLocked
 	}
 
-	if len(challenge.CodeDigest) != 32 {
-		s.logFailure(
-			ctx,
-			"auth.otp.verify_failed",
-			"OTP_DIGEST_STATE_INVALID",
-			purpose,
-		)
-
+	if len(challenge.CodeDigest) != 32 ||
+		challenge.ExpiresAt.IsZero() ||
+		challenge.LastSentAt.IsZero() {
 		return domainotp.VerifiedChallenge{}, domainotp.ErrChallengeUnavailable
 	}
 
@@ -364,7 +784,7 @@ func (s *OTPChallengeService) Verify(
 		); err != nil {
 			return domainotp.VerifiedChallenge{}, s.repositoryError(
 				ctx,
-				"auth.otp.expire_failed",
+				"auth.otp.verify_expire_failed",
 				purpose,
 				err,
 			)
@@ -378,6 +798,7 @@ func (s *OTPChallengeService) Verify(
 			ctx,
 			challenge.ID,
 			challenge.CodeGeneration,
+			challenge.CodeDigest,
 			s.config.MaxAttempts,
 			now,
 		)
@@ -444,246 +865,55 @@ func (s *OTPChallengeService) Verify(
 	}, nil
 }
 
-// Resend rotates the OTP on the existing challenge.
-//
-// The repository must enforce cooldown and limits atomically. Application
-// checks are early rejection only; they are not the concurrency guard.
-func (s *OTPChallengeService) Resend(
-	ctx context.Context,
-	challengeID string,
-	purpose domainotp.Purpose,
-) (IssuedOTP, error) {
-	if err := ctx.Err(); err != nil {
-		return IssuedOTP{}, err
-	}
-
-	if !validUUID(challengeID) || !purpose.Valid() {
-		return IssuedOTP{}, domainotp.ErrChallengeNotFound
-	}
-
-	challenge, err := s.repository.FindByID(ctx, challengeID)
-	if err != nil {
-		return IssuedOTP{}, s.repositoryError(
-			ctx,
-			"auth.otp.resend_load_failed",
-			purpose,
-			err,
-		)
-	}
-
-	if challenge.Purpose != purpose {
-		return IssuedOTP{}, domainotp.ErrChallengeNotFound
-	}
-
-	if challenge.Status == domainotp.StatusLocked {
-		return IssuedOTP{}, domainotp.ErrChallengeLocked
-	}
-
-	now := s.now().UTC()
-
-	// Materialize expiry before attempting a rotation.
-	// This also clears the previous digest before an EXPIRED -> PENDING
-	// transition.
-	if challenge.Status == domainotp.StatusPending &&
-		!now.Before(challenge.ExpiresAt) {
-
-		if err := s.repository.MarkExpired(
-			ctx,
-			challenge.ID,
-			challenge.CodeGeneration,
-			now,
-		); err != nil {
-			return IssuedOTP{}, s.repositoryError(
-				ctx,
-				"auth.otp.resend_expire_failed",
-				purpose,
-				err,
-			)
-		}
-
-		challenge.Status = domainotp.StatusExpired
-		challenge.CodeDigest = nil
-	}
-
-	if challenge.Status != domainotp.StatusPending &&
-		challenge.Status != domainotp.StatusExpired {
-		return IssuedOTP{}, domainotp.ErrChallengeNotPending
-	}
-
-	if challenge.AttemptCount >= s.config.MaxAttempts {
-		return IssuedOTP{}, domainotp.ErrChallengeLocked
-	}
-
-	if challenge.ResendCount >= s.config.MaxResends {
-		return IssuedOTP{}, domainotp.ErrResendLimit
-	}
-
-	if challenge.LastSentAt.IsZero() {
-		s.logFailure(
-			ctx,
-			"auth.otp.resend_failed",
-			"OTP_LAST_SENT_TIMESTAMP_INVALID",
-			purpose,
-		)
-
-		return IssuedOTP{}, domainotp.ErrChallengeUnavailable
-	}
-
-	nextAllowedAt := challenge.LastSentAt.Add(s.config.ResendCooldown)
-	if now.Before(nextAllowedAt) {
-		return IssuedOTP{}, domainotp.ErrResendCooldown
-	}
-
-	if challenge.CodeGeneration >= int64(1<<63-1) {
-		return IssuedOTP{}, domainotp.ErrChallengeUnavailable
-	}
-
-	switch challenge.Status {
-	case domainotp.StatusPending:
-		if len(challenge.CodeDigest) != 32 {
-			return IssuedOTP{}, domainotp.ErrChallengeUnavailable
-		}
-
-	case domainotp.StatusExpired:
-		if len(challenge.CodeDigest) != 0 {
-			return IssuedOTP{}, domainotp.ErrChallengeUnavailable
-		}
-	}
-
-	code, err := s.codes.Generate()
-	if err != nil {
-		s.logFailure(
-			ctx,
-			"auth.otp.resend_failed",
-			"OTP_GENERATION_FAILED",
-			purpose,
-		)
-
-		return IssuedOTP{}, domainotp.ErrChallengeUnavailable
-	}
-
-	nextChallenge := challenge
-	nextChallenge.CodeGeneration++
-	nextChallenge.Status = domainotp.StatusPending
-	nextChallenge.CodeDigest = nil
-
-	digest, err := s.codes.Digest(nextChallenge, code)
-	if err != nil {
-		s.logFailure(
-			ctx,
-			"auth.otp.resend_failed",
-			"OTP_DIGEST_GENERATION_FAILED",
-			purpose,
-		)
-
-		return IssuedOTP{}, domainotp.ErrChallengeUnavailable
-	}
-
-	expiresAt := now.Add(s.config.CodeTTL)
-
-	rotation := OTPChallengeRotation{
-		ChallengeID: challenge.ID,
-
-		ExpectedGeneration: challenge.CodeGeneration,
-		ExpectedStatus:     challenge.Status,
-		ExpectedDigest:     append([]byte(nil), challenge.CodeDigest...),
-
-		NextDigest: digest,
-
-		SentAt:    now,
-		ExpiresAt: expiresAt,
-
-		ResendCooldown: s.config.ResendCooldown,
-		MaxResends:     s.config.MaxResends,
-		MaxAttempts:    s.config.MaxAttempts,
-	}
-
-	if err := s.repository.Rotate(ctx, rotation); err != nil {
-		return IssuedOTP{}, s.repositoryError(
-			ctx,
-			"auth.otp.resend_commit_failed",
-			purpose,
-			err,
-		)
-	}
-
-	s.logger.InfoContext(
-		ctx,
-		"auth.otp.resent",
-		"challenge_id", challenge.ID,
-		"purpose", challenge.Purpose,
-		"next_generation", nextChallenge.CodeGeneration,
-		"expires_at", expiresAt,
-	)
-
-	return IssuedOTP{
+func (s *OTPChallengeService) stateOf(
+	challenge domainotp.Challenge,
+) OTPChallengeState {
+	state := OTPChallengeState{
 		ChallengeID: challenge.ID,
 		Purpose:     challenge.Purpose,
-		ExpiresAt:   expiresAt,
-		Code:        code,
-	}, nil
+		Status:      challenge.Status,
+
+		DeliveryPending: challenge.PendingDeliveryStatus.Active(),
+		DeliveryKind:    challenge.PendingDeliveryKind,
+		DeliveryStatus:  challenge.PendingDeliveryStatus,
+
+		AttemptsRemaining: max(
+			0,
+			s.config.MaxAttempts-challenge.AttemptCount,
+		),
+		ResendsRemaining: max(
+			0,
+			s.config.MaxResends-challenge.ResendCount,
+		),
+	}
+
+	if !challenge.LastSentAt.IsZero() {
+		lastSent := challenge.LastSentAt
+		state.LastSentAt = &lastSent
+
+		resendAt := lastSent.Add(s.config.ResendCooldown)
+		state.ResendAvailableAt = &resendAt
+	}
+
+	if !challenge.ExpiresAt.IsZero() {
+		expiresAt := challenge.ExpiresAt
+		state.ExpiresAt = &expiresAt
+	}
+
+	state.CountdownStarted =
+		!challenge.LastSentAt.IsZero() &&
+			!challenge.ExpiresAt.IsZero() &&
+			(challenge.Status == domainotp.StatusPending ||
+				challenge.Status == domainotp.StatusVerified)
+
+	return state
 }
 
-// ConsumeVerified is intended for the registration/recovery grant
-// orchestration in later sub-batches.
-//
-// The PostgreSQL implementation must perform this transition in the same
-// transaction that creates the corresponding grant.
-func (s *OTPChallengeService) ConsumeVerified(
-	ctx context.Context,
-	verified domainotp.VerifiedChallenge,
-) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-
-	if !validUUID(verified.ID) ||
-		!verified.Purpose.Valid() ||
-		verified.Email == "" ||
-		verified.VerifiedAt.IsZero() {
-		return domainotp.ErrInvalidChallengeRequest
-	}
-
-	if identity.NormalizeEmail(verified.Email) != verified.Email ||
-		identity.ValidateEmailSyntax(verified.Email) != nil {
-		return domainotp.ErrInvalidChallengeRequest
-	}
-
-	switch verified.Purpose {
-	case domainotp.PurposeRegistration:
-		if verified.UserID != "" {
-			return domainotp.ErrInvalidChallengeRequest
-		}
-
-	case domainotp.PurposeAccountRecovery:
-		if !validUUID(verified.UserID) {
-			return domainotp.ErrInvalidChallengeRequest
-		}
-	}
-
-	if err := s.repository.ConsumeVerified(
-		ctx,
-		verified,
-		s.now().UTC(),
-	); err != nil {
-		return s.repositoryError(
-			ctx,
-			"auth.otp.consume_failed",
-			verified.Purpose,
-			err,
-		)
-	}
-
-	return nil
-}
-
-func validateIssueOTPRequest(request IssueOTPRequest) error {
+func validateOTPIdentity(request OTPChallengeIdentity) error {
 	if !request.Purpose.Valid() {
 		return domainotp.ErrInvalidChallengeRequest
 	}
 
-	// Require canonical input. Do not silently normalize email inside
-	// the OTP service.
 	if request.Email == "" ||
 		identity.NormalizeEmail(request.Email) != request.Email ||
 		identity.ValidateEmailSyntax(request.Email) != nil {
@@ -714,7 +944,6 @@ func (s *OTPChallengeService) repositoryError(
 	if err == nil {
 		return nil
 	}
-
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return ctxErr
 	}
@@ -723,9 +952,13 @@ func (s *OTPChallengeService) repositoryError(
 		domainotp.ErrChallengeNotFound,
 		domainotp.ErrChallengeAlreadyActive,
 		domainotp.ErrChallengeNotPending,
+		domainotp.ErrChallengeDeliveryPending,
 		domainotp.ErrChallengeExpired,
 		domainotp.ErrChallengeLocked,
 		domainotp.ErrChallengeConflict,
+		domainotp.ErrChallengeSuperseded,
+		domainotp.ErrDeliveryAlreadyPending,
+		domainotp.ErrDeliveryLeaseConflict,
 		domainotp.ErrInvalidOTPCode,
 		domainotp.ErrResendCooldown,
 		domainotp.ErrResendLimit,
@@ -747,7 +980,16 @@ func (s *OTPChallengeService) repositoryError(
 		purpose,
 	)
 
-	// Do not expose database driver errors to application callers.
+	return domainotp.ErrChallengeUnavailable
+}
+
+func (s *OTPChallengeService) unavailable(
+	ctx context.Context,
+	event string,
+	reasonCode string,
+	purpose domainotp.Purpose,
+) error {
+	s.logFailure(ctx, event, reasonCode, purpose)
 	return domainotp.ErrChallengeUnavailable
 }
 
@@ -767,36 +1009,27 @@ func (s *OTPChallengeService) logFailure(
 }
 
 func validUUID(value string) bool {
-	if len(value) != 36 {
-		return false
-	}
-
-	if value[8] != '-' ||
+	if len(value) != 36 ||
+		value[8] != '-' ||
 		value[13] != '-' ||
 		value[18] != '-' ||
 		value[23] != '-' {
 		return false
 	}
 
-	compact := strings.ReplaceAll(value, "-", "")
+	compact := make([]byte, 0, 32)
+	for i := 0; i < len(value); i++ {
+		if value[i] != '-' {
+			compact = append(compact, value[i])
+		}
+	}
+
 	if len(compact) != 32 {
 		return false
 	}
 
-	_, err := hex.DecodeString(compact)
+	_, err := hex.DecodeString(string(compact))
 	return err == nil
-}
-
-func cryptoRead(destination []byte) (int, error) {
-	return rand.Read(destination)
-}
-
-func formatUUID(value [16]byte) string {
-	return hex.EncodeToString(value[0:4]) + "-" +
-		hex.EncodeToString(value[4:6]) + "-" +
-		hex.EncodeToString(value[6:8]) + "-" +
-		hex.EncodeToString(value[8:10]) + "-" +
-		hex.EncodeToString(value[10:16])
 }
 
 func newOTPChallengeID() (string, error) {
@@ -809,5 +1042,9 @@ func newOTPChallengeID() (string, error) {
 	value[6] = (value[6] & 0x0f) | 0x40
 	value[8] = (value[8] & 0x3f) | 0x80
 
-	return formatUUID(value), nil
+	return hex.EncodeToString(value[0:4]) + "-" +
+		hex.EncodeToString(value[4:6]) + "-" +
+		hex.EncodeToString(value[6:8]) + "-" +
+		hex.EncodeToString(value[8:10]) + "-" +
+		hex.EncodeToString(value[10:16]), nil
 }
