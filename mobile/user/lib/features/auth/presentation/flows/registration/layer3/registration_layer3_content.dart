@@ -17,6 +17,7 @@ import 'package:user/features/auth/presentation/shared/widgets/auth_flow_progres
 
 typedef RegistrationAccountCreator = Future<void> Function({
   required String email,
+  required String registrationGrant,
   required String username,
   required String password,
 });
@@ -24,6 +25,7 @@ typedef RegistrationAccountCreator = Future<void> Function({
 class RegistrationLayer3Content extends StatefulWidget {
   const RegistrationLayer3Content({
     required this.email,
+    required this.registrationGrant,
     required this.initialUsername,
     required this.onUsernameChanged,
     required this.onChangeEmail,
@@ -38,6 +40,7 @@ class RegistrationLayer3Content extends StatefulWidget {
   });
 
   final String email;
+  final String registrationGrant;
   final String initialUsername;
 
   final ValueChanged<String> onUsernameChanged;
@@ -563,6 +566,7 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
     try {
       await createAccount(
         email: widget.email,
+        registrationGrant: widget.registrationGrant,
         username: _normalizedUsername,
         password: _passwordController.text,
       ).timeout(_requestTimeout);
