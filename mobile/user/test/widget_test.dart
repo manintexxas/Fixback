@@ -81,19 +81,33 @@ void main() {
       // Cooldown information is rendered inside the expanded username section.
       await tester.tap(find.text('Change Username'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('forgot-account-username-cooldown')), findsOneWidget);
-
-      await tester.tap(find.text('Change Password'));
-      await tester.pump(const Duration(milliseconds: 300));
-
-      await tester.enterText(
-        find.byKey(const ValueKey('forgot-account-new-password-input')),
-        'StrongPassword123!',
+      expect(
+        find.byKey(const ValueKey('forgot-account-username-cooldown')),
+        findsOneWidget,
       );
-      await tester.enterText(
-        find.byKey(const ValueKey('forgot-account-confirm-password-input')),
-        'StrongPassword123!',
+
+      // Expanding the first accordion can move the second one below the
+      // viewport. Scroll it into view before tapping.
+      final changePassword = find.text('Change Password');
+      await tester.ensureVisible(changePassword);
+      await tester.pumpAndSettle();
+      await tester.tap(changePassword);
+      await tester.pumpAndSettle();
+
+      final newPassword = find.byKey(
+        const ValueKey('forgot-account-new-password-input'),
       );
+      await tester.ensureVisible(newPassword);
+      await tester.pumpAndSettle();
+      await tester.enterText(newPassword, 'StrongPassword123!');
+
+      final confirmPassword = find.byKey(
+        const ValueKey('forgot-account-confirm-password-input'),
+      );
+      await tester.ensureVisible(confirmPassword);
+      await tester.pumpAndSettle();
+      await tester.enterText(confirmPassword, 'StrongPassword123!');
+
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
 
