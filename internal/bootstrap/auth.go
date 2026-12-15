@@ -12,6 +12,7 @@ import (
  "FB/internal/platform/observability"
  "FB/internal/platform/sanitizer"
  recoverysecurity "FB/internal/platform/security/accountrecoverygrant"
+	registrationsecurity "FB/internal/platform/security/registrationgrant"
  otpsecurity "FB/internal/platform/security/otp"
  "FB/internal/platform/security/password"
  "FB/internal/platform/security/token"
@@ -23,6 +24,7 @@ import (
 type AuthModule struct {
  Handler *authhandler.AuthHandler
  RecoveryHandler *authhandler.RecoveryHandler
+ RegistrationHandler *authhandler.RegistrationHandler
  Metrics *observability.AuthRequestMetrics
 }
 
@@ -72,6 +74,10 @@ func NewAuthModule(
  if err != nil { return nil, fmt.Errorf("initialize refresh token manager: %w", err) }
  sessionService, err := appauth.NewSessionService(
   postgres.NewSessionRepository(pool), accessTokens, refreshTokens, logger,
+  appauth.SessionLifetimeConfig{
+   StandardRefreshTTL: recoverySettings.SessionTTL,
+   RememberMeRefreshTTL: recoverySettings.RememberMeSessionTTL,
+  },
  )
  if err != nil { return nil, fmt.Errorf("initialize session service: %w", err) }
 
@@ -113,5 +119,33 @@ func NewAuthModule(
  recoveryHandler, err := authhandler.NewRecoveryHandler(recoveryService, logger, requestTimeout)
  if err != nil { return nil, fmt.Errorf("initialize account recovery handler: %w", err) }
 
- return &AuthModule{Handler: authHandler, RecoveryHandler: recoveryHandler, Metrics: requestMetrics}, nil
+ registrationTokens, err := registrationsecurity.NewHMACTokenManager(authConfig.RegistrationGrantHMACKey)
+ if err != nil { return nil, fmt.Errorf("initialize registration grant token manager: %w", err) }
+ registrationGrantService, err := appauth.NewRegistrationGrantService(
+  postgres.NewRegistrationGrantRepository(pool), registrationTokens,
+  appauth.RegistrationGrantConfig{TTL: recoverySettings.RegistrationGrantTTL}, logger,
+ )
+ if err != nil { return nil, fmt.Errorf("initialize registration grant service: %w", err) }
+
+ registrationRepository := postgres.NewRegistrationRepository(pool)
+ registrationService, err := appauth.NewRegistrationService(
+  registrationRepository, registrationGrantService, password.NewArgon2id(),
+  usernameValidator, passwordValidator, logger,
+ )
+ if err != nil { return nil, fmt.Errorf("initialize registration account service: %w", err) }
+ registrationFlowService, err := appauth.NewRegistrationFlowService(
+  registrationRepository, otpService, registrationGrantService, registrationService, logger,
+ )
+ if err != nil { return nil, fmt.Errorf("initialize registration workflow: %w", err) }
+ registrationHandler, err := authhandler.NewRegistrationHandler(
+  registrationFlowService, sessionService, logger, requestTimeout,
+ )
+ if err != nil { return nil, fmt.Errorf("initialize registration handler: %w", err) }
+
+ return &AuthModule{
+  Handler: authHandler,
+  RecoveryHandler: recoveryHandler,
+  RegistrationHandler: registrationHandler,
+  Metrics: requestMetrics,
+ }, nil
 }
