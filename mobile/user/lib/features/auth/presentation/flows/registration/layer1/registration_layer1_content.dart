@@ -14,7 +14,7 @@ import 'package:user/features/auth/presentation/shared/widgets/auth_flow_progres
 import 'package:user/features/auth/data/registration_models.dart';
 import 'package:user/features/auth/presentation/shared/validation/auth_validators.dart';
 
-typedef RegistrationContinueCallback = void Function(String email, Duration initialCooldown);
+typedef RegistrationContinueCallback = void Function(String email, Duration initialCooldown, bool deliveryPending);
 
 typedef RegistrationForgotAccountCallback = void Function(String email);
 
@@ -307,7 +307,7 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
           _isProcessing = false;
         });
 
-        widget.onContinue(email, result.initialCooldown);
+        widget.onContinue(email, result.initialCooldown, result.deliveryPending);
         return;
     }
   }
