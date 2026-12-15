@@ -82,7 +82,7 @@ func TestRegistrationHTTPWorkerE2E(t *testing.T) {
 
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	otpHMACKey := []byte("otp-hmac-registration-e2e-key-012345")
-	deliveryKey := []byte("aes-delivery-registration-e2e-key-01")
+	deliveryKey := []byte("0123456789abcdef0123456789abcdef")
 	grantHMACKey := []byte("registration-grant-e2e-key-0123456789")
 	jwtSigningKey := []byte("jwt-signing-registration-e2e-key-012345")
 	refreshPepper := []byte("refresh-pepper-registration-e2e-key-01")
