@@ -13,9 +13,6 @@ extension _AuthCoordinatorForgotAccountHandlers on _AuthCoordinatorState {
     _forgotAccountReturnView = returnView;
     _forgotAccountEmail = initialEmail.trim().toLowerCase();
     _forgotAccountRecoveryGrant = '';
-
-    AuthDebugFixture.resetForgotAccount();
-
     _setCoordinatorState(() {
       _authView = _AuthView.forgotAccount;
     });
@@ -40,9 +37,6 @@ extension _AuthCoordinatorForgotAccountHandlers on _AuthCoordinatorState {
     _dismissNotification();
 
     _forgotAccountRecoveryGrant = '';
-
-    AuthDebugFixture.resetForgotAccount();
-
     _setCoordinatorState(() {
       _authView = _forgotAccountReturnView;
     });
@@ -91,9 +85,6 @@ extension _AuthCoordinatorForgotAccountHandlers on _AuthCoordinatorState {
     _dismissNotification();
 
     _forgotAccountRecoveryGrant = '';
-
-    AuthDebugFixture.resetForgotAccount();
-
     _setCoordinatorState(() {
       _authView = _forgotAccountReturnView;
     });
@@ -135,9 +126,6 @@ extension _AuthCoordinatorForgotAccountHandlers on _AuthCoordinatorState {
     _dismissNotification();
 
     _forgotAccountRecoveryGrant = '';
-
-    AuthDebugFixture.resetForgotAccount();
-
     _setCoordinatorState(() {
       _authView = _forgotAccountReturnView;
     });
@@ -153,9 +141,6 @@ extension _AuthCoordinatorForgotAccountHandlers on _AuthCoordinatorState {
 
     _forgotAccountRecoveryGrant = '';
     _forgotAccountEmail = '';
-
-    AuthDebugFixture.resetForgotAccount();
-
     _setCoordinatorState(() {
       _authView = _AuthView.login;
     });
@@ -168,9 +153,6 @@ extension _AuthCoordinatorForgotAccountHandlers on _AuthCoordinatorState {
     _dismissNotification();
 
     _forgotAccountRecoveryGrant = '';
-
-    AuthDebugFixture.resetForgotAccount();
-
     _registrationEmail = email.trim().toLowerCase();
     _registrationUsername = '';
 
