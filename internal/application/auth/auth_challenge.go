@@ -570,6 +570,11 @@ func (s *OTPChallengeService) RequestResend(
 			s.config.DeliveryRetryCooldown,
 			now,
 		); err != nil {
+			if errors.Is(err, domainotp.ErrDeliveryAlreadyPending) ||
+				errors.Is(err, domainotp.ErrChallengeConflict) {
+				return s.GetState(ctx, request)
+			}
+
 			return OTPChallengeState{}, s.repositoryError(
 				ctx,
 				"auth.otp.delivery_retry_failed",
@@ -593,6 +598,11 @@ func (s *OTPChallengeService) RequestResend(
 				challenge.CodeGeneration,
 				now,
 			); err != nil {
+				if errors.Is(err, domainotp.ErrDeliveryAlreadyPending) ||
+					errors.Is(err, domainotp.ErrChallengeConflict) {
+					return s.GetState(ctx, request)
+				}
+
 				return OTPChallengeState{}, s.repositoryError(
 					ctx,
 					"auth.otp.resend_expire_failed",
@@ -739,7 +749,8 @@ func (s *OTPChallengeService) RequestResend(
 	}
 
 	if err := s.repository.QueueResend(ctx, command); err != nil {
-		if errors.Is(err, domainotp.ErrDeliveryAlreadyPending) {
+		if errors.Is(err, domainotp.ErrDeliveryAlreadyPending) ||
+			errors.Is(err, domainotp.ErrChallengeConflict) {
 			return s.GetState(ctx, request)
 		}
 
@@ -856,6 +867,10 @@ func (s *OTPChallengeService) Verify(
 			challenge.CodeGeneration,
 			now,
 		); err != nil {
+			if errors.Is(err, domainotp.ErrDeliveryAlreadyPending) {
+				return domainotp.VerifiedChallenge{}, domainotp.ErrChallengeExpired
+			}
+
 			return domainotp.VerifiedChallenge{}, s.repositoryError(
 				ctx,
 				"auth.otp.verify_expire_failed",

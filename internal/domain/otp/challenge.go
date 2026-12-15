@@ -118,3 +118,14 @@ type Challenge struct {
 	LatestDeliveryGeneration int64
 	LastDeliveryFailedAt     time.Time
 }
+
+// VerifiedChallenge is the non-secret result of successful verification.
+// It can be passed to registration/recovery grant orchestration.
+// It does not contain the OTP or its digest.
+type VerifiedChallenge struct {
+	ID         string
+	Purpose    Purpose
+	Email      string
+	UserID     string
+	VerifiedAt time.Time
+}
