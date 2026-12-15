@@ -77,8 +77,11 @@ class _AppShellState extends State<AppShell> {
         bottom: false,
         child: IndexedStack(
           index: _selectedIndex,
-          children: const [
-            _HomePage(),
+          children: [
+            _HomePage(
+              isLoggingOut: _isLoggingOut,
+              onLogout: _confirmAndLogout,
+            ),
             _ActivityPage(),
             _MapsPage(),
             MessagePage(),
@@ -167,7 +170,13 @@ class _AppShellState extends State<AppShell> {
 
 // HOME
 class _HomePage extends StatelessWidget {
-  const _HomePage();
+  const _HomePage({
+    required this.isLoggingOut,
+    required this.onLogout,
+  });
+
+  final bool isLoggingOut;
+  final VoidCallback onLogout;
 
   @override
   Widget build(BuildContext context) {
@@ -177,9 +186,9 @@ class _HomePage extends StatelessWidget {
           leading: const _HomeBrandMark(),
           actions: [
             _HeaderIconButton(
-              tooltip: _isLoggingOut ? 'Logging out' : 'Log out',
+              tooltip: isLoggingOut ? 'Logging out' : 'Log out',
               icon: Icons.logout_rounded,
-              onPressed: _isLoggingOut ? () {} : _confirmAndLogout,
+              onPressed: isLoggingOut ? null : onLogout,
             ),
             _HeaderIconButton(
               tooltip: 'Search',
@@ -371,7 +380,7 @@ class _HeaderIconButton extends StatelessWidget {
 
   final String tooltip;
   final IconData icon;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
