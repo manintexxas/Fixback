@@ -17,6 +17,7 @@ enum LoginResult { success, failure }
 typedef LoginSubmitCallback = Future<LoginResult> Function(
   String username,
   String password,
+  bool rememberMe,
 );
 
 class LoginForm extends StatefulWidget {
@@ -295,7 +296,7 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
     final password = _passwordController.text;
 
     try {
-      result = await widget.onLogin(username, password);
+      result = await widget.onLogin(username, password, shouldRemember);
     } catch (error, stackTrace) {
       debugPrint('Login submission failed: $error');
       debugPrintStack(stackTrace: stackTrace);
