@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../data/auth_repository.dart';
 import '../data/auth_session.dart';
 import '../data/recovery_models.dart';
+import '../data/registration_models.dart';
 
 enum AuthStatus { restoring, signedOut, loginPending, signedIn, unavailable }
 
@@ -24,6 +25,51 @@ class AuthController extends ChangeNotifier {
 
   bool get isBusy => _isBusy;
 
+  Future<RegistrationEmailCheckResult> startRegistration(String email) {
+    return _repository.startRegistration(email);
+  }
+
+  Future<AuthOtpVerificationResult> verifyRegistrationOtp(
+    String email,
+    String code,
+  ) {
+    return _repository.verifyRegistrationOtp(email, code);
+  }
+
+  Future<AuthOtpResendResult> resendRegistrationOtp(String email) {
+    return _repository.resendRegistrationOtp(email);
+  }
+
+  Future<void> completeRegistration({
+    required String email,
+    required String registrationGrant,
+    required String username,
+    required String password,
+    required bool rememberMe,
+  }) async {
+    if (_isBusy || _status == AuthStatus.loginPending) {
+      throw StateError('Authentication operation is already running.');
+    }
+    _isBusy = true;
+    notifyListeners();
+    try {
+      _session = await _repository.completeRegistration(
+        email: email,
+        registrationGrant: registrationGrant,
+        username: username,
+        password: password,
+        rememberMe: rememberMe,
+      );
+      _pendingSession = null;
+      _status = AuthStatus.signedIn;
+    } catch (_) {
+      _session = null;
+      rethrow;
+    } finally {
+      _isBusy = false;
+      notifyListeners();
+    }
+  }
 
   Future<ForgotAccountCheckResult> startAccountRecovery(String email) {
     return _repository.startAccountRecovery(email);
@@ -82,6 +128,7 @@ class AuthController extends ChangeNotifier {
   Future<void> login({
     required String username,
     required String password,
+    required bool rememberMe,
   }) async {
     if (_isBusy || _status == AuthStatus.loginPending) {
       throw StateError('Authentication operation is already running.');
@@ -96,6 +143,7 @@ class AuthController extends ChangeNotifier {
       _pendingSession = await _repository.login(
         username: username,
         password: password,
+        rememberMe: rememberMe,
       );
 
       _status = AuthStatus.loginPending;
