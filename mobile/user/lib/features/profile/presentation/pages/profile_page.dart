@@ -16,6 +16,8 @@ class ProfilePage extends StatelessWidget {
     this.locationCount,
     this.posts = const [],
     this.onSettingsTap,
+    this.onLogoutTap,
+    this.isLoggingOut = false,
   });
 
   final String displayName;
@@ -25,6 +27,8 @@ class ProfilePage extends StatelessWidget {
   final int? locationCount;
   final List<ProfilePost> posts;
   final VoidCallback? onSettingsTap;
+  final VoidCallback? onLogoutTap;
+  final bool isLoggingOut;
 
   @override
   Widget build(BuildContext context) {
@@ -45,10 +49,15 @@ class ProfilePage extends StatelessWidget {
             children: [
               const Spacer(),
               IconButton(
-                tooltip: 'Pengaturan',
+                tooltip: isLoggingOut ? 'Logging out' : 'Log out',
+                onPressed: isLoggingOut ? null : onLogoutTap,
+                icon: const Icon(Icons.logout_outlined),
+              ),
+              IconButton(
+                tooltip: 'Settings',
                 onPressed:
                     onSettingsTap ??
-                    () => _showNotConnected(context, 'Pengaturan'),
+                    () => _showNotConnected(context, 'Settings'),
                 icon: const Icon(Icons.settings_outlined),
               ),
             ],

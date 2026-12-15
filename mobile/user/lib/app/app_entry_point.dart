@@ -19,6 +19,8 @@ class AppEntryPoint extends StatefulWidget {
 class _AppEntryPointState extends State<AppEntryPoint> {
   static const Duration _transitionDuration = Duration(milliseconds: 320);
 
+  bool _isLoggingOut = false;
+
   @override
   void initState() {
     super.initState();
@@ -28,6 +30,41 @@ class _AppEntryPointState extends State<AppEntryPoint> {
 
   void _retryRestoreSession() {
     unawaited(widget.controller.restoreSession());
+  }
+
+  Future<void> _confirmAndLogout() async {
+    if (_isLoggingOut) return;
+    final shouldLogout = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Log out?'),
+        content: const Text('You will need to sign in again to use FIXBACK.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('CANCEL'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('LOG OUT'),
+          ),
+        ],
+      ),
+    );
+    if (shouldLogout != true || !mounted) return;
+    setState(() => _isLoggingOut = true);
+    try {
+      await widget.controller.logout();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to log out. Check your connection and try again.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoggingOut = false);
+    }
   }
 
   Widget _buildCurrentPage(AuthStatus status) {
@@ -45,7 +82,8 @@ class _AppEntryPointState extends State<AppEntryPoint> {
       case AuthStatus.signedIn:
         return AppShell(
           key: const ValueKey('auth-authenticated'),
-          authController: widget.controller,
+          onLogoutTap: _confirmAndLogout,
+          isLoggingOut: _isLoggingOut,
         );
 
       case AuthStatus.unavailable:
