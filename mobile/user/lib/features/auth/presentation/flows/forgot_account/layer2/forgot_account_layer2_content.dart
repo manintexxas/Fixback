@@ -12,7 +12,6 @@ import 'package:user/features/auth/presentation/shared/widgets/auth_field_frame.
 import 'package:user/features/auth/presentation/shared/widgets/auth_icon_action_button.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_morphing_button.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_flow_progress.dart';
-import 'package:user/features/auth/presentation/debug/auth_debug_fixture.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_otp_field.dart';
 
 enum _RecoveryExitAction { cancel, exit }
@@ -40,8 +39,8 @@ class ForgotAccountLayer2Content extends StatefulWidget {
     required this.onVerified,
     required this.onRequestTimeout,
     required this.cardAnchorKey,
-    this.verifyOtp,
-    this.resendOtp,
+    required this.verifyOtp,
+    required this.resendOtp,
     this.onRequestFailure,
     this.isCompact = false,
     super.key,
@@ -58,8 +57,8 @@ class ForgotAccountLayer2Content extends StatefulWidget {
   final VoidCallback? onRequestFailure;
 
   final GlobalKey cardAnchorKey;
-  final ForgotAccountOtpVerifier? verifyOtp;
-  final ForgotAccountOtpResender? resendOtp;
+  final ForgotAccountOtpVerifier verifyOtp;
+  final ForgotAccountOtpResender resendOtp;
   final bool isCompact;
 
   @override
@@ -442,8 +441,7 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
     late final AuthOtpVerificationResult result;
 
     try {
-      final verifier = widget.verifyOtp ?? AuthDebugFixture.verifyRecoveryOtp;
-      result = await verifier(widget.email, submittedCode).timeout(_requestTimeout);
+      result = await widget.verifyOtp(widget.email, submittedCode).timeout(_requestTimeout);
     } on TimeoutException {
       if (!mounted) return;
 
@@ -543,8 +541,7 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
     late final AuthOtpResendResult result;
 
     try {
-      final resender = widget.resendOtp ?? AuthDebugFixture.resendRecoveryOtp;
-      result = await resender(widget.email).timeout(_requestTimeout);
+      result = await widget.resendOtp(widget.email).timeout(_requestTimeout);
     } on TimeoutException {
       if (!mounted) return;
 
