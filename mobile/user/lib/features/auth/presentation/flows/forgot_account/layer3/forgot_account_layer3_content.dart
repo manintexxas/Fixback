@@ -1584,7 +1584,7 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
         onPressed: () => unawaited(_handleSave()),
         idleBackgroundColor: theme.colorScheme.primary,
         idleForegroundColor: idleForeground,
-        disabledIdleBackgroundColor: theme.colorScheme.primary,
+        disabledIdleBackgroundColor: theme.colorScheme.primary.withValues(alpha: 0.45),
         disabledIdleForegroundColor: theme.colorScheme.onPrimary,
         morphBackgroundColor: theme.colorScheme.primary,
         morphForegroundColor: theme.colorScheme.onPrimary,
