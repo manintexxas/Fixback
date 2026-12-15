@@ -111,17 +111,10 @@ type Challenge struct {
 	VerifiedAt *time.Time
 	ConsumedAt *time.Time
 
-	// Populated from the latest outbox delivery record.
-	// Status can be QUEUED, PROCESSING, SENT, FAILED, or CANCELLED.
+	// Latest outbox delivery. These are populated by the repository,
+	// not read from columns in auth_email_otp_challenges.
 	LatestDeliveryKind       DeliveryKind
 	LatestDeliveryStatus     DeliveryStatus
 	LatestDeliveryGeneration int64
-}
-
-type VerifiedChallenge struct {
-	ID         string
-	Purpose    Purpose
-	Email      string
-	UserID     string
-	VerifiedAt time.Time
+	LastDeliveryFailedAt     time.Time
 }

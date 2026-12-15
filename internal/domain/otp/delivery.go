@@ -16,13 +16,10 @@ type Delivery struct {
 	Status     DeliveryStatus
 	Generation int64
 
-	// State observed when this delivery was queued.
 	ExpectedStatus     Status
 	ExpectedGeneration int64
-	ExpectedDigest     []byte
+	ExpectedCodeDigest []byte
 
-	// The digest becomes active on the challenge only after
-	// successful SMTP acceptance.
 	CodeDigest    []byte
 	EncryptedCode EncryptedCode
 
@@ -30,6 +27,13 @@ type Delivery struct {
 	AvailableAt  time.Time
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+
+	LockedUntil   time.Time
+	LeaseToken    string
+	LastErrorCode string
+
+	SentAt   time.Time
+	FailedAt time.Time
 }
 
 type DeliveryJob struct {
@@ -45,7 +49,7 @@ type DeliveryJob struct {
 	Generation         int64
 	ExpectedStatus     Status
 	ExpectedGeneration int64
-	ExpectedDigest     []byte
+	ExpectedCodeDigest []byte
 
 	CodeDigest    []byte
 	EncryptedCode EncryptedCode
@@ -55,13 +59,6 @@ type DeliveryJob struct {
 	LockedUntil  time.Time
 }
 
-// Delivery completion must be atomic:
-//   1. Validate the worker lease.
-//   2. Validate the challenge's expected state.
-//   3. Activate the delivered digest.
-//   4. Update generation/resend counters when applicable.
-//   5. Set last_sent_at and expires_at from SMTP acceptance time.
-//   6. Mark the outbox record SENT.
 type DeliveryCompletion struct {
 	DeliveryID string
 	LeaseToken string
