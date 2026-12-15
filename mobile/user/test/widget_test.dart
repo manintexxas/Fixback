@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/app/shell/widgets/floating_navigation_dock.dart';
-import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/app/fixback_app.dart';
 import 'package:user/features/auth/data/recovery_models.dart';
 import 'package:user/features/auth/presentation/flows/forgot_account/layer3/forgot_account_layer3_content.dart';
@@ -78,6 +77,10 @@ void main() {
       );
       expect(saveButton, findsOneWidget);
       expect(tester.widget<FilledButton>(saveButton).onPressed, isNull);
+
+      // Cooldown information is rendered inside the expanded username section.
+      await tester.tap(find.text('Change Username'));
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('forgot-account-username-cooldown')), findsOneWidget);
 
       await tester.tap(find.text('Change Password'));
