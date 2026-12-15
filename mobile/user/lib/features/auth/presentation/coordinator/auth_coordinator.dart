@@ -502,7 +502,11 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
           onCreateAccount: _handleForgotAccountCreateAccount,
           onRequestTimeout: _handleForgotAccountRequestTimeout,
           onRequestFailure: _handleForgotAccountRequestFailure,
-          checkAccount: widget.authController?.startAccountRecovery,
+          checkAccount: (email) =>
+              widget.authController?.startAccountRecovery(email) ??
+              Future<ForgotAccountCheckResult>.error(
+                StateError('Account recovery service is not configured.'),
+              ),
         );
 
       case _AuthView.forgotAccountVerification:
@@ -517,20 +521,40 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
           onVerified: _handleForgotAccountVerified,
           onRequestTimeout: _handleForgotAccountRequestTimeout,
           onRequestFailure: _handleForgotAccountRequestFailure,
-          verifyOtp: widget.authController?.verifyAccountRecoveryOtp,
-          resendOtp: widget.authController?.resendAccountRecoveryOtp,
+          verifyOtp: (email, code) =>
+              widget.authController?.verifyAccountRecoveryOtp(email, code) ??
+              Future<AuthOtpVerificationResult>.error(
+                StateError('Account recovery service is not configured.'),
+              ),
+          resendOtp: (email) =>
+              widget.authController?.resendAccountRecoveryOtp(email) ??
+              Future<AuthOtpResendResult>.error(
+                StateError('Account recovery service is not configured.'),
+              ),
         );
 
       case _AuthView.forgotAccountUpdate:
         return ForgotAccountLayer3Content(
           key: const ValueKey('auth-forgot-account-layer-3'),
           recoveryGrant: _forgotAccountRecoveryGrant,
-          loadCurrentUsername:
-              widget.authController?.loadRecoveryUsername ??
-              AuthDebugFixture.loadCurrentUsername,
-          updateCredential:
-              widget.authController?.updateRecoveryCredentials ??
-              AuthDebugFixture.updateCredential,
+          loadCurrentUsername: (recoveryGrant) =>
+              widget.authController?.loadRecoveryUsername(recoveryGrant) ??
+              Future<String>.error(
+                StateError('Account recovery service is not configured.'),
+              ),
+          updateCredential: ({
+            required String recoveryGrant,
+            String? newUsername,
+            String? newPassword,
+          }) =>
+              widget.authController?.updateRecoveryCredentials(
+                recoveryGrant: recoveryGrant,
+                newUsername: newUsername,
+                newPassword: newPassword,
+              ) ??
+              Future<void>.error(
+                StateError('Account recovery service is not configured.'),
+              ),
           isCompact: isCompact,
           cardAnchorKey: _authCardKey,
           onExit: _handleForgotAccountUpdateExit,
