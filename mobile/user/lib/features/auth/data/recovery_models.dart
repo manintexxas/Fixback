@@ -33,6 +33,10 @@ class ForgotAccountCheckResult {
   final bool deliveryPending;
   final bool deliveryFailed;
   final Duration deliveryRetryAfter;
+  final int? resendsRemaining;
+  final bool challengeLocked;
+
+  bool get resendLimitReached => resendsRemaining == 0;
 }
 
 class RecoveryUsernameState {
@@ -92,6 +96,8 @@ class AuthOtpResendResult {
     this.deliveryPending = false,
     this.deliveryFailed = false,
     this.deliveryRetryAfter = Duration.zero,
+    this.resendsRemaining,
+    this.challengeLocked = false,
   }) : rateLimited = false,
        retryAfter = Duration.zero;
 
