@@ -181,3 +181,14 @@ extension _AuthCoordinatorForgotAccountHandlers on _AuthCoordinatorState {
     _handleRegistrationRequestTimeout();
   }
 }
+
+
+extension _AuthCoordinatorForgotAccountFailure on _AuthCoordinatorState {
+  void _handleForgotAccountRequestFailure() {
+    _showNotification(
+      title: 'Account recovery unavailable',
+      message: 'We could not complete this request. Please try again later.',
+      tone: AuthNotificationTone.error,
+    );
+  }
+}

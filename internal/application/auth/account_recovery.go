@@ -26,6 +26,7 @@ type RecoveryCredentialUpdate struct {
 type RecoveryOTPService interface {
 	StartOrResume(ctx context.Context, request OTPChallengeIdentity) (OTPChallengeState, error)
 	GetState(ctx context.Context, request OTPChallengeIdentity) (OTPChallengeState, error)
+	GetRecoveryState(ctx context.Context, request OTPChallengeIdentity) (OTPChallengeState, error)
 	RequestResend(ctx context.Context, request OTPChallengeIdentity) (OTPChallengeState, error)
 	Verify(ctx context.Context, challengeID string, purpose domainotp.Purpose, submittedCode string) (domainotp.VerifiedChallenge, error)
 }
@@ -111,6 +112,9 @@ func (s *RecoveryAccountService) Start(ctx context.Context, rawEmail string) (Re
 	if err != nil {
 		return RecoveryStartResult{}, mapRecoveryOTPError(err)
 	}
+	if state.Status == domainotp.StatusLocked {
+		return RecoveryStartResult{}, domainotp.ErrChallengeLocked
+	}
 	return RecoveryStartResult{AccountFound: true, Challenge: state}, nil
 }
 
@@ -160,9 +164,33 @@ func (s *RecoveryAccountService) Verify(ctx context.Context, rawEmail, code stri
 		Email: email,
 		UserID: account.ID,
 	}
-	state, err := s.otp.GetState(ctx, request)
+	state, err := s.otp.GetRecoveryState(ctx, request)
 	if err != nil {
 		return AccountRecoveryGrantCredential{}, mapRecoveryOTPError(err)
+	}
+	switch state.Status {
+	case domainotp.StatusConsumed:
+		// The previous response may have been lost after the grant transaction
+		// committed. Re-issue the deterministic token for this same challenge;
+		// persistence returns only the original ACTIVE grant.
+		return s.grants.Issue(ctx, state.ChallengeID)
+	case domainotp.StatusVerified:
+		return s.grants.Issue(ctx, state.ChallengeID)
+	case domainotp.StatusLocked:
+		return AccountRecoveryGrantCredential{}, domainotp.ErrChallengeLocked
+	case domainotp.StatusExpired:
+		return AccountRecoveryGrantCredential{}, domainotp.ErrChallengeExpired
+	case domainotp.StatusDeliveryPending:
+		return AccountRecoveryGrantCredential{}, domainotp.ErrChallengeDeliveryPending
+	}
+	if state.Status == domainotp.StatusLocked {
+		return AccountRecoveryGrantCredential{}, domainotp.ErrChallengeLocked
+	}
+	if state.Status == domainotp.StatusExpired {
+		return AccountRecoveryGrantCredential{}, domainotp.ErrChallengeExpired
+	}
+	if state.Status == domainotp.StatusDeliveryPending {
+		return AccountRecoveryGrantCredential{}, domainotp.ErrChallengeDeliveryPending
 	}
 	verified, err := s.otp.Verify(ctx, state.ChallengeID, domainotp.PurposeAccountRecovery, code)
 	if err != nil {

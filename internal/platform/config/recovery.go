@@ -53,7 +53,7 @@ func LoadRecoveryRuntimeConfig(environment string) (RecoveryRuntimeConfig, error
    Username: strings.TrimSpace(os.Getenv("SMTP_USERNAME")),
    Password: os.Getenv("SMTP_PASSWORD"),
    From: strings.TrimSpace(os.Getenv("SMTP_FROM")),
-   TLSMode: getEnv("SMTP_TLS_MODE", "starttls"),
+   TLSMode: strings.ToLower(getEnv("SMTP_TLS_MODE", "starttls")),
   },
  }
 
