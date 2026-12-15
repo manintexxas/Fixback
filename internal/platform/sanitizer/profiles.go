@@ -1,10 +1,13 @@
 package sanitizer
 
+import "FB/internal/domain/identity"
+
 type ProfileName string
 
 const (
 	ProfileAlphaNumericCode6 ProfileName = "alphanumeric_code_6"
 	ProfileUsername          ProfileName = "username"
+	ProfileEmail             ProfileName = "email"
 )
 
 type CharacterSet uint8
@@ -76,17 +79,27 @@ func DefaultProfiles() map[ProfileName]Profile {
 	code.Rules.MaxLength = 6
 
 	username := NewProfile(
+		CharacterLowercase |
+			CharacterNumbers |
+			CharacterSymbols,
+	)
+
+	username.Rules.MinLength = identity.UsernameMinLength
+	username.Rules.MaxLength = identity.UsernameMaxLength
+
+	email := NewProfile(
 		CharacterUppercase |
 			CharacterLowercase |
 			CharacterNumbers |
 			CharacterSymbols,
 	)
 
-	username.Rules.MinLength = 1
-	username.Rules.MaxLength = 64
+	email.Rules.MinLength = 3
+	email.Rules.MaxLength = identity.EmailMaxLength
 
 	return map[ProfileName]Profile{
 		ProfileAlphaNumericCode6: code,
 		ProfileUsername:          username,
+		ProfileEmail:             email,
 	}
 }
