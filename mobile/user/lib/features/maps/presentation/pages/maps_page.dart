@@ -152,7 +152,8 @@ class _MapsPageState extends State<MapsPage> {
                 alignment: Alignment.bottomRight,
                 padding: EdgeInsets.only(
                   right: FixbackSizes.space3,
-                  bottom: 174,
+                  // Keep the source credits visible above the detail sheet.
+                  bottom: 260,
                 ),
               ),
             ],
