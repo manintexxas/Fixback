@@ -30,7 +30,7 @@ void main() {
           return respond(request);
         }),
       ),
-      secureStorage: const FlutterSecureStorage(),
+      secureStorage: FlutterSecureStorage(),
     );
   }
 
