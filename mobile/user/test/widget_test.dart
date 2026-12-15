@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
+import 'package:user/app/shell/widgets/floating_navigation_dock.dart';
+import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/app/fixback_app.dart';
 import 'package:user/features/auth/data/recovery_models.dart';
 import 'package:user/features/auth/presentation/flows/forgot_account/layer3/forgot_account_layer3_content.dart';
@@ -130,4 +132,57 @@ void main() {
 
     expect(tester.widget<FilledButton>(loginButton).onPressed, isNotNull);
   });
+
+  testWidgets('floating navigation dock stays compact and shows five tabs', (
+    tester,
+  ) async {
+    var selectedIndex = 0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixbackTheme.light,
+        home: Scaffold(
+          body: Stack(
+            children: [
+              const Positioned.fill(
+                child: ColoredBox(color: Colors.transparent),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 12,
+                child: StatefulBuilder(
+                  builder: (context, setState) => FloatingNavigationDock(
+                    selectedIndex: selectedIndex,
+                    onDestinationSelected: (index) {
+                      setState(() => selectedIndex = index);
+                    },
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final dockSize = tester.getSize(
+      find.byKey(const ValueKey('floating-navigation-dock')),
+    );
+    expect(dockSize.height, FloatingNavigationDock.height);
+    expect(find.byTooltip('Home'), findsOneWidget);
+    expect(find.byTooltip('Activity'), findsOneWidget);
+    expect(find.byTooltip('Maps'), findsOneWidget);
+    expect(find.byTooltip('Message'), findsOneWidget);
+    expect(find.byTooltip('Profile'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Maps'));
+    await tester.pumpAndSettle();
+    expect(selectedIndex, 2);
+  });
+
 }
