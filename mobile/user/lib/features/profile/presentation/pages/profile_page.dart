@@ -65,11 +65,14 @@ class ProfilePage extends StatelessWidget {
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               FixbackSizes.pagePadding,
               FixbackSizes.space2,
               FixbackSizes.pagePadding,
-              FixbackSizes.space6,
+              FixbackSizes.space8 +
+                  FixbackSizes.space6 +
+                  FixbackSizes.space7 +
+                  MediaQuery.viewPaddingOf(context).bottom,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
