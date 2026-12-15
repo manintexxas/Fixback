@@ -176,6 +176,7 @@ func authPersistenceTestContext(t *testing.T) context.Context {
 // Schema creation and migrations are intentionally external operations.
 // Trigger behavior and lifecycle constraints will be verified by the
 // integration scenarios themselves.
+
 func assertAuthPersistenceTestSchema(
 	t *testing.T,
 	ctx context.Context,
@@ -186,6 +187,7 @@ func assertAuthPersistenceTestSchema(
 	requiredTables := []string{
 		"public.users",
 		"public.auth_email_otp_challenges",
+		"public.auth_email_otp_deliveries",
 		"public.auth_registration_grants",
 		"public.auth_account_recovery_grants",
 	}
@@ -213,35 +215,6 @@ func assertAuthPersistenceTestSchema(
 				table,
 			)
 		}
-	}
-
-	// Migration 000015 introduces the OTP delivery outbox.
-	// Use a naming-family check rather than duplicating the repository's
-	// internal SQL assumptions.
-	var deliveryTableCount int
-
-	err := pool.QueryRow(
-		ctx,
-		`
-SELECT COUNT(*)
-FROM information_schema.tables
-WHERE table_schema = 'public'
-  AND table_type = 'BASE TABLE'
-  AND table_name LIKE 'auth_email_otp%delivery%'
-`,
-	).Scan(&deliveryTableCount)
-
-	if err != nil {
-		t.Fatalf(
-			"inspect OTP delivery outbox tables: %v",
-			err,
-		)
-	}
-
-	if deliveryTableCount == 0 {
-		t.Fatal(
-			"OTP delivery outbox table is missing; apply migration 000015",
-		)
 	}
 }
 
@@ -271,19 +244,6 @@ func newAuthPersistenceTestUUID(t *testing.T) string {
 		encoded[16:20],
 		encoded[20:32],
 	)
-}
-
-// newAuthPersistenceTestEmail returns a unique test email address.
-func newAuthPersistenceTestEmail(t *testing.T) string {
-	t.Helper()
-
-	id := strings.ReplaceAll(
-		newAuthPersistenceTestUUID(t),
-		"-",
-		"",
-	)
-
-	return "it-" + id + "@example.test"
 }
 
 // newAuthPersistenceTestUsername returns a unique lowercase username.
