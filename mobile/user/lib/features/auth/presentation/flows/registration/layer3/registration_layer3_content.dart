@@ -1380,7 +1380,7 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
         onPressed: () => unawaited(_handleCreateAccount()),
         idleBackgroundColor: theme.colorScheme.primary,
         idleForegroundColor: idleForegroundColor,
-        disabledIdleBackgroundColor: theme.colorScheme.primary,
+        disabledIdleBackgroundColor: theme.colorScheme.primary.withValues(alpha: 0.45),
         disabledIdleForegroundColor: theme.colorScheme.onPrimary,
         morphBackgroundColor: theme.colorScheme.primary,
         morphForegroundColor: theme.colorScheme.onPrimary,
