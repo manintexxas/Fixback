@@ -155,9 +155,6 @@ extension _AuthCoordinatorForgotAccountHandlers on _AuthCoordinatorState {
     _forgotAccountRecoveryGrant = '';
     _registrationEmail = email.trim().toLowerCase();
     _registrationUsername = '';
-
-    AuthDebugFixture.resetRegistration();
-
     _setCoordinatorState(() {
       _authView = _AuthView.registration;
     });
