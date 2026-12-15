@@ -1,0 +1,197 @@
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:user/core/network/api_client.dart';
+import 'package:user/core/network/api_exception.dart';
+import 'package:user/features/auth/data/auth_repository.dart';
+import 'package:user/features/auth/data/recovery_models.dart';
+
+void main() {
+  late AuthRepository repository;
+  late List<http.Request> requests;
+
+  setUp(() {
+    requests = <http.Request>[];
+  });
+
+  tearDown(() {
+    repository.dispose();
+  });
+
+  void createRepository(
+    Future<http.Response> Function(http.Request request) respond,
+  ) {
+    final mockClient = MockClient((request) async {
+      requests.add(request);
+      return respond(request);
+    });
+    repository = AuthRepository(
+      apiClient: ApiClient(
+        baseUri: Uri.parse('http://127.0.0.1:8080/'),
+        client: mockClient,
+      ),
+      secureStorage: FlutterSecureStorage(),
+    );
+  }
+
+  test('start recovery maps an existing account to the approved status', () async {
+    createRepository((request) async {
+      expect(request.method, 'POST');
+      expect(request.url.path, '/v1/auth/recovery/start');
+      expect(jsonDecode(request.body), {'email': 'person@example.test'});
+      return http.Response(
+        jsonEncode({'data': {'account_found': true}}),
+        200,
+      );
+    });
+
+    final result = await repository.startAccountRecovery('person@example.test');
+
+    expect(result.status, ForgotAccountCheckStatus.accountFound);
+  });
+
+  test('start recovery maps an unknown account to not found', () async {
+    createRepository((request) async {
+      return http.Response(
+        jsonEncode({'data': {'account_found': false}}),
+        200,
+      );
+    });
+
+    final result = await repository.startAccountRecovery('unknown@example.test');
+
+    expect(result.status, ForgotAccountCheckStatus.accountNotFound);
+  });
+
+  test('OTP verification returns the server recovery grant', () async {
+    createRepository((request) async {
+      expect(request.url.path, '/v1/auth/recovery/verify');
+      expect(jsonDecode(request.body), {
+        'email': 'person@example.test',
+        'code': '123456',
+      });
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'recovery_grant': 'rcr1_test-token',
+            'expires_at': '2026-12-16T10:10:00Z',
+            'server_now': '2026-12-16T10:00:00Z',
+          },
+        }),
+        200,
+      );
+    });
+
+    final result = await repository.verifyAccountRecoveryOtp(
+      'person@example.test',
+      '123456',
+    );
+
+    expect(result.status, AuthOtpVerificationStatus.verified);
+    expect(result.recoveryGrant, 'rcr1_test-token');
+  });
+
+  test('invalid OTP maps to the existing invalid result state', () async {
+    createRepository((request) async {
+      return http.Response(jsonEncode({'error': 'invalid_otp'}), 400);
+    });
+
+    final result = await repository.verifyAccountRecoveryOtp(
+      'person@example.test',
+      '111111',
+    );
+
+    expect(result.status, AuthOtpVerificationStatus.invalid);
+  });
+
+  test('resend uses server timestamps to calculate cooldown', () async {
+    createRepository((request) async {
+      expect(request.url.path, '/v1/auth/recovery/resend');
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'server_now': '2026-12-16T10:00:00Z',
+            'resend_available_at': '2026-12-16T10:00:30Z',
+          },
+        }),
+        200,
+      );
+    });
+
+    final result = await repository.resendAccountRecoveryOtp('person@example.test');
+
+    expect(result.rateLimited, isFalse);
+    expect(result.cooldown, const Duration(seconds: 30));
+  });
+
+  test('credential read and update use the recovery grant', () async {
+    createRepository((request) async {
+      if (request.url.path == '/v1/auth/recovery/current-username') {
+        expect(jsonDecode(request.body), {'recovery_grant': 'rcr1_test-token'});
+        return http.Response(
+          jsonEncode({'data': {'username': 'old_name'}}),
+          200,
+        );
+      }
+
+      if (request.url.path == '/v1/auth/recovery/credentials') {
+        expect(jsonDecode(request.body), {
+          'recovery_grant': 'rcr1_test-token',
+          'new_username': 'new_name',
+          'new_password': 'NewPassword123!',
+        });
+        return http.Response(jsonEncode({'data': {'updated': true}}), 200);
+      }
+
+      return http.Response(jsonEncode({'error': 'unexpected_path'}), 404);
+    });
+
+    final username = await repository.loadRecoveryUsername('rcr1_test-token');
+    expect(username, 'old_name');
+
+    await repository.updateRecoveryCredentials(
+      recoveryGrant: 'rcr1_test-token',
+      newUsername: 'new_name',
+      newPassword: 'NewPassword123!',
+    );
+
+    expect(requests, hasLength(2));
+  });
+
+  test('rate-limited resend maps retry-after metadata', () async {
+    createRepository((request) async {
+      return http.Response(
+        jsonEncode({
+          'error': 'too_many_requests',
+          'retry_after_seconds': 45,
+        }),
+        429,
+      );
+    });
+
+    final result = await repository.resendAccountRecoveryOtp('person@example.test');
+
+    expect(result.rateLimited, isTrue);
+    expect(result.retryAfter, const Duration(seconds: 45));
+  });
+
+  test('server failures remain API exceptions for floating notification handling', () async {
+    createRepository((request) async {
+      return http.Response(jsonEncode({'error': 'account_recovery_unavailable'}), 503);
+    });
+
+    await expectLater(
+      repository.startAccountRecovery('person@example.test'),
+      throwsA(
+        isA<ApiException>().having(
+          (error) => error.statusCode,
+          'status code',
+          503,
+        ),
+      ),
+    );
+  });
+}
