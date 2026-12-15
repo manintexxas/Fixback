@@ -11,10 +11,10 @@ import 'package:user/features/auth/presentation/shared/widgets/auth_field_frame.
 import 'package:user/features/auth/presentation/shared/widgets/auth_icon_action_button.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_morphing_button.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_flow_progress.dart';
-import 'package:user/features/auth/presentation/debug/auth_debug_fixture.dart';
+import 'package:user/features/auth/data/registration_models.dart';
 import 'package:user/features/auth/presentation/shared/validation/auth_validators.dart';
 
-typedef RegistrationContinueCallback = void Function(String email);
+typedef RegistrationContinueCallback = void Function(String email, Duration initialCooldown);
 
 typedef RegistrationForgotAccountCallback = void Function(String email);
 
@@ -32,7 +32,7 @@ class RegistrationLayer1Content extends StatefulWidget {
     this.initialEmail = '',
     this.onEmailChanged,
     this.cardAnchorKey,
-    this.checkEmailConflict,
+    required this.checkEmailConflict,
     this.isCompact = false,
     super.key,
   });
@@ -46,7 +46,7 @@ class RegistrationLayer1Content extends StatefulWidget {
   final ValueChanged<String>? onEmailChanged;
 
   final GlobalKey? cardAnchorKey;
-  final RegistrationEmailConflictChecker? checkEmailConflict;
+  final RegistrationEmailConflictChecker checkEmailConflict;
 
   final bool isCompact;
 
@@ -189,13 +189,10 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
       _isCheckSuccessful = false;
     });
 
-    final checker =
-        widget.checkEmailConflict ?? AuthDebugFixture.checkRegistrationEmail;
-
     late final RegistrationEmailCheckResult result;
 
     try {
-      result = await checker(email).timeout(_requestTimeout);
+      result = await widget.checkEmailConflict(email).timeout(_requestTimeout);
     } on TimeoutException {
       await _waitForMinimumLoading(loadingClock);
 
@@ -310,7 +307,7 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
           _isProcessing = false;
         });
 
-        widget.onContinue(email);
+        widget.onContinue(email, result.initialCooldown);
         return;
     }
   }
