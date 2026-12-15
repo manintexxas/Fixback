@@ -330,17 +330,43 @@ func TestRegistrationHTTPWorkerE2E(t *testing.T) {
 	if err != nil {
 		t.Fatalf("hash returned refresh token: %v", err)
 	}
-	var refreshLifetimeSeconds int64
+	var (
+		refreshLifetimeSeconds int64
+		originalExpiresAt       time.Time
+	)
 	err = f.pool.QueryRow(
 		ctx,
-		"SELECT EXTRACT(EPOCH FROM (expires_at - created_at))::bigint FROM public.refresh_sessions WHERE token_hash = $1",
+		"SELECT EXTRACT(EPOCH FROM (expires_at - created_at))::bigint, expires_at FROM public.refresh_sessions WHERE token_hash = $1",
 		refreshHash,
-	).Scan(&refreshLifetimeSeconds)
+	).Scan(&refreshLifetimeSeconds, &originalExpiresAt)
 	if err != nil {
 		t.Fatalf("read created refresh-session expiry: %v", err)
 	}
 	if refreshLifetimeSeconds != int64(rememberMeTTL.Seconds()) {
 		t.Fatalf("refresh-session lifetime = %d seconds, want %d", refreshLifetimeSeconds, int64(rememberMeTTL.Seconds()))
+	}
+
+	rotatedTokens, err := sessionService.Refresh(ctx, refreshToken)
+	if err != nil {
+		t.Fatalf("rotate remembered refresh token: %v", err)
+	}
+	rotatedHash, err := refreshTokens.Hash(rotatedTokens.RefreshToken)
+	if err != nil {
+		t.Fatalf("hash rotated refresh token: %v", err)
+	}
+	var rotatedExpiresAt time.Time
+	if err := f.pool.QueryRow(
+		ctx,
+		"SELECT expires_at FROM public.refresh_sessions WHERE token_hash = $1",
+		rotatedHash,
+	).Scan(&rotatedExpiresAt); err != nil {
+		t.Fatalf("read rotated refresh-session expiry: %v", err)
+	}
+	if !rotatedExpiresAt.Equal(originalExpiresAt) {
+		t.Fatalf("refresh rotation changed absolute expiry: got %s, want %s", rotatedExpiresAt, originalExpiresAt)
+	}
+	if rotatedTokens.ExpiresIn != int64((15*time.Minute).Seconds()) {
+		t.Fatalf("rotated access-token TTL = %d, want 900 seconds", rotatedTokens.ExpiresIn)
 	}
 
 	loginService, err := appauth.NewLoginService(
