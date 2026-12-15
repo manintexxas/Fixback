@@ -37,6 +37,116 @@ void main() {
     );
   }
 
+  test('registration start checks email and returns server OTP delivery state', () async {
+    createRepository((request) async {
+      expect(request.method, 'POST');
+      expect(request.url.path, '/v1/auth/registration/start');
+      expect(jsonDecode(request.body), {'email': 'new@example.test'});
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'email_available': true,
+            'challenge': {
+              'delivery_pending': true,
+              'delivery_status': 'QUEUED',
+              'resend_cooldown_seconds': 30,
+              'server_now': '2026-12-16T10:00:00Z',
+            },
+          },
+        }),
+        200,
+      );
+    });
+
+    final result = await repository.startRegistration('new@example.test');
+
+    expect(result.status, RegistrationEmailCheckStatus.available);
+    expect(result.deliveryPending, isTrue);
+    expect(result.initialCooldown, const Duration(seconds: 30));
+  });
+
+  test('registration email conflict is returned without starting OTP', () async {
+    createRepository((request) async {
+      expect(request.url.path, '/v1/auth/registration/start');
+      return http.Response(
+        jsonEncode({'data': {'email_available': false}}),
+        200,
+      );
+    });
+
+    final result = await repository.startRegistration('used@example.test');
+
+    expect(result.status, RegistrationEmailCheckStatus.alreadyUsed);
+    expect(requests, hasLength(1));
+  });
+
+  test('registration OTP verification returns the backend grant', () async {
+    createRepository((request) async {
+      expect(request.url.path, '/v1/auth/registration/verify');
+      expect(jsonDecode(request.body), {
+        'email': 'new@example.test',
+        'code': '654321',
+      });
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'registration_grant': 'rgr1_test-token',
+            'expires_at': '2026-12-16T10:10:00Z',
+            'server_now': '2026-12-16T10:00:00Z',
+          },
+        }),
+        200,
+      );
+    });
+
+    final result = await repository.verifyRegistrationOtp(
+      'new@example.test',
+      '654321',
+    );
+
+    expect(result.status, AuthOtpVerificationStatus.verified);
+    expect(result.recoveryGrant, 'rgr1_test-token');
+  });
+
+  test('registration OTP verification distinguishes pending delivery', () async {
+    createRepository((request) async {
+      return http.Response(
+        jsonEncode({'error': 'otp_delivery_pending'}),
+        409,
+      );
+    });
+
+    final result = await repository.verifyRegistrationOtp(
+      'new@example.test',
+      '654321',
+    );
+
+    expect(result.status, AuthOtpVerificationStatus.deliveryPending);
+  });
+
+  test('registration resend reports delivery still queued', () async {
+    createRepository((request) async {
+      expect(request.url.path, '/v1/auth/registration/resend');
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'delivery_pending': true,
+            'delivery_status': 'PROCESSING',
+            'server_now': '2026-12-16T10:00:00Z',
+            'resend_available_at': '2026-12-16T10:00:20Z',
+          },
+        }),
+        200,
+      );
+    });
+
+    final result = await repository.resendRegistrationOtp('new@example.test');
+
+    expect(result.rateLimited, isFalse);
+    expect(result.deliveryPending, isTrue);
+    expect(result.cooldown, const Duration(seconds: 20));
+  });
+
   test('start recovery maps an existing account to the approved status', () async {
     createRepository((request) async {
       expect(request.method, 'POST');
