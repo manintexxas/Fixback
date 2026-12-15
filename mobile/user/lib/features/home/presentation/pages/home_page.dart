@@ -151,11 +151,14 @@ class _HomePageState extends State<HomePage> {
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               FixbackSizes.pagePadding,
               FixbackSizes.space3,
               FixbackSizes.pagePadding,
-              FixbackSizes.space6,
+              FixbackSizes.space8 +
+                  FixbackSizes.space6 +
+                  FixbackSizes.space7 +
+                  MediaQuery.viewPaddingOf(context).bottom,
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
