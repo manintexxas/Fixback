@@ -12,28 +12,47 @@ import 'package:user/features/auth/presentation/shared/widgets/auth_field_frame.
 import 'package:user/features/auth/presentation/shared/widgets/auth_icon_action_button.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_morphing_button.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_flow_progress.dart';
+import 'package:user/features/auth/data/recovery_models.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_otp_field.dart';
-import 'package:user/features/auth/presentation/debug/auth_debug_fixture.dart';
 
 enum _RegistrationExitAction { cancel, discard }
+
+typedef RegistrationOtpVerifier = Future<AuthOtpVerificationResult> Function(
+  String email,
+  String code,
+);
+
+typedef RegistrationOtpResender = Future<AuthOtpResendResult> Function(
+  String email,
+);
+
+typedef RegistrationVerifiedCallback = void Function(String registrationGrant);
 
 class RegistrationLayer2Content extends StatefulWidget {
   const RegistrationLayer2Content({
     required this.email,
+    required this.initialCooldown,
+    this.initialDeliveryPending = false,
     required this.onBack,
     required this.onDiscard,
     required this.onVerified,
     required this.onRequestTimeout,
+    required this.verifyOtp,
+    required this.resendOtp,
     required this.cardAnchorKey,
     this.isCompact = false,
     super.key,
   });
 
   final String email;
+  final Duration initialCooldown;
+  final bool initialDeliveryPending;
   final VoidCallback onBack;
   final VoidCallback onDiscard;
-  final VoidCallback onVerified;
+  final RegistrationVerifiedCallback onVerified;
   final VoidCallback onRequestTimeout;
+  final RegistrationOtpVerifier verifyOtp;
+  final RegistrationOtpResender resendOtp;
 
   final GlobalKey cardAnchorKey;
   final bool isCompact;
@@ -157,9 +176,10 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       curve: Curves.easeInOut,
     );
 
-    _resendDeadline = DateTime.now().add(
-      AuthDebugFixture.initialCooldown,
-    );
+    _resendDeadline = DateTime.now().add(widget.initialCooldown);
+    if (widget.initialDeliveryPending) {
+      _statusMessage = 'Your verification code is being prepared for delivery.';
+    }
 
     _startResendTicker();
 
@@ -421,7 +441,7 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     late final AuthOtpVerificationResult result;
 
     try {
-      result = await AuthDebugFixture.verifyRegistrationOtp(widget.email, submittedCode)
+      result = await widget.verifyOtp(widget.email, submittedCode)
           .timeout(_requestTimeout);
     } on TimeoutException {
       if (!mounted) return;
@@ -468,6 +488,12 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
         );
         return;
 
+      case AuthOtpVerificationStatus.deliveryPending:
+        _showOtpRequestError(
+          'Your verification code is still being delivered. Check your email shortly and try again.',
+        );
+        return;
+
       case AuthOtpVerificationStatus.verified:
         setState(() {
           _isVerified = true;
@@ -480,7 +506,14 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
 
         if (!mounted) return;
 
-        widget.onVerified();
+        final registrationGrant = result.recoveryGrant?.trim() ?? '';
+        if (registrationGrant.isEmpty) {
+          _showOtpRequestError(
+            'We could not verify this registration. Please request a new code.',
+          );
+          return;
+        }
+        widget.onVerified(registrationGrant);
         return;
     }
   }
@@ -500,9 +533,7 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     late final AuthOtpResendResult result;
 
     try {
-      result = await AuthDebugFixture.resendRegistrationOtp(widget.email).timeout(
-        _requestTimeout,
-      );
+      result = await widget.resendOtp(widget.email).timeout(_requestTimeout);
     } on TimeoutException {
       if (!mounted) return;
 
@@ -545,7 +576,9 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       _isResending = false;
       _showCaret = false;
       _errorMessage = null;
-      _statusMessage = 'A new verification code has been sent.';
+      _statusMessage = result.deliveryPending
+          ? 'Your verification code is being prepared for delivery.'
+          : 'A new verification code has been sent.';
       _resendDeadline = DateTime.now().add(result.cooldown);
     });
 
