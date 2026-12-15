@@ -1,5 +1,3 @@
-import 'recovery_models.dart';
-
 enum RegistrationEmailCheckStatus {
   available,
   alreadyUsed,
