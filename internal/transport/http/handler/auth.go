@@ -35,7 +35,7 @@ type loginAuthenticator interface {
 }
 
 type sessionManager interface {
-	Start(ctx context.Context, userID string) (appauth.TokenPair, error)
+	Start(ctx context.Context, userID string, rememberMe bool) (appauth.TokenPair, error)
 
 	Refresh(
 		ctx context.Context,
@@ -67,8 +67,9 @@ type AuthHandler struct {
 }
 
 type loginRequest struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
+	Username   string `json:"username"`
+	Password   string `json:"password"`
+	RememberMe bool   `json:"remember_me"`
 }
 
 type refreshRequest struct {
@@ -518,7 +519,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	tokens, err := h.sessions.Start(c.Request.Context(), user.ID)
+	tokens, err := h.sessions.Start(c.Request.Context(), user.ID, request.RememberMe)
 	if h.handleRequestFailure(c, err) {
 		if err == nil {
 			h.revokeUnreturnedSession(
