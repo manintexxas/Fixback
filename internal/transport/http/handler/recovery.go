@@ -216,7 +216,13 @@ func (h *RecoveryHandler) writeError(c *gin.Context, err error, operation string
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_otp", "message": "The verification code is incorrect."})
 	case errors.Is(err, domainotp.ErrResendCooldown):
 		c.JSON(http.StatusConflict, gin.H{"error": "otp_resend_cooldown", "message": "The resend cooldown is still active."})
-	case errors.Is(err, domainotp.ErrChallengeLocked), errors.Is(err, domainotp.ErrResendLimit):
+	case errors.Is(err, domainotp.ErrResendLimit):
+		c.JSON(http.StatusConflict, gin.H{"error": "otp_resend_limit_reached", "message": "The resend limit for this verification code has been reached."})
+	case errors.Is(err, domainotp.ErrChallengeLocked):
+		if operation == "resend" {
+			c.JSON(http.StatusConflict, gin.H{"error": "otp_challenge_locked", "message": "This verification challenge is locked."})
+			return
+		}
 		c.JSON(http.StatusTooManyRequests, gin.H{"error": "too_many_requests", "message": "Please wait before trying again.", "retry_after_seconds": 30})
 	case errors.Is(err, domainotp.ErrChallengeDeliveryPending), errors.Is(err, domainotp.ErrDeliveryAlreadyPending):
 		c.JSON(http.StatusConflict, gin.H{"error": "otp_delivery_pending", "message": "The verification code is still being delivered."})
