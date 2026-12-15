@@ -119,11 +119,14 @@ class _MessagePageState extends State<MessagePage> {
         ),
         Expanded(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               FixbackSizes.pagePadding,
               0,
               FixbackSizes.pagePadding,
-              FixbackSizes.space6,
+              FixbackSizes.space8 +
+                  FixbackSizes.space6 +
+                  FixbackSizes.space7 +
+                  MediaQuery.viewPaddingOf(context).bottom,
             ),
             child: _buildConversationList(context, theme, fixback),
           ),
