@@ -304,7 +304,22 @@ The GitHub Actions workflow runs these authentication, SMTP, and PostgreSQL pack
 
 A broader `go test ./...` was attempted in CI. That broader run currently fails in unrelated location-code tests whose length/validation expectations do not match the installed `02-Sanitized` dependency behavior, and in `tests/e2e/login_flow` because its separate fixture environment variables are not configured in this recovery workflow. Those unrelated packages are not modified as part of Forgot Account, and the upstream `02-Sanitized` dependency is not changed. The recovery CI therefore gates the relevant authentication, SMTP, and PostgreSQL packages directly rather than representing the entire repository test suite as healthy.
 
-**Current verification record:** the worker/SMTP tests, PostgreSQL migrations, and the HTTP recovery E2E step passed in CI run `49627265730`. In that same run Flutter analyzer passed, but two existing login widget tests failed because their labels/validation expectations were stale relative to the current UI; the tests and a small responsive Row correction are included in the next commit. The broad Go suite also failed only in the unrelated packages described above. Do not mark the entire workflow PASS until a subsequent run succeeds.
+**Final CI verification: PASS.** GitHub Actions run [#49628125771](https://github.com/manintexxas/Fixback/actions/runs/49628125771) completed successfully for code commit `11eba6ddead1e91c2c01ac91a0164f29047e1eed`.
+
+Verified steps:
+- PostgreSQL 18 + PostGIS started and migrations `000001` through `000016` were applied.
+- OTP delivery worker and SMTP adapter tests passed.
+- PostgreSQL persistence integration and `TestAccountRecoveryHTTPWorkerE2E` passed.
+- Authentication, SMTP, and PostgreSQL package tests passed.
+- Race detector for those packages passed.
+- `go vet ./...` passed.
+- Flutter analyzer passed with informational diagnostics non-fatal.
+- Flutter test suite passed: **22 tests passed**.
+
+The E2E test uses a deterministic fake at the email-sender boundary while exercising the real HTTP handler, application services, PostgreSQL repositories/triggers, OTP worker, recovery grant, credential changes, refresh-session revocation, and login with the new credentials. The SMTP sender itself is separately tested against a local SMTP protocol server.
+
+A broader `go test ./...` was attempted and remains outside the passing recovery CI gate: unrelated location-code tests fail on their expected code length/validation versus the installed `02-Sanitized` behavior, and `tests/e2e/login_flow` needs its own dedicated environment fixtures. Those failures have not been modified or disguised as PASS. The recovery/authentication package suite and the end-to-end recovery flow are the verified scope.
+
 
 A real SMTP provider sandbox smoke test is still required before production use. The local SMTP protocol test validates the sender's SMTP conversation, while the HTTP recovery E2E uses a deterministic fake at the email sender boundary.
 
