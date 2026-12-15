@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/core/network/api_exception.dart';
 import 'package:user/features/auth/application/auth_controller.dart';
-import 'package:user/features/auth/presentation/debug/auth_debug_fixture.dart';
+import 'package:user/features/auth/data/recovery_models.dart';
+import 'package:user/features/auth/data/registration_models.dart';
 import 'package:user/features/auth/presentation/flows/login/pages/login_page.dart';
 import 'package:user/features/auth/presentation/flows/login/widgets/login_form.dart';
 import 'package:user/features/auth/presentation/flows/registration/layer1/registration_layer1_content.dart';
@@ -77,6 +77,8 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
 
   String _registrationEmail = '';
   String _registrationUsername = '';
+  String _registrationGrant = '';
+  Duration _registrationInitialCooldown = const Duration(seconds: 30);
 
   String _forgotAccountEmail = '';
   String _forgotAccountRecoveryGrant = '';
@@ -267,7 +269,7 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
     }
   }
 
-  Future<LoginResult> _handleLogin(String username, String password) async {
+  Future<LoginResult> _handleLogin(String username, String password, bool rememberMe) async {
     if (_isSubmitting || _isRateLimited) {
       return LoginResult.failure;
     }
@@ -294,13 +296,11 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
     var loginPrepared = false;
 
     try {
-      if (kDebugMode && AuthDebugFixture.handlesLogin(username)) {
-        await AuthDebugFixture.login(username: username, password: password);
-
-        controller.prepareDebugLogin();
-      } else {
-        await controller.login(username: username, password: password);
-      }
+      await controller.login(
+        username: username,
+        password: password,
+        rememberMe: rememberMe,
+      );
 
       loginPrepared = true;
 
@@ -458,6 +458,11 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
           onContinue: _handleRegistrationContinue,
           onForgotAccount: _handleRegistrationRecovery,
           onRequestTimeout: _handleRegistrationRequestTimeout,
+          checkEmailConflict: (email) =>
+              widget.authController?.startRegistration(email) ??
+              Future<RegistrationEmailCheckResult>.error(
+                StateError('Registration service is not configured.'),
+              ),
         );
 
       case _AuthView.registrationVerification:
@@ -468,8 +473,19 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
           cardAnchorKey: _authCardKey,
           onBack: _handleRegistrationLayer2Back,
           onDiscard: _handleRegistrationDiscard,
+          initialCooldown: _registrationInitialCooldown,
           onVerified: _handleRegistrationVerified,
           onRequestTimeout: _handleRegistrationRequestTimeout,
+          verifyOtp: (email, code) =>
+              widget.authController?.verifyRegistrationOtp(email, code) ??
+              Future<AuthOtpVerificationResult>.error(
+                StateError('Registration service is not configured.'),
+              ),
+          resendOtp: (email) =>
+              widget.authController?.resendRegistrationOtp(email) ??
+              Future<AuthOtpResendResult>.error(
+                StateError('Registration service is not configured.'),
+              ),
         );
 
       case _AuthView.registrationDetails:
@@ -484,9 +500,23 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
           onDiscard: _handleRegistrationDiscard,
           onSessionExpired: _handleRegistrationSessionExpired,
           onNotification: _handleRegistrationNotification,
-          createAccount:
-              widget.registrationAccountCreator ??
-              (kDebugMode ? AuthDebugFixture.createAccount : null),
+          createAccount: widget.registrationAccountCreator ??
+              ({
+                required String email,
+                required String registrationGrant,
+                required String username,
+                required String password,
+              }) =>
+                  widget.authController?.completeRegistration(
+                    email: email,
+                    registrationGrant: registrationGrant,
+                    username: username,
+                    password: password,
+                    rememberMe: false,
+                  ) ??
+                  Future<void>.error(
+                    StateError('Registration service is not configured.'),
+                  ),
           onAccountCreated: _handleRegistrationAccountCreated,
         );
 
