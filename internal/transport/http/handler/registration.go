@@ -245,8 +245,13 @@ func (h *RegistrationHandler) writeError(c *gin.Context, err error, operation st
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_otp"})
 	case errors.Is(err, domainotp.ErrResendCooldown):
 		c.JSON(http.StatusConflict, gin.H{"error": "otp_resend_cooldown"})
-	case errors.Is(err, domainotp.ErrChallengeLocked),
-		errors.Is(err, domainotp.ErrResendLimit):
+	case errors.Is(err, domainotp.ErrResendLimit):
+		c.JSON(http.StatusConflict, gin.H{"error": "otp_resend_limit_reached"})
+	case errors.Is(err, domainotp.ErrChallengeLocked):
+		if operation == "resend" {
+			c.JSON(http.StatusConflict, gin.H{"error": "otp_challenge_locked"})
+			return
+		}
 		c.JSON(http.StatusTooManyRequests, gin.H{"error": "too_many_requests", "retry_after_seconds": 30})
 	case errors.Is(err, domainotp.ErrChallengeDeliveryPending),
 		errors.Is(err, domainotp.ErrDeliveryAlreadyPending):
