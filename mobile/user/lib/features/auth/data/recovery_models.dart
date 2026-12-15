@@ -33,10 +33,6 @@ class ForgotAccountCheckResult {
   final bool deliveryPending;
   final bool deliveryFailed;
   final Duration deliveryRetryAfter;
-  final int? resendsRemaining;
-  final bool challengeLocked;
-
-  bool get resendLimitReached => resendsRemaining == 0;
 }
 
 class RecoveryUsernameState {
@@ -106,7 +102,9 @@ class AuthOtpResendResult {
         cooldown = Duration.zero,
         deliveryPending = false,
         deliveryFailed = false,
-        deliveryRetryAfter = Duration.zero;
+        deliveryRetryAfter = Duration.zero,
+        resendsRemaining = null,
+        challengeLocked = false;
 
   final bool rateLimited;
   final Duration cooldown;
@@ -114,4 +112,8 @@ class AuthOtpResendResult {
   final bool deliveryPending;
   final bool deliveryFailed;
   final Duration deliveryRetryAfter;
+  final int? resendsRemaining;
+  final bool challengeLocked;
+
+  bool get resendLimitReached => resendsRemaining == 0;
 }
