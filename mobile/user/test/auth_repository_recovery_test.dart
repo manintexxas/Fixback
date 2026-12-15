@@ -8,6 +8,7 @@ import 'package:user/core/network/api_client.dart';
 import 'package:user/core/network/api_exception.dart';
 import 'package:user/features/auth/data/auth_repository.dart';
 import 'package:user/features/auth/data/recovery_models.dart';
+import 'package:user/features/auth/data/registration_models.dart';
 
 void main() {
   late AuthRepository repository;
