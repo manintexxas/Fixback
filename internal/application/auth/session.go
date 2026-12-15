@@ -25,11 +25,13 @@ type NewSessionRecord struct {
 	FamilyID  string
 	TokenHash []byte
 	CreatedAt time.Time
+	ExpiresAt time.Time
 }
 
 type RotationIdentity struct {
-	UserID   string
-	FamilyID string
+	UserID    string
+	FamilyID  string
+	ExpiresAt time.Time
 }
 
 type SessionRepository interface {
@@ -73,10 +75,23 @@ type TokenPair struct {
 	ExpiresIn    int64
 }
 
+type SessionLifetimeConfig struct {
+	StandardRefreshTTL   time.Duration
+	RememberMeRefreshTTL time.Duration
+}
+
+func (c SessionLifetimeConfig) Validate() error {
+	if c.StandardRefreshTTL <= 0 || c.RememberMeRefreshTTL <= c.StandardRefreshTTL {
+		return errors.New("remember-me refresh lifetime must be longer than the standard refresh lifetime")
+	}
+	return nil
+}
+
 type SessionService struct {
 	repository SessionRepository
 	access     AccessTokenIssuer
 	refresh    RefreshTokenCodec
+	lifetimes  SessionLifetimeConfig
 	logger     *slog.Logger
 }
 
@@ -85,6 +100,7 @@ func NewSessionService(
 	access AccessTokenIssuer,
 	refresh RefreshTokenCodec,
 	logger *slog.Logger,
+	lifetimeConfigs ...SessionLifetimeConfig,
 ) (*SessionService, error) {
 	if repository == nil {
 		return nil, errors.New("session repository is required")
@@ -98,11 +114,25 @@ func NewSessionService(
 	if logger == nil {
 		logger = slog.Default()
 	}
+	if len(lifetimeConfigs) > 1 {
+		return nil, errors.New("only one session lifetime configuration may be supplied")
+	}
+	lifetimes := SessionLifetimeConfig{
+		StandardRefreshTTL: 24 * time.Hour,
+		RememberMeRefreshTTL: 30 * 24 * time.Hour,
+	}
+	if len(lifetimeConfigs) == 1 {
+		lifetimes = lifetimeConfigs[0]
+	}
+	if err := lifetimes.Validate(); err != nil {
+		return nil, err
+	}
 
 	return &SessionService{
 		repository: repository,
 		access:     access,
 		refresh:    refresh,
+		lifetimes:  lifetimes,
 		logger:     logger,
 	}, nil
 }
@@ -110,6 +140,7 @@ func NewSessionService(
 func (s *SessionService) Start(
 	ctx context.Context,
 	userID string,
+	rememberMe bool,
 ) (TokenPair, error) {
 	if err := ctx.Err(); err != nil {
 		return TokenPair{}, err
@@ -120,6 +151,11 @@ func (s *SessionService) Start(
 	}
 
 	now := time.Now().UTC()
+	refreshTTL := s.lifetimes.StandardRefreshTTL
+	if rememberMe {
+		refreshTTL = s.lifetimes.RememberMeRefreshTTL
+	}
+	expiresAt := now.Add(refreshTTL)
 
 	sessionID, err := newSessionID()
 	if err != nil {
@@ -170,6 +206,7 @@ func (s *SessionService) Start(
 		FamilyID:  familyID,
 		TokenHash: refreshHash,
 		CreatedAt: now,
+		ExpiresAt: expiresAt,
 	}
 
 	if err := ctx.Err(); err != nil {
