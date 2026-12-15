@@ -360,14 +360,7 @@ func (s *AccountRecoveryGrantService) Revoke(
 		authorization.GrantID,
 		s.now().UTC(),
 	); err != nil {
-		if errors.Is(err, domainrecovery.ErrGrantConflict) {
-			return domainrecovery.ErrGrantConflict
-		}
-
-		return s.repositoryFailure(
-			ctx,
-			"auth.account_recovery_grant.revoke_failed",
-		)
+		return s.mapRepositoryError(ctx, err)
 	}
 
 	s.logger.InfoContext(
