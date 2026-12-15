@@ -145,6 +145,7 @@ func run() error {
 		pool,
 		cfg.Auth,
 		rateLimitSettings,
+		recoverySettings,
 		authTimeoutSettings.RequestTimeout,
 		appLogger,
 	)
@@ -162,6 +163,7 @@ func run() error {
 	)
 
 	authModule.Handler.RegisterRoutes(apiHandler)
+	authModule.RecoveryHandler.RegisterRoutes(apiHandler)
 
 	var serverHandler http.Handler = apiHandler
 

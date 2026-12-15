@@ -1,165 +1,117 @@
 package bootstrap
 
 import (
-	"errors"
-	"fmt"
-	"log/slog"
-	"time"
+ "errors"
+ "fmt"
+ "log/slog"
+ "time"
 
-	appauth "FB/internal/application/auth"
-	"FB/internal/infrastructure/persistence/postgres"
-	"FB/internal/platform/config"
-	"FB/internal/platform/observability"
-	"FB/internal/platform/sanitizer"
-	"FB/internal/platform/security/password"
-	"FB/internal/platform/security/token"
-	authhandler "FB/internal/transport/http/handler"
+ appauth "FB/internal/application/auth"
+ "FB/internal/infrastructure/persistence/postgres"
+ "FB/internal/platform/config"
+ "FB/internal/platform/observability"
+ "FB/internal/platform/sanitizer"
+ recoverysecurity "FB/internal/platform/security/accountrecoverygrant"
+ otpsecurity "FB/internal/platform/security/otp"
+ "FB/internal/platform/security/password"
+ "FB/internal/platform/security/token"
+ authhandler "FB/internal/transport/http/handler"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+ "github.com/jackc/pgx/v5/pgxpool"
 )
 
 type AuthModule struct {
-	Handler *authhandler.AuthHandler
-	Metrics *observability.AuthRequestMetrics
+ Handler *authhandler.AuthHandler
+ RecoveryHandler *authhandler.RecoveryHandler
+ Metrics *observability.AuthRequestMetrics
 }
 
 func NewAuthModule(
-	pool *pgxpool.Pool,
-	authConfig config.AuthConfig,
-	rateLimitSettings config.LoginRateLimitConfig,
-	requestTimeout time.Duration,
-	logger *slog.Logger,
+ pool *pgxpool.Pool,
+ authConfig config.AuthConfig,
+ rateLimitSettings config.LoginRateLimitConfig,
+ recoverySettings config.RecoveryRuntimeConfig,
+ requestTimeout time.Duration,
+ logger *slog.Logger,
 ) (*AuthModule, error) {
-	if pool == nil {
-		return nil, errors.New("database pool is required")
-	}
+ if pool == nil { return nil, errors.New("database pool is required") }
+ if logger == nil { logger = slog.Default() }
+ if err := authConfig.ValidateRecovery(); err != nil { return nil, fmt.Errorf("validate recovery authentication secrets: %w", err) }
+ if err := rateLimitSettings.Validate(); err != nil { return nil, fmt.Errorf("validate login rate limit config: %w", err) }
+ if err := recoverySettings.Validate("development"); err != nil { return nil, fmt.Errorf("validate recovery runtime config: %w", err) }
+ if requestTimeout <= 0 { return nil, errors.New("authentication request timeout must be positive") }
 
-	if logger == nil {
-		logger = slog.Default()
-	}
+ usernameValidator, err := sanitizer.NewUsernameValidator()
+ if err != nil { return nil, fmt.Errorf("initialize username validator: %w", err) }
+ passwordValidator, err := sanitizer.NewPasswordValidator()
+ if err != nil { return nil, fmt.Errorf("initialize password validator: %w", err) }
 
-	if err := authConfig.Validate(); err != nil {
-		return nil, fmt.Errorf("validate authentication config: %w", err)
-	}
+ authMetrics := observability.NewAuthMetrics()
+ loginMetrics := observability.NewLoginMetricsAdapter(authMetrics)
+ requestMetrics := observability.NewAuthRequestMetrics(authMetrics)
 
-	if err := rateLimitSettings.Validate(); err != nil {
-		return nil, fmt.Errorf("validate login rate limit config: %w", err)
-	}
+ loginService, err := appauth.NewLoginService(
+  postgres.NewAuthRepository(pool), password.NewArgon2id(),
+  usernameValidator, passwordValidator, logger, loginMetrics,
+ )
+ if err != nil { return nil, fmt.Errorf("initialize login service: %w", err) }
 
-	if requestTimeout <= 0 {
-		return nil, errors.New("authentication request timeout must be positive")
-	}
+ rateLimiterConfig := appauth.LoginRateLimitConfig{
+  PairLimit: rateLimitSettings.PairLimit, PairWindow: rateLimitSettings.PairWindow,
+  PairCooldown: rateLimitSettings.PairCooldown, IPLimit: rateLimitSettings.IPLimit,
+  IPWindow: rateLimitSettings.IPWindow, IPBaseCooldown: rateLimitSettings.IPBaseCooldown,
+  IPMaxCooldown: rateLimitSettings.IPMaxCooldown, IPEscalationReset: rateLimitSettings.IPEscalationReset,
+  CleanupInterval: rateLimitSettings.CleanupInterval, MaxEntries: rateLimitSettings.MaxEntries,
+ }
+ loginRateLimiter, err := appauth.NewInMemoryLoginRateLimiter(rateLimiterConfig, logger, authMetrics)
+ if err != nil { return nil, fmt.Errorf("initialize login rate limiter: %w", err) }
 
-	usernameValidator, err := sanitizer.NewUsernameValidator()
-	if err != nil {
-		return nil, fmt.Errorf(
-			"initialize username validator: %w",
-			err,
-		)
-	}
+ accessTokens, err := token.NewJWTManager(authConfig.JWTSigningKey, "fixback", "fixback-user-api")
+ if err != nil { return nil, fmt.Errorf("initialize access token manager: %w", err) }
+ refreshTokens, err := token.NewRefreshTokenManager(authConfig.RefreshTokenPepper)
+ if err != nil { return nil, fmt.Errorf("initialize refresh token manager: %w", err) }
+ sessionService, err := appauth.NewSessionService(
+  postgres.NewSessionRepository(pool), accessTokens, refreshTokens, logger,
+ )
+ if err != nil { return nil, fmt.Errorf("initialize session service: %w", err) }
 
-	passwordValidator, err := sanitizer.NewPasswordValidator()
-	if err != nil {
-		return nil, fmt.Errorf(
-			"initialize password validator: %w",
-			err,
-		)
-	}
+ authHandler, err := authhandler.NewAuthHandler(
+  loginService, sessionService, accessTokens, loginRateLimiter,
+  requestMetrics, logger, requestTimeout,
+ )
+ if err != nil { return nil, fmt.Errorf("initialize authentication handler: %w", err) }
 
-	authMetrics := observability.NewAuthMetrics()
-	loginMetrics := observability.NewLoginMetricsAdapter(authMetrics)
-	requestMetrics := observability.NewAuthRequestMetrics(authMetrics)
+ otpCodes, err := otpsecurity.NewHMACCodeManager(authConfig.OTPHMACKey)
+ if err != nil { return nil, fmt.Errorf("initialize OTP code manager: %w", err) }
+ otpProtector, err := otpsecurity.NewAESGCMCodeProtector(
+  map[string][]byte{authConfig.OTPDeliveryEncryptionKeyID: authConfig.OTPDeliveryEncryptionKey},
+  authConfig.OTPDeliveryEncryptionKeyID,
+ )
+ if err != nil { return nil, fmt.Errorf("initialize OTP delivery protector: %w", err) }
+ otpService, err := appauth.NewOTPChallengeService(
+  postgres.NewOTPChallengeRepository(pool), otpCodes, otpProtector,
+  appauth.OTPChallengeConfig{
+   CodeTTL: recoverySettings.OTPCodeTTL, MaxAttempts: recoverySettings.OTPMaxAttempts,
+   ResendCooldown: recoverySettings.OTPResendCooldown, MaxResends: recoverySettings.OTPMaxResends,
+   DeliveryRetryCooldown: recoverySettings.OTPDeliveryRetryCooldown,
+  }, logger,
+ )
+ if err != nil { return nil, fmt.Errorf("initialize OTP challenge service: %w", err) }
 
-	loginService, err := appauth.NewLoginService(
-		postgres.NewAuthRepository(pool),
-		password.NewArgon2id(),
-		usernameValidator,
-		passwordValidator,
-		logger,
-		loginMetrics,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("initialize login service: %w", err)
-	}
+ grantTokens, err := recoverysecurity.NewHMACTokenManager(authConfig.AccountRecoveryGrantHMACKey)
+ if err != nil { return nil, fmt.Errorf("initialize recovery grant token manager: %w", err) }
+ grantService, err := appauth.NewAccountRecoveryGrantService(
+  postgres.NewAccountRecoveryGrantRepository(pool), grantTokens,
+  appauth.AccountRecoveryGrantConfig{TTL: recoverySettings.RecoveryGrantTTL}, logger,
+ )
+ if err != nil { return nil, fmt.Errorf("initialize account recovery grant service: %w", err) }
+ recoveryService, err := appauth.NewRecoveryAccountService(
+  postgres.NewRecoveryAccountRepository(pool), otpService, grantService,
+  usernameValidator, passwordValidator, password.NewArgon2id(), logger,
+ )
+ if err != nil { return nil, fmt.Errorf("initialize account recovery service: %w", err) }
+ recoveryHandler, err := authhandler.NewRecoveryHandler(recoveryService, logger, requestTimeout)
+ if err != nil { return nil, fmt.Errorf("initialize account recovery handler: %w", err) }
 
-	rateLimiterConfig := appauth.LoginRateLimitConfig{
-		PairLimit:    rateLimitSettings.PairLimit,
-		PairWindow:   rateLimitSettings.PairWindow,
-		PairCooldown: rateLimitSettings.PairCooldown,
-
-		IPLimit:        rateLimitSettings.IPLimit,
-		IPWindow:       rateLimitSettings.IPWindow,
-		IPBaseCooldown: rateLimitSettings.IPBaseCooldown,
-		IPMaxCooldown:  rateLimitSettings.IPMaxCooldown,
-
-		IPEscalationReset: rateLimitSettings.IPEscalationReset,
-
-		CleanupInterval: rateLimitSettings.CleanupInterval,
-		MaxEntries:      rateLimitSettings.MaxEntries,
-	}
-
-	loginRateLimiter, err := appauth.NewInMemoryLoginRateLimiter(
-		rateLimiterConfig,
-		logger,
-		authMetrics,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("initialize login rate limiter: %w", err)
-	}
-
-	accessTokens, err := token.NewJWTManager(
-		authConfig.JWTSigningKey,
-		"fixback",
-		"fixback-user-api",
-	)
-	if err != nil {
-		return nil, fmt.Errorf(
-			"initialize access token manager: %w",
-			err,
-		)
-	}
-
-	refreshTokens, err := token.NewRefreshTokenManager(
-		authConfig.RefreshTokenPepper,
-	)
-	if err != nil {
-		return nil, fmt.Errorf(
-			"initialize refresh token manager: %w",
-			err,
-		)
-	}
-
-	sessionService, err := appauth.NewSessionService(
-		postgres.NewSessionRepository(pool),
-		accessTokens,
-		refreshTokens,
-		logger,
-	)
-	if err != nil {
-		return nil, fmt.Errorf(
-			"initialize session service: %w",
-			err,
-		)
-	}
-
-	authHandler, err := authhandler.NewAuthHandler(
-		loginService,
-		sessionService,
-		accessTokens,
-		loginRateLimiter,
-		requestMetrics,
-		logger,
-		requestTimeout,
-	)
-	if err != nil {
-		return nil, fmt.Errorf(
-			"initialize authentication handler: %w",
-			err,
-		)
-	}
-
-	return &AuthModule{
-		Handler: authHandler,
-		Metrics: requestMetrics,
-	}, nil
+ return &AuthModule{Handler: authHandler, RecoveryHandler: recoveryHandler, Metrics: requestMetrics}, nil
 }
