@@ -596,12 +596,17 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
             children: [
               _buildRememberMeControl(context),
               const Spacer(),
-              AbsorbPointer(
-                absorbing: !forgotAccountEnabled,
-                child: AuthTextLink(
-                  label: 'Forgot account?',
-                  highlighted: widget.isRateLimited,
-                  onPressed: widget.onForgotAccount,
+              Flexible(
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: AbsorbPointer(
+                    absorbing: !forgotAccountEnabled,
+                    child: AuthTextLink(
+                      label: 'Forgot account?',
+                      highlighted: widget.isRateLimited,
+                      onPressed: widget.onForgotAccount,
+                    ),
+                  ),
                 ),
               ),
             ],

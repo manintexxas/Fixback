@@ -292,17 +292,21 @@ flutter test
 
 Repository tests memeriksa request body, endpoint, account found/not found, grant result, OTP invalid, resend rate limit, cooldown dari server, load username, update kredensial, dan propagasi error layanan.
 
-### 9.4 Full verification
+### 9.4 Relevant Go verification
 
 ```powershell
-go test ./...
-go test -race ./...
+go test ./internal/application/auth ./internal/infrastructure/email/smtp ./internal/infrastructure/persistence/postgres -count=1
+go test -race ./internal/application/auth ./internal/infrastructure/email/smtp ./internal/infrastructure/persistence/postgres -count=1
 go vet ./...
 ```
 
-GitHub Actions workflow `.github/workflows/auth-recovery-e2e.yml` menjalankan backend tests pada PostgreSQL 18 + PostGIS, Flutter analyze/test, race detector, dan vet pada push ke `main` serta pull request yang menyentuh area terkait.
+The GitHub Actions workflow runs these authentication, SMTP, and PostgreSQL packages against PostgreSQL 18 + PostGIS. It also runs Flutter analyze and the complete Flutter test folder.
 
-**Status saat dokumen ini ditulis:** test telah ditambahkan. Hasilnya belum boleh disebut PASS sampai workflow pada commit implementasi terbaru selesai dan semua job sukses. Smoke test SMTP provider menggunakan credential sandbox deployment tetap diperlukan; local SMTP protocol test bukan pengganti verifikasi provider.
+A broader `go test ./...` was attempted in CI. That broader run currently fails in unrelated location-code tests whose length/validation expectations do not match the installed `02-Sanitized` dependency behavior, and in `tests/e2e/login_flow` because its separate fixture environment variables are not configured in this recovery workflow. Those unrelated packages are not modified as part of Forgot Account, and the upstream `02-Sanitized` dependency is not changed. The recovery CI therefore gates the relevant authentication, SMTP, and PostgreSQL packages directly rather than representing the entire repository test suite as healthy.
+
+**Current verification record:** the worker/SMTP tests, PostgreSQL migrations, and the HTTP recovery E2E step passed in CI run `49627265730`. In that same run Flutter analyzer passed, but two existing login widget tests failed because their labels/validation expectations were stale relative to the current UI; the tests and a small responsive Row correction are included in the next commit. The broad Go suite also failed only in the unrelated packages described above. Do not mark the entire workflow PASS until a subsequent run succeeds.
+
+A real SMTP provider sandbox smoke test is still required before production use. The local SMTP protocol test validates the sender's SMTP conversation, while the HTTP recovery E2E uses a deterministic fake at the email sender boundary.
 
 ## 10. Definition of Done
 
