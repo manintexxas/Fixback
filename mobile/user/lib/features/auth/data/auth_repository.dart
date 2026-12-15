@@ -491,7 +491,7 @@ class AuthRepository {
   AuthOtpResendResult _readOtpDeliveryState(Map<String, dynamic> data) {
     final rawResendsRemaining = data['resends_remaining'];
     final resendsRemaining = rawResendsRemaining is num
-        ? rawResendsRemaining.toInt().clamp(0, 100000)
+        ? rawResendsRemaining.toInt().clamp(0, 100000).toInt()
         : null;
 
     return AuthOtpResendResult.sent(
