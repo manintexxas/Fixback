@@ -154,7 +154,9 @@ class AuthRepository {
     } on ApiException catch (error) {
       if (error.code == 'otp_resend_cooldown' ||
           error.code == 'otp_delivery_pending' ||
-          error.code == 'otp_delivery_retry_cooldown') {
+          error.code == 'otp_delivery_retry_cooldown' ||
+          error.code == 'otp_resend_limit_reached' ||
+          error.code == 'otp_challenge_locked') {
         return loadRegistrationOtpState(email);
       }
       if (error.isRateLimited) {
@@ -383,7 +385,9 @@ class AuthRepository {
     } on ApiException catch (error) {
       if (error.code == 'otp_resend_cooldown' ||
           error.code == 'otp_delivery_pending' ||
-          error.code == 'otp_delivery_retry_cooldown') {
+          error.code == 'otp_delivery_retry_cooldown' ||
+          error.code == 'otp_resend_limit_reached' ||
+          error.code == 'otp_challenge_locked') {
         return loadAccountRecoveryOtpState(email);
       }
       if (error.isRateLimited) {
@@ -485,11 +489,18 @@ class AuthRepository {
   }
 
   AuthOtpResendResult _readOtpDeliveryState(Map<String, dynamic> data) {
+    final rawResendsRemaining = data['resends_remaining'];
+    final resendsRemaining = rawResendsRemaining is num
+        ? rawResendsRemaining.toInt().clamp(0, 100000)
+        : null;
+
     return AuthOtpResendResult.sent(
       cooldown: _readResendCooldown(data),
       deliveryPending: data['delivery_pending'] == true,
       deliveryFailed: data['delivery_status'] == 'FAILED',
       deliveryRetryAfter: _readDeliveryRetryAfter(data),
+      resendsRemaining: resendsRemaining,
+      challengeLocked: data['status'] == 'LOCKED',
     );
   }
 
