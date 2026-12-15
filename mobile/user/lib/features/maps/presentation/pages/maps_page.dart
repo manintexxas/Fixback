@@ -124,6 +124,7 @@ class _MapsPageState extends State<MapsPage> {
     final fixback = FixbackColors.of(context);
     final styleUrl =
         theme.brightness == Brightness.dark ? _darkStyleUrl : _lightStyleUrl;
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
 
     return ColoredBox(
       color: fixback.canvas,
@@ -148,12 +149,12 @@ class _MapsPageState extends State<MapsPage> {
                     if (mounted) setState(() => _tracking = tracking);
                   },
                 ),
-              const SourceAttribution(
+              SourceAttribution(
                 alignment: Alignment.bottomRight,
                 padding: EdgeInsets.only(
                   right: FixbackSizes.space3,
                   // Keep the source credits visible above the detail sheet.
-                  bottom: 336 + MediaQuery.viewPaddingOf(context).bottom,
+                  bottom: 336 + bottomInset,
                 ),
               ),
             ],
@@ -196,14 +197,14 @@ class _MapsPageState extends State<MapsPage> {
               ],
             ),
           ),
-          const Positioned(
+          Positioned(
             left: FixbackSizes.space4,
             right: FixbackSizes.space4,
             bottom: FixbackSizes.space8 +
                 FixbackSizes.space5 +
                 FixbackSizes.space4 +
-                MediaQuery.viewPaddingOf(context).bottom,
-            child: _LocationDetailsSheet(),
+                bottomInset,
+            child: const _LocationDetailsSheet(),
           ),
         ],
       ),
