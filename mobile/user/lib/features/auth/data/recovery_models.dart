@@ -1,20 +1,26 @@
 class ForgotAccountCheckResult {
   const ForgotAccountCheckResult._(
-    this.status, [
+    this.status, {
     this.retryAfter = Duration.zero,
-  ]);
+    this.initialCooldown = const Duration(seconds: 30),
+  });
 
-  const ForgotAccountCheckResult.accountFound()
-      : this._(ForgotAccountCheckStatus.accountFound);
+  const ForgotAccountCheckResult.accountFound({
+    Duration initialCooldown = const Duration(seconds: 30),
+  }) : this._(
+          ForgotAccountCheckStatus.accountFound,
+          initialCooldown: initialCooldown,
+        );
 
   const ForgotAccountCheckResult.accountNotFound()
       : this._(ForgotAccountCheckStatus.accountNotFound);
 
   const ForgotAccountCheckResult.rateLimited({required Duration retryAfter})
-      : this._(ForgotAccountCheckStatus.rateLimited, retryAfter);
+      : this._(ForgotAccountCheckStatus.rateLimited, retryAfter: retryAfter);
 
   final ForgotAccountCheckStatus status;
   final Duration retryAfter;
+  final Duration initialCooldown;
 }
 
 enum ForgotAccountCheckStatus { accountFound, accountNotFound, rateLimited }
@@ -64,4 +70,3 @@ class AuthOtpResendResult {
   final Duration cooldown;
   final Duration retryAfter;
 }
-

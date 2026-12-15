@@ -34,6 +34,7 @@ typedef ForgotAccountOtpResender = Future<AuthOtpResendResult> Function(
 class ForgotAccountLayer2Content extends StatefulWidget {
   const ForgotAccountLayer2Content({
     required this.email,
+    this.initialCooldown = const Duration(seconds: 30),
     required this.onBack,
     required this.onExit,
     required this.onVerified,
@@ -47,6 +48,7 @@ class ForgotAccountLayer2Content extends StatefulWidget {
   });
 
   final String email;
+  final Duration initialCooldown;
 
   final VoidCallback onBack;
   final VoidCallback onExit;
@@ -182,7 +184,7 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
       curve: Curves.easeInOut,
     );
 
-    _resendDeadline = DateTime.now().add(AuthDebugFixture.initialCooldown);
+    _resendDeadline = DateTime.now().add(widget.initialCooldown);
 
     _startResendTicker();
 

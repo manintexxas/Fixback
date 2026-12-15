@@ -53,12 +53,16 @@ extension _AuthCoordinatorForgotAccountHandlers on _AuthCoordinatorState {
   }
 
   // Forgot Account Layer 1 -> Forgot Account Layer 2.
-  void _handleForgotAccountContinue(String email) {
+  void _handleForgotAccountContinue(
+    String email,
+    Duration initialCooldown,
+  ) {
     if (_authView != _AuthView.forgotAccount) return;
 
     _dismissNotification();
 
     _forgotAccountEmail = email.trim().toLowerCase();
+    _forgotAccountInitialCooldown = initialCooldown;
 
     _setCoordinatorState(() {
       _authView = _AuthView.forgotAccountVerification;

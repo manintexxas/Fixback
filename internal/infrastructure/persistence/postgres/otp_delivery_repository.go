@@ -33,6 +33,49 @@ func NewOTPDeliveryRepository(pool *pgxpool.Pool) *OTPDeliveryRepository {
 //
 // FOR UPDATE SKIP LOCKED allows multiple workers to claim jobs concurrently
 // without claiming the same delivery row.
+// IsDeliveryClaimActive revalidates the lease and expected challenge
+// state immediately before SMTP. It prevents a worker that lost its lease
+// or whose challenge was locked/superseded from sending a stale OTP.
+func (r *OTPDeliveryRepository) IsDeliveryClaimActive(
+	ctx context.Context,
+	deliveryID string,
+	leaseToken string,
+) (bool, error) {
+	if err := r.validate(); err != nil {
+		return false, err
+	}
+	if deliveryID == "" || leaseToken == "" {
+		return false, domainotp.ErrInvalidChallengeRequest
+	}
+	var active bool
+	err := r.pool.QueryRow(
+		ctx,
+		`
+SELECT EXISTS (
+	SELECT 1
+	FROM public.auth_email_otp_deliveries d
+	JOIN public.auth_email_otp_challenges c
+	  ON c.id = d.challenge_id
+	WHERE d.id = $1::uuid
+	  AND d.status = 'PROCESSING'
+	  AND d.lease_token::text = $2
+	  AND d.locked_until > clock_timestamp()
+	  AND c.status = d.expected_status
+	  AND c.code_generation = d.expected_generation
+	  AND c.code_digest IS NOT DISTINCT FROM d.expected_code_digest
+)
+`,
+		deliveryID,
+		leaseToken,
+	).Scan(&active)
+	if err != nil {
+		return false, mapOTPDeliveryPostgresError(
+			fmt.Errorf("validate OTP delivery lease before SMTP: %w", err),
+		)
+	}
+	return active, nil
+}
+
 func (r *OTPDeliveryRepository) ClaimNextDelivery(
 	ctx context.Context,
 	now time.Time,

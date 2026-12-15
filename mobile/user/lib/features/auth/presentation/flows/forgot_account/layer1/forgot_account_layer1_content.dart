@@ -20,6 +20,11 @@ typedef ForgotAccountChecker = Future<ForgotAccountCheckResult> Function(
 
 typedef ForgotAccountCallback = void Function(String email);
 
+typedef ForgotAccountContinueCallback = void Function(
+  String email,
+  Duration initialCooldown,
+);
+
 enum _AccountNotFoundAction { close, createAccount }
 
 class ForgotAccountLayer1Content extends StatefulWidget {
@@ -39,7 +44,7 @@ class ForgotAccountLayer1Content extends StatefulWidget {
 
   final VoidCallback onBack;
 
-  final ForgotAccountCallback onContinue;
+  final ForgotAccountContinueCallback onContinue;
   final ForgotAccountCallback onCreateAccount;
 
   final VoidCallback onRequestTimeout;
@@ -315,7 +320,7 @@ class _ForgotAccountLayer1ContentState
           _isProcessing = false;
         });
 
-        widget.onContinue(email);
+        widget.onContinue(email, result.initialCooldown);
         return;
     }
   }

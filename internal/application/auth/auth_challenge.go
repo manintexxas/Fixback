@@ -173,6 +173,8 @@ type OTPDeliveryProtector interface {
 //  6. Mark delivery SENT.
 //  7. Clear staged digest and encrypted OTP payload from the outbox row.
 type OTPDeliveryWorkerRepository interface {
+	IsDeliveryClaimActive(ctx context.Context, deliveryID, leaseToken string) (bool, error)
+
 	ClaimNextDelivery(
 		ctx context.Context,
 		now time.Time,
@@ -265,6 +267,7 @@ type OTPChallengeState struct {
 
 	AttemptsRemaining int `json:"attempts_remaining"`
 	ResendsRemaining  int `json:"resends_remaining"`
+	ResendCooldownSeconds int `json:"resend_cooldown_seconds"`
 }
 
 type OTPChallengeService struct {
@@ -1022,6 +1025,7 @@ func (s *OTPChallengeService) stateOf(
 			0,
 			s.config.MaxResends-challenge.ResendCount,
 		),
+		ResendCooldownSeconds: int(s.config.ResendCooldown / time.Second),
 	}
 
 	if !challenge.LastSentAt.IsZero() {

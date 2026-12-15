@@ -43,7 +43,7 @@ void main() {
       expect(request.url.path, '/v1/auth/recovery/start');
       expect(jsonDecode(request.body), {'email': 'person@example.test'});
       return http.Response(
-        jsonEncode({'data': {'account_found': true}}),
+        jsonEncode({'data': {'account_found': true, 'challenge': {'resend_cooldown_seconds': 30}}}),
         200,
       );
     });
@@ -51,6 +51,7 @@ void main() {
     final result = await repository.startAccountRecovery('person@example.test');
 
     expect(result.status, ForgotAccountCheckStatus.accountFound);
+    expect(result.initialCooldown, const Duration(seconds: 30));
   });
 
   test('start recovery maps an unknown account to not found', () async {

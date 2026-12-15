@@ -153,9 +153,19 @@ class AuthRepository {
       if (accountFound is! bool) {
         throw const ApiException(code: 'invalid_server_response');
       }
-      return accountFound
-          ? const ForgotAccountCheckResult.accountFound()
-          : const ForgotAccountCheckResult.accountNotFound();
+      if (!accountFound) {
+        return const ForgotAccountCheckResult.accountNotFound();
+      }
+      final challengeValue = data['challenge'];
+      if (challengeValue is! Map) {
+        throw const ApiException(code: 'invalid_server_response');
+      }
+      final challenge = Map<String, dynamic>.from(challengeValue);
+      final rawCooldown = challenge['resend_cooldown_seconds'];
+      final seconds = rawCooldown is num ? rawCooldown.toInt() : 30;
+      return ForgotAccountCheckResult.accountFound(
+        initialCooldown: Duration(seconds: seconds.clamp(1, 3600).toInt()),
+      );
     } on ApiException catch (error) {
       if (error.isRateLimited) {
         return ForgotAccountCheckResult.rateLimited(

@@ -80,6 +80,7 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
 
   String _forgotAccountEmail = '';
   String _forgotAccountRecoveryGrant = '';
+  Duration _forgotAccountInitialCooldown = const Duration(seconds: 30);
 
   @override
   void initState() {
@@ -508,6 +509,7 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
         return ForgotAccountLayer2Content(
           key: const ValueKey('auth-forgot-account-layer-2'),
           email: _forgotAccountEmail,
+          initialCooldown: _forgotAccountInitialCooldown,
           isCompact: isCompact,
           cardAnchorKey: _authCardKey,
           onBack: _handleForgotAccountLayer2Back,

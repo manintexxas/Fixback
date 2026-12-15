@@ -117,6 +117,16 @@ func (w *OTPDeliveryWorker) ProcessOne(ctx context.Context) (bool, error) {
 		return true, w.failClaim(ctx, job, "OTP_PAYLOAD_DECRYPT_FAILED")
 	}
 
+	active, err := w.repository.IsDeliveryClaimActive(ctx, job.ID, job.LeaseToken)
+	if err != nil {
+		return true, err
+	}
+	if !active {
+		w.logger.WarnContext(ctx, "auth.otp.delivery_claim_invalidated",
+			"delivery_id", job.ID)
+		return true, nil
+	}
+
 	sendCtx, cancel := context.WithTimeout(ctx, w.config.SendTimeout)
 	sendErr := w.sender.SendOTP(sendCtx, job.Email, job.Purpose, code)
 	cancel()

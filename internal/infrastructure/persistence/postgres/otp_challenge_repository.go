@@ -579,6 +579,17 @@ WHERE id = $1::uuid
 		return false, mapOTPPostgresError(err)
 	}
 
+	if locked {
+		// Cancel queued and processing email work in the same transaction as the challenge lock.
+		_, err = tx.Exec(ctx,
+			"UPDATE public.auth_email_otp_deliveries SET status = 'CANCELLED', sent_at = NULL, failed_at = NULL, locked_until = NULL, lease_token = NULL, last_error_code = 'OTP_MAX_ATTEMPTS_REACHED', updated_at = $2 WHERE challenge_id = $1::uuid AND status IN ('QUEUED', 'PROCESSING')",
+			challengeID, now,
+		)
+		if err != nil {
+			return false, mapOTPPostgresError(fmt.Errorf("cancel OTP deliveries after challenge lock: %w", err))
+		}
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return false, fmt.Errorf("commit OTP failed attempt: %w", err)
 	}

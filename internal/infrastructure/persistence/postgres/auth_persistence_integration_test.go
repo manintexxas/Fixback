@@ -1405,6 +1405,14 @@ WHERE id = $1::uuid
 	for _, userID := range f.userIDs {
 		exec(
 			`
+DELETE FROM public.refresh_sessions
+WHERE user_id = $1::uuid
+`,
+			userID,
+		)
+
+		exec(
+			`
 DELETE FROM public.auth_account_recovery_grants
 WHERE user_id = $1::uuid
 `,
@@ -1843,5 +1851,184 @@ func authPersistenceTestEncryptedCode() domainotp.EncryptedCode {
 		KeyID:      "integration-test-key-v1",
 		Nonce:      []byte("123456789012"),
 		Ciphertext: []byte("0123456789012345678901"),
+	}
+}
+
+
+func TestAuthPersistenceIntegrationOTPMaxAttemptsCancelDeliveries(t *testing.T) {
+	for _, deliveryState := range []string{"QUEUED", "PROCESSING"} {
+		t.Run(deliveryState, func(t *testing.T) {
+			f := newAuthPersistenceIntegrationFixture(t)
+			email := newAuthPersistenceIntegrationEmail(t)
+			challengeID, _ := f.createInitialOTP(t, domainotp.PurposeRegistration, email, "")
+
+			initialJob := f.claimDelivery(t, challengeID)
+			f.completeDelivery(t, initialJob, authPersistenceTestOTPValidity)
+
+			challenge, err := f.otpChallenges.FindByID(f.ctx, challengeID)
+			if err != nil {
+				t.Fatalf("load pending OTP challenge: %v", err)
+			}
+			if challenge.Status != domainotp.StatusPending || len(challenge.CodeDigest) != 32 {
+				t.Fatalf("challenge is not pending with active digest: status=%q digest_len=%d", challenge.Status, len(challenge.CodeDigest))
+			}
+
+			now := f.databaseNow(t)
+			delivery := domainotp.Delivery{
+				ID: newAuthPersistenceTestUUID(t),
+				ChallengeID: challengeID,
+				Kind: domainotp.DeliveryResend,
+				Status: domainotp.DeliveryQueued,
+				Generation: challenge.CodeGeneration + 1,
+				ExpectedStatus: domainotp.StatusPending,
+				ExpectedGeneration: challenge.CodeGeneration,
+				ExpectedCodeDigest: append([]byte(nil), challenge.CodeDigest...),
+				CodeDigest: authPersistenceTestDigest("otp-resend:" + challengeID),
+				EncryptedCode: authPersistenceTestEncryptedCode(),
+				AvailableAt: now,
+				CreatedAt: now,
+				UpdatedAt: now,
+			}
+			command := appauth.OTPResendCommand{
+				ChallengeID: challengeID,
+				ExpectedStatus: domainotp.StatusPending,
+				ExpectedGeneration: challenge.CodeGeneration,
+				ExpectedDigest: append([]byte(nil), challenge.CodeDigest...),
+				Delivery: delivery,
+				RequestedAt: challenge.LastSentAt.Add(time.Minute),
+				ResendCooldown: 30 * time.Second,
+				MaxResends: 2,
+				MaxAttempts: 5,
+			}
+			if err := f.otpChallenges.QueueResend(f.ctx, command); err != nil {
+				t.Fatalf("queue resend delivery: %v", err)
+			}
+
+			var claimedJob domainotp.DeliveryJob
+			if deliveryState == "PROCESSING" {
+				claimedJob = f.claimDelivery(t, challengeID)
+			}
+
+			lockedAt := f.databaseNow(t)
+			locked, err := f.otpChallenges.RecordFailedAttempt(
+				f.ctx, challengeID, challenge.CodeGeneration, challenge.CodeDigest, 1, lockedAt,
+			)
+			if err != nil {
+				t.Fatalf("record failed OTP attempt: %v", err)
+			}
+			if !locked {
+				t.Fatal("RecordFailedAttempt() locked = false, want true")
+			}
+
+			var status string
+			var payloadCleared bool
+			var leaseCleared bool
+			err = f.pool.QueryRow(
+				f.ctx,
+				"SELECT status, code_digest IS NULL AND encryption_key_id IS NULL AND code_nonce IS NULL AND code_ciphertext IS NULL, locked_until IS NULL AND lease_token IS NULL FROM public.auth_email_otp_deliveries WHERE id = $1::uuid",
+				delivery.ID,
+			).Scan(&status, &payloadCleared, &leaseCleared)
+			if err != nil {
+				t.Fatalf("read cancelled OTP delivery: %v", err)
+			}
+			if status != string(domainotp.DeliveryCancelled) {
+				t.Fatalf("delivery status = %q, want CANCELLED", status)
+			}
+			if !payloadCleared {
+				t.Fatal("CANCELLED delivery retained OTP payload")
+			}
+			if !leaseCleared {
+				t.Fatal("CANCELLED delivery retained worker lease")
+			}
+
+			if deliveryState == "QUEUED" {
+				_, claimed, claimErr := f.otpDeliveries.ClaimNextDelivery(
+					f.ctx, f.databaseNow(t).Add(time.Second), authPersistenceTestLeaseDuration,
+				)
+				if claimErr != nil {
+					t.Fatalf("claim after challenge lock: %v", claimErr)
+				}
+				if claimed {
+					t.Fatal("cancelled queued delivery was claimed")
+				}
+			} else {
+				err := f.otpDeliveries.CompleteDelivery(f.ctx, domainotp.DeliveryCompletion{
+					DeliveryID: claimedJob.ID,
+					LeaseToken: claimedJob.LeaseToken,
+					SentAt: lockedAt,
+					ExpiresAt: lockedAt.Add(authPersistenceTestOTPValidity),
+				})
+				if !errors.Is(err, domainotp.ErrDeliveryLeaseConflict) {
+					t.Fatalf("stale worker completion error = %v, want ErrDeliveryLeaseConflict", err)
+				}
+			}
+		})
+	}
+}
+
+func TestAuthPersistenceIntegrationRecoveryCredentialUpdate(t *testing.T) {
+	f := newAuthPersistenceIntegrationFixture(t)
+	userID, email, oldUsername := f.createRegisteredUser(t)
+	grant, _ := f.createRecoveryGrant(t, userID, email, authPersistenceTestGrantValidity)
+
+	sessionID := newAuthPersistenceTestUUID(t)
+	familyID := newAuthPersistenceTestUUID(t)
+	_, err := f.pool.Exec(
+		f.ctx,
+		"INSERT INTO public.refresh_sessions (id, user_id, family_id, generation, token_hash) VALUES ($1::uuid, $2::uuid, $3::uuid, 0, $4)",
+		sessionID, userID, familyID, authPersistenceTestDigest("recovery-session:"+sessionID),
+	)
+	if err != nil {
+		t.Fatalf("create active refresh session fixture: %v", err)
+	}
+
+	newUsername := newAuthPersistenceTestUsername(t)
+	newPasswordHash := "test-only-updated-password-hash"
+	authorization := appauth.AccountRecoveryGrantAuthorization{
+		GrantID: grant.ID,
+		UserID: userID,
+		Email: email,
+		Digest: append([]byte(nil), grant.Digest...),
+		ExpiresAt: grant.ExpiresAt,
+	}
+	updated, err := NewRecoveryAccountRepository(f.pool).ApplyCredentialChanges(
+		f.ctx,
+		appauth.RecoveryCredentialUpdate{
+			Authorization: authorization,
+			NewUsername: &newUsername,
+			NewPasswordHash: &newPasswordHash,
+		},
+	)
+	if err != nil {
+		t.Fatalf("apply recovery credential changes: %v", err)
+	}
+	if updated.Username != newUsername || updated.Username == oldUsername {
+		t.Fatalf("updated username = %q, old username = %q", updated.Username, oldUsername)
+	}
+
+	var storedPasswordHash string
+	if err := f.pool.QueryRow(f.ctx,
+		"SELECT password_hash FROM public.users WHERE id = $1::uuid", userID,
+	).Scan(&storedPasswordHash); err != nil {
+		t.Fatalf("read updated password hash: %v", err)
+	}
+	if storedPasswordHash != newPasswordHash {
+		t.Fatal("password hash was not updated")
+	}
+
+	grantStatus, grantDigestCleared := f.recoveryGrantState(t, grant.ID)
+	if grantStatus != "CONSUMED" || !grantDigestCleared {
+		t.Fatalf("recovery grant state = %q digest_cleared=%t, want CONSUMED and cleared", grantStatus, grantDigestCleared)
+	}
+
+	var sessionRevoked bool
+	if err := f.pool.QueryRow(f.ctx,
+		"SELECT revoked_at IS NOT NULL AND revocation_reason = 'SECURITY' FROM public.refresh_sessions WHERE id = $1::uuid",
+		sessionID,
+	).Scan(&sessionRevoked); err != nil {
+		t.Fatalf("read refresh session revocation: %v", err)
+	}
+	if !sessionRevoked {
+		t.Fatal("password recovery did not revoke the active refresh session")
 	}
 }

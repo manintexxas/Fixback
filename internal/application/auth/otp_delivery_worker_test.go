@@ -2,8 +2,7 @@ package auth
 
 import (
 	"context"
-	"errors"
-	"testing"
+		"testing"
 	"time"
 
 	domainotp "FB/internal/domain/otp"
@@ -12,6 +11,8 @@ import (
 type deliveryWorkerRepositoryStub struct {
 	job           domainotp.DeliveryJob
 	claimed       bool
+	claimActive   bool
+	claimActiveErr error
 	claimErr      error
 	completion    *domainotp.DeliveryCompletion
 	completionErr error
@@ -19,6 +20,14 @@ type deliveryWorkerRepositoryStub struct {
 	retryErr      error
 	failure       *domainotp.DeliveryFailure
 	failureErr    error
+}
+
+func (r *deliveryWorkerRepositoryStub) IsDeliveryClaimActive(
+	_ context.Context,
+	_ string,
+	_ string,
+) (bool, error) {
+	return r.claimActive, r.claimActiveErr
 }
 
 func (r *deliveryWorkerRepositoryStub) ClaimNextDelivery(
@@ -74,6 +83,10 @@ type temporaryDeliveryError struct{}
 func (temporaryDeliveryError) Error() string   { return "temporary delivery error" }
 func (temporaryDeliveryError) Temporary() bool { return true }
 
+type permanentDeliveryError struct{}
+func (permanentDeliveryError) Error() string   { return "permanent delivery error" }
+func (permanentDeliveryError) Temporary() bool { return false }
+
 func newDeliveryWorkerForTest(
 	t *testing.T,
 	repository *deliveryWorkerRepositoryStub,
@@ -110,7 +123,7 @@ func deliveryJob(id string, purpose domainotp.Purpose) domainotp.DeliveryJob {
 
 func TestOTPDeliveryWorkerProcessOneCompletesAcceptedDelivery(t *testing.T) {
 	now := time.Date(2026, time.December, 16, 10, 0, 0, 0, time.UTC)
-	repository := &deliveryWorkerRepositoryStub{claimed: true, job: deliveryJob("delivery-1", domainotp.PurposeAccountRecovery)}
+	repository := &deliveryWorkerRepositoryStub{claimed: true, claimActive: true, job: deliveryJob("delivery-1", domainotp.PurposeAccountRecovery)}
 	sender := &deliverySenderStub{}
 	worker := newDeliveryWorkerForTest(t, repository, sender, 3)
 	worker.now = func() time.Time { return now }
@@ -132,7 +145,7 @@ func TestOTPDeliveryWorkerProcessOneCompletesAcceptedDelivery(t *testing.T) {
 
 func TestOTPDeliveryWorkerProcessOneSchedulesTemporaryFailureRetry(t *testing.T) {
 	now := time.Date(2026, time.December, 16, 10, 0, 0, 0, time.UTC)
-	repository := &deliveryWorkerRepositoryStub{claimed: true, job: deliveryJob("delivery-2", domainotp.PurposeRegistration)}
+	repository := &deliveryWorkerRepositoryStub{claimed: true, claimActive: true, job: deliveryJob("delivery-2", domainotp.PurposeRegistration)}
 	sender := &deliverySenderStub{err: temporaryDeliveryError{}}
 	worker := newDeliveryWorkerForTest(t, repository, sender, 3)
 	worker.now = func() time.Time { return now }
@@ -149,8 +162,8 @@ func TestOTPDeliveryWorkerProcessOneSchedulesTemporaryFailureRetry(t *testing.T)
 }
 
 func TestOTPDeliveryWorkerProcessOneFailsPermanentDelivery(t *testing.T) {
-	repository := &deliveryWorkerRepositoryStub{claimed: true, job: deliveryJob("delivery-3", domainotp.PurposeAccountRecovery)}
-	sender := &deliverySenderStub{err: errors.New("550 recipient rejected")}
+	repository := &deliveryWorkerRepositoryStub{claimed: true, claimActive: true, job: deliveryJob("delivery-3", domainotp.PurposeAccountRecovery)}
+	sender := &deliverySenderStub{err: permanentDeliveryError{}}
 	worker := newDeliveryWorkerForTest(t, repository, sender, 3)
 
 	processed, err := worker.ProcessOne(context.Background())
@@ -163,7 +176,7 @@ func TestOTPDeliveryWorkerProcessOneFailsPermanentDelivery(t *testing.T) {
 
 func TestOTPDeliveryWorkerProcessOneIgnoresLostLeaseOnCompletion(t *testing.T) {
 	repository := &deliveryWorkerRepositoryStub{
-		claimed: true, job: deliveryJob("delivery-4", domainotp.PurposeAccountRecovery),
+		claimed: true, claimActive: true, job: deliveryJob("delivery-4", domainotp.PurposeAccountRecovery),
 		completionErr: domainotp.ErrDeliveryLeaseConflict,
 	}
 	sender := &deliverySenderStub{}
@@ -173,4 +186,28 @@ func TestOTPDeliveryWorkerProcessOneIgnoresLostLeaseOnCompletion(t *testing.T) {
 	if err != nil { t.Fatalf("ProcessOne() error = %v, want nil for lost lease", err) }
 	if !processed { t.Fatal("ProcessOne() processed = false, want true") }
 	if sender.calls != 1 { t.Fatalf("SMTP calls = %d, want 1", sender.calls) }
+}
+
+func TestOTPDeliveryWorkerProcessOneDoesNotSendAfterLeaseWasInvalidated(t *testing.T) {
+	repository := &deliveryWorkerRepositoryStub{
+		claimed: true,
+		claimActive: false,
+		job: deliveryJob("delivery-invalidated", domainotp.PurposeAccountRecovery),
+	}
+	sender := &deliverySenderStub{}
+	worker := newDeliveryWorkerForTest(t, repository, sender, 3)
+
+	processed, err := worker.ProcessOne(context.Background())
+	if err != nil {
+		t.Fatalf("ProcessOne() error = %v", err)
+	}
+	if !processed {
+		t.Fatal("ProcessOne() processed = false, want true")
+	}
+	if sender.calls != 0 {
+		t.Fatalf("SMTP calls = %d, want 0 for invalidated lease", sender.calls)
+	}
+	if repository.completion != nil || repository.failure != nil || repository.retry != nil {
+		t.Fatal("invalidated lease must not be completed, failed, or retried by stale worker")
+	}
 }
