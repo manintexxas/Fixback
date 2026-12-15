@@ -11,7 +11,6 @@ import 'package:user/features/auth/presentation/shared/widgets/auth_field_frame.
 import 'package:user/features/auth/presentation/shared/widgets/auth_icon_action_button.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_morphing_button.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_flow_progress.dart';
-import 'package:user/features/auth/presentation/debug/auth_debug_fixture.dart';
 import 'package:user/features/auth/presentation/shared/validation/auth_validators.dart';
 
 typedef ForgotAccountChecker = Future<ForgotAccountCheckResult> Function(
@@ -36,7 +35,7 @@ class ForgotAccountLayer1Content extends StatefulWidget {
     this.onRequestFailure,
     this.initialEmail = '',
     this.onEmailChanged,
-    this.checkAccount,
+    required this.checkAccount,
     this.cardAnchorKey,
     this.isCompact = false,
     super.key,
@@ -53,7 +52,7 @@ class ForgotAccountLayer1Content extends StatefulWidget {
   final String initialEmail;
   final ValueChanged<String>? onEmailChanged;
 
-  final ForgotAccountChecker? checkAccount;
+  final ForgotAccountChecker checkAccount;
 
   final GlobalKey? cardAnchorKey;
 
@@ -215,13 +214,10 @@ class _ForgotAccountLayer1ContentState
       _isCheckSuccessful = false;
     });
 
-    final checker =
-        widget.checkAccount ?? AuthDebugFixture.checkRecoveryAccount;
-
     late final ForgotAccountCheckResult result;
 
     try {
-      result = await checker(email).timeout(_requestTimeout);
+      result = await widget.checkAccount(email).timeout(_requestTimeout);
     } on TimeoutException {
       await _waitForMinimumLoading(loadingClock);
 
