@@ -43,12 +43,13 @@ extension _AuthCoordinatorRegistrationHandlers on _AuthCoordinatorState {
     _registrationUsername = username;
   }
 
-  void _handleRegistrationContinue(String email, Duration initialCooldown) {
+  void _handleRegistrationContinue(String email, Duration initialCooldown, bool deliveryPending) {
     _dismissNotification();
 
     _setCoordinatorState(() {
       _registrationEmail = email.trim().toLowerCase();
       _registrationInitialCooldown = initialCooldown;
+      _registrationInitialDeliveryPending = deliveryPending;
       _registrationGrant = '';
       _authView = _AuthView.registrationVerification;
     });
