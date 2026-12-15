@@ -32,6 +32,8 @@ class LoginForm extends StatefulWidget {
     this.isSuccess = false,
     this.isRateLimited = false,
     this.remainingSeconds = 0,
+    this.initialRememberMe = false,
+    this.onRememberMeChanged,
     super.key,
   });
 
@@ -47,6 +49,8 @@ class LoginForm extends StatefulWidget {
   final bool isSuccess;
   final bool isRateLimited;
   final int remainingSeconds;
+  final bool initialRememberMe;
+  final ValueChanged<bool>? onRememberMeChanged;
 
   @override
   State<LoginForm> createState() => LoginFormState();
@@ -92,6 +96,7 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    _rememberMe = widget.initialRememberMe;
 
     _usernameResetController = AnimationController(
       vsync: this,
@@ -119,6 +124,10 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
   @override
   void didUpdateWidget(covariant LoginForm oldWidget) {
     super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.initialRememberMe != widget.initialRememberMe) {
+      _rememberMe = widget.initialRememberMe;
+    }
 
     final wasMorphing = oldWidget.isLoading || oldWidget.isSuccess;
     final isMorphing = widget.isLoading || widget.isSuccess;
@@ -154,6 +163,7 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
     setState(() {
       _rememberMe = value;
     });
+    widget.onRememberMeChanged?.call(value);
 
     if (!value) {
       TextInput.finishAutofillContext(shouldSave: false);
@@ -242,8 +252,6 @@ class LoginFormState extends State<LoginForm> with TickerProviderStateMixin {
   }
 
   void clearCredentials() {
-    _rememberMe = false;
-
     TextInput.finishAutofillContext(shouldSave: false);
 
     _clearCredentialsWithPulse();

@@ -193,6 +193,7 @@ func mapRegistrationOTPError(err error) error {
 		domainotp.ErrInvalidOTPCode,
 		domainotp.ErrDeliveryAlreadyPending,
 		domainotp.ErrDeliveryLeaseConflict,
+		domainotp.ErrDeliveryRetryCooldown,
 		domainotp.ErrResendCooldown,
 		domainotp.ErrResendLimit,
 		domainotp.ErrChallengeUnavailable,

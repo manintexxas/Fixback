@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/core/network/api_exception.dart';
+import 'package:user/features/auth/data/recovery_models.dart';
 import 'package:user/features/auth/presentation/shared/validation/auth_validators.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_anchored_dialog.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_brand_header.dart';
@@ -15,7 +16,7 @@ import 'package:user/features/auth/presentation/shared/widgets/auth_icon_action_
 import 'package:user/features/auth/presentation/shared/widgets/auth_morphing_button.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_flow_progress.dart';
 
-typedef ForgotAccountUsernameLoader = Future<String> Function(
+typedef ForgotAccountUsernameLoader = Future<RecoveryUsernameState> Function(
   String recoveryGrant,
 );
 
@@ -79,6 +80,7 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
 
   Timer? _usernameValidationTimer;
   Timer? _passwordValidationTimer;
+  Timer? _usernameCooldownTimer;
 
   bool _isUsernameValidationPending = false;
   bool _isPasswordValidationPending = false;
@@ -100,6 +102,9 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
   _RecoveryRejectedField? _rejectedField;
 
   String? _currentUsername;
+  bool _usernameChangeRestricted = false;
+  DateTime? _usernameChangeAvailableAt;
+  Duration _serverClockOffset = Duration.zero;
 
   bool _isLoadingUsername = true;
   bool _hasLoadFailed = false;
@@ -293,6 +298,7 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
 
     _usernameValidationTimer?.cancel();
     _passwordValidationTimer?.cancel();
+    _usernameCooldownTimer?.cancel();
 
     super.dispose();
   }
@@ -309,7 +315,7 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
     }
 
     try {
-      final username = await widget
+      final accountState = await widget
           .loadCurrentUsername(widget.recoveryGrant)
           .timeout(_requestTimeout);
 
@@ -317,18 +323,23 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
         return;
       }
 
-      final normalized = username.trim().toLowerCase();
+      final normalized = accountState.username.trim().toLowerCase();
 
       if (normalized.isEmpty) {
         throw StateError('The current username was empty.');
       }
 
+      final now = DateTime.now().toUtc();
       setState(() {
         _currentUsername = normalized;
         _currentUsernameController.text = normalized;
+        _usernameChangeRestricted = accountState.usernameChangeRestricted;
+        _usernameChangeAvailableAt = accountState.usernameChangeAvailableAt;
+        _serverClockOffset = accountState.serverNow.toUtc().difference(now);
         _isLoadingUsername = false;
         _hasLoadFailed = false;
       });
+      _startUsernameCooldownTicker();
     } on TimeoutException {
       if (!mounted || requestGeneration != _usernameLoadGeneration) {
         return;
@@ -382,6 +393,118 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
 
     // Reuse the same recovery grant. OTP is not restarted.
     unawaited(_loadCurrentUsername(isRetry: true));
+  }
+
+  DateTime get _serverAdjustedNow =>
+      DateTime.now().toUtc().add(_serverClockOffset);
+
+  Duration get _usernameCooldownRemaining {
+    final availableAt = _usernameChangeAvailableAt;
+    if (availableAt == null) return Duration.zero;
+    final remaining = availableAt.difference(_serverAdjustedNow);
+    return remaining > Duration.zero ? remaining : Duration.zero;
+  }
+
+  void _startUsernameCooldownTicker() {
+    _usernameCooldownTimer?.cancel();
+    _usernameCooldownTimer = null;
+
+    if (!_usernameChangeRestricted ||
+        _usernameChangeAvailableAt == null) {
+      return;
+    }
+
+    _usernameCooldownTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (timer) {
+        if (!mounted) {
+          timer.cancel();
+          return;
+        }
+
+        if (_usernameCooldownRemaining <= Duration.zero) {
+          timer.cancel();
+          _usernameCooldownTimer = null;
+          // The backend decides whether the window has actually elapsed.
+          unawaited(_loadCurrentUsername(isRetry: true));
+          return;
+        }
+
+        // A minute-level text refresh uses no motion, respecting Reduce Motion.
+        setState(() {});
+      },
+    );
+  }
+
+  String _formatCooldownRemaining() {
+    final totalMinutes = _usernameCooldownRemaining.inMinutes;
+    final totalHours = (totalMinutes / 60).ceil();
+    if (totalHours <= 0) return 'less than 1 hour';
+    final days = totalHours ~/ 24;
+    final hours = totalHours % 24;
+    if (days == 0) return '$hours ${hours == 1 ? 'hour' : 'hours'}';
+    if (hours == 0) return '$days ${days == 1 ? 'day' : 'days'}';
+    return '$days ${days == 1 ? 'day' : 'days'} '
+        '$hours ${hours == 1 ? 'hour' : 'hours'}';
+  }
+
+  String _formatUsernameAvailableAt(DateTime value) {
+    const months = [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December',
+    ];
+    final local = value.toLocal();
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
+    return '${months[local.month - 1]} ${local.day}, ${local.year} at $hour:$minute';
+  }
+
+  Widget _buildUsernameCooldownInfo(BuildContext context) {
+    final colors = FixbackColors.of(context);
+    final availableAt = _usernameChangeAvailableAt;
+    if (availableAt == null) return const SizedBox.shrink();
+
+    return Container(
+      key: const ValueKey('forgot-account-username-cooldown'),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: FixbackSizes.space3,
+        vertical: FixbackSizes.space3,
+      ),
+      decoration: BoxDecoration(
+        color: colors.infoContainer.withValues(alpha: 0.32),
+        borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+        border: Border.all(color: colors.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Username recently changed',
+            style: FixbackTypography.labelLargeStyle.copyWith(
+              color: Theme.of(context).colorScheme.onSurface,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: FixbackSizes.space1),
+          Text(
+            'For account security, usernames can only be changed once every 14 days. You can make another change on ${_formatUsernameAvailableAt(availableAt)}.',
+            style: FixbackTypography.bodySmallStyle.copyWith(
+              color: colors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: FixbackSizes.space2),
+          Text(
+            'Available again in ${_formatCooldownRemaining()}.',
+            key: const ValueKey('forgot-account-username-cooldown-remaining'),
+            style: FixbackTypography.labelMediumStyle.copyWith(
+              color: Theme.of(context).colorScheme.primary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   void _showNotification({
@@ -596,6 +719,18 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
       return;
     }
 
+    if (code == 'username_change_cooldown') {
+      _restoreSubmissionState();
+      _usernameController.clear();
+      await _loadCurrentUsername(isRetry: true);
+      _showNotification(
+        title: 'Username change unavailable',
+        message: 'You can change your username again after the 14-day cooldown.',
+        tone: AuthNotificationTone.warning,
+      );
+      return;
+    }
+
     if (code == 'username_taken' ||
         code == 'username_already_used' ||
         code == 'username_unavailable' ||
@@ -688,7 +823,9 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
 
     FocusScope.of(context).unfocus();
 
-    final confirmed = await _showConfirmChangesDialog();
+    final confirmed = await _showConfirmChangesDialog(
+      includesUsernameChange: _hasUsernameInput,
+    );
 
     if (!mounted || confirmed != true) {
       return;
@@ -781,11 +918,15 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
     widget.onCompleted();
   }
 
-  Future<bool?> _showConfirmChangesDialog() {
+  Future<bool?> _showConfirmChangesDialog({
+    required bool includesUsernameChange,
+  }) {
     return _showChoiceDialog(
       icon: Icons.manage_accounts_outlined,
       title: 'Confirm Changes',
-      description: 'Are you sure you want to apply these account changes?',
+      description: includesUsernameChange
+          ? 'Username changes are limited to once every 14 days. The 14-day period starts after this change is successfully saved.'
+          : 'Are you sure you want to apply these account changes?',
       confirmLabel: 'CONFIRM',
       cancelLabel: 'CANCEL',
       confirmIsDestructive: false,
@@ -1424,11 +1565,8 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
 
   Widget _buildSaveButton(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = FixbackColors.of(context);
 
-    final idleForeground = _canSave
-        ? theme.colorScheme.onPrimary
-        : colors.textSecondary;
+    final idleForeground = theme.colorScheme.onPrimary;
 
     return SizedBox(
       height: AuthFieldFrame.controlHeight,
@@ -1441,8 +1579,8 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
         onPressed: () => unawaited(_handleSave()),
         idleBackgroundColor: theme.colorScheme.primary,
         idleForegroundColor: idleForeground,
-        disabledIdleBackgroundColor: colors.surfaceContainer,
-        disabledIdleForegroundColor: colors.textSecondary,
+        disabledIdleBackgroundColor: theme.colorScheme.primary,
+        disabledIdleForegroundColor: theme.colorScheme.onPrimary,
         morphBackgroundColor: theme.colorScheme.primary,
         morphForegroundColor: theme.colorScheme.onPrimary,
         idleChild: Text(
@@ -1514,7 +1652,10 @@ class _ForgotAccountLayer3ContentState extends State<ForgotAccountLayer3Content>
               ),
               _buildCurrentUsernameField(context),
               const SizedBox(height: FixbackSizes.space2),
-              _buildUsernameField(context),
+              if (_usernameChangeRestricted)
+                _buildUsernameCooldownInfo(context)
+              else
+                _buildUsernameField(context),
             ],
           ),
         ),

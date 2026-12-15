@@ -35,7 +35,10 @@ typedef ForgotAccountOtpResender = Future<AuthOtpResendResult> Function(
 class ForgotAccountLayer2Content extends StatefulWidget {
   const ForgotAccountLayer2Content({
     required this.email,
-    this.initialCooldown = const Duration(seconds: 30),
+    this.initialCooldown = Duration.zero,
+    this.initialDeliveryPending = false,
+    this.initialDeliveryFailed = false,
+    this.initialDeliveryRetryAfter = Duration.zero,
     required this.onBack,
     required this.onExit,
     required this.onVerified,
@@ -50,6 +53,9 @@ class ForgotAccountLayer2Content extends StatefulWidget {
 
   final String email;
   final Duration initialCooldown;
+  final bool initialDeliveryPending;
+  final bool initialDeliveryFailed;
+  final Duration initialDeliveryRetryAfter;
 
   final VoidCallback onBack;
   final VoidCallback onExit;
@@ -94,6 +100,7 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
 
   Timer? _resendTimer;
   DateTime? _resendDeadline;
+  DateTime? _deliveryRetryDeadline;
 
   String _lastCode = '';
   String _displayedCode = '';
@@ -121,7 +128,9 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
   }
 
   bool get _canResend {
-    return !_isBusy && _remainingResendSeconds <= 0;
+    return !_isBusy &&
+        _remainingResendSeconds <= 0 &&
+        _remainingDeliveryRetrySeconds <= 0;
   }
 
   int get _remainingResendSeconds {
@@ -133,6 +142,14 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
 
     if (remaining <= Duration.zero) return 0;
 
+    return (remaining.inMilliseconds / 1000).ceil();
+  }
+
+  int get _remainingDeliveryRetrySeconds {
+    final deadline = _deliveryRetryDeadline;
+    if (deadline == null) return 0;
+    final remaining = deadline.difference(DateTime.now());
+    if (remaining <= Duration.zero) return 0;
     return (remaining.inMilliseconds / 1000).ceil();
   }
 
@@ -185,7 +202,20 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
       curve: Curves.easeInOut,
     );
 
-    _resendDeadline = DateTime.now().add(widget.initialCooldown);
+    _resendDeadline = widget.initialDeliveryPending ||
+            widget.initialCooldown <= Duration.zero
+        ? null
+        : DateTime.now().add(widget.initialCooldown);
+    _deliveryRetryDeadline = widget.initialDeliveryFailed &&
+            widget.initialDeliveryRetryAfter > Duration.zero
+        ? DateTime.now().add(widget.initialDeliveryRetryAfter)
+        : null;
+    if (widget.initialDeliveryPending) {
+      _statusMessage = 'Your recovery code is being prepared for delivery.';
+    } else if (widget.initialDeliveryFailed) {
+      _statusMessage =
+          'Email delivery failed. You can retry when delivery becomes available.';
+    }
 
     _startResendTicker();
 
@@ -217,7 +247,9 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
     _resendTimer?.cancel();
     _resendTimer = null;
 
-    if (!mounted || _remainingResendSeconds <= 0) {
+    if (!mounted ||
+        (_remainingResendSeconds <= 0 &&
+            _remainingDeliveryRetrySeconds <= 0)) {
       return;
     }
 
@@ -227,11 +259,18 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
         return;
       }
 
-      final remaining = _remainingResendSeconds;
+      final retryExpired =
+          _deliveryRetryDeadline != null &&
+          _remainingDeliveryRetrySeconds <= 0;
+      setState(() {
+        if (retryExpired) {
+          _deliveryRetryDeadline = null;
+          _statusMessage = 'Email delivery failed. You can retry now.';
+        }
+      });
 
-      setState(() {});
-
-      if (remaining <= 0) {
+      if (_remainingResendSeconds <= 0 &&
+          _remainingDeliveryRetrySeconds <= 0) {
         timer.cancel();
         _resendTimer = null;
       }
@@ -579,10 +618,9 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
     if (result.rateLimited) {
       setState(() {
         _isResending = false;
-        _resendDeadline = DateTime.now().add(result.retryAfter);
+        // User rate limits are handled by the dedicated modal, not the
+        // separate OTP delivery retry state.
       });
-
-      _startResendTicker();
 
       await _showResendRateLimitDialog(result.retryAfter);
 
@@ -595,10 +633,24 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
       _isResending = false;
       _showCaret = false;
       _errorMessage = null;
-      _statusMessage = result.deliveryPending
-          ? 'Your recovery code is being prepared for delivery.'
-          : 'A new recovery code has been sent.';
-      _resendDeadline = DateTime.now().add(result.cooldown);
+      if (result.deliveryPending) {
+        _statusMessage = 'Your recovery code is being prepared for delivery.';
+        _resendDeadline = null;
+        _deliveryRetryDeadline = null;
+      } else if (result.deliveryFailed) {
+        _statusMessage =
+            'Email delivery failed. You can retry when delivery becomes available.';
+        _resendDeadline = null;
+        _deliveryRetryDeadline = result.deliveryRetryAfter > Duration.zero
+            ? DateTime.now().add(result.deliveryRetryAfter)
+            : null;
+      } else {
+        _statusMessage = 'A new recovery code has been sent.';
+        _resendDeadline = result.cooldown > Duration.zero
+            ? DateTime.now().add(result.cooldown)
+            : null;
+        _deliveryRetryDeadline = null;
+      }
     });
 
     _startResendTicker();
@@ -893,6 +945,22 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
           label: 'RESEND IN',
           seconds: remaining,
           timerColor: colors.info,
+        ),
+      );
+    }
+
+    final retryRemaining = _remainingDeliveryRetrySeconds;
+    if (retryRemaining > 0) {
+      return TextButton(
+        onPressed: null,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 40),
+          padding: const EdgeInsets.symmetric(horizontal: FixbackSizes.space2),
+        ),
+        child: AuthCountdownLabel(
+          label: 'RETRY IN',
+          seconds: retryRemaining,
+          timerColor: colors.warning,
         ),
       );
     }

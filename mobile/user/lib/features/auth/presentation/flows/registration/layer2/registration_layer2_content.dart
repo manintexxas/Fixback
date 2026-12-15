@@ -33,6 +33,8 @@ class RegistrationLayer2Content extends StatefulWidget {
     required this.email,
     required this.initialCooldown,
     this.initialDeliveryPending = false,
+    this.initialDeliveryFailed = false,
+    this.initialDeliveryRetryAfter = Duration.zero,
     required this.onBack,
     required this.onDiscard,
     required this.onVerified,
@@ -47,6 +49,8 @@ class RegistrationLayer2Content extends StatefulWidget {
   final String email;
   final Duration initialCooldown;
   final bool initialDeliveryPending;
+  final bool initialDeliveryFailed;
+  final Duration initialDeliveryRetryAfter;
   final VoidCallback onBack;
   final VoidCallback onDiscard;
   final RegistrationVerifiedCallback onVerified;
@@ -88,6 +92,7 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
 
   Timer? _resendTimer;
   DateTime? _resendDeadline;
+  DateTime? _deliveryRetryDeadline;
 
   String _lastCode = '';
   String _displayedCode = '';
@@ -112,7 +117,10 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
   }
 
   bool get _canResend {
-    return !_isBusy && !_isVerified && _remainingResendSeconds <= 0;
+    return !_isBusy &&
+        !_isVerified &&
+        _remainingResendSeconds <= 0 &&
+        _remainingDeliveryRetrySeconds <= 0;
   }
 
   int get _remainingResendSeconds {
@@ -124,6 +132,14 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
 
     if (remaining <= Duration.zero) return 0;
 
+    return (remaining.inMilliseconds / 1000).ceil();
+  }
+
+  int get _remainingDeliveryRetrySeconds {
+    final deadline = _deliveryRetryDeadline;
+    if (deadline == null) return 0;
+    final remaining = deadline.difference(DateTime.now());
+    if (remaining <= Duration.zero) return 0;
     return (remaining.inMilliseconds / 1000).ceil();
   }
 
@@ -176,9 +192,19 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       curve: Curves.easeInOut,
     );
 
-    _resendDeadline = DateTime.now().add(widget.initialCooldown);
+    _resendDeadline = widget.initialDeliveryPending ||
+            widget.initialCooldown <= Duration.zero
+        ? null
+        : DateTime.now().add(widget.initialCooldown);
+    _deliveryRetryDeadline = widget.initialDeliveryFailed &&
+            widget.initialDeliveryRetryAfter > Duration.zero
+        ? DateTime.now().add(widget.initialDeliveryRetryAfter)
+        : null;
     if (widget.initialDeliveryPending) {
       _statusMessage = 'Your verification code is being prepared for delivery.';
+    } else if (widget.initialDeliveryFailed) {
+      _statusMessage =
+          'Email delivery failed. You can retry when delivery becomes available.';
     }
 
     _startResendTicker();
@@ -211,7 +237,9 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     _resendTimer?.cancel();
     _resendTimer = null;
 
-    if (!mounted || _remainingResendSeconds <= 0) {
+    if (!mounted ||
+        (_remainingResendSeconds <= 0 &&
+            _remainingDeliveryRetrySeconds <= 0)) {
       return;
     }
 
@@ -221,11 +249,18 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
         return;
       }
 
-      final remaining = _remainingResendSeconds;
+      final retryExpired =
+          _deliveryRetryDeadline != null &&
+          _remainingDeliveryRetrySeconds <= 0;
+      setState(() {
+        if (retryExpired) {
+          _deliveryRetryDeadline = null;
+          _statusMessage = 'Email delivery failed. You can retry now.';
+        }
+      });
 
-      setState(() {});
-
-      if (remaining <= 0) {
+      if (_remainingResendSeconds <= 0 &&
+          _remainingDeliveryRetrySeconds <= 0) {
         timer.cancel();
         _resendTimer = null;
       }
@@ -560,10 +595,8 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     if (result.rateLimited) {
       setState(() {
         _isResending = false;
-        _resendDeadline = DateTime.now().add(result.retryAfter);
+        // User resend rate limits are shown separately from delivery state.
       });
-
-      _startResendTicker();
 
       await _showResendRateLimitDialog(result.retryAfter);
 
@@ -576,10 +609,24 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       _isResending = false;
       _showCaret = false;
       _errorMessage = null;
-      _statusMessage = result.deliveryPending
-          ? 'Your verification code is being prepared for delivery.'
-          : 'A new verification code has been sent.';
-      _resendDeadline = DateTime.now().add(result.cooldown);
+      if (result.deliveryPending) {
+        _statusMessage = 'Your verification code is being prepared for delivery.';
+        _resendDeadline = null;
+        _deliveryRetryDeadline = null;
+      } else if (result.deliveryFailed) {
+        _statusMessage =
+            'Email delivery failed. You can retry when delivery becomes available.';
+        _resendDeadline = null;
+        _deliveryRetryDeadline = result.deliveryRetryAfter > Duration.zero
+            ? DateTime.now().add(result.deliveryRetryAfter)
+            : null;
+      } else {
+        _statusMessage = 'A new verification code has been sent.';
+        _resendDeadline = result.cooldown > Duration.zero
+            ? DateTime.now().add(result.cooldown)
+            : null;
+        _deliveryRetryDeadline = null;
+      }
     });
 
     _startResendTicker();
@@ -874,6 +921,22 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
           label: 'RESEND IN',
           seconds: remaining,
           timerColor: colors.info,
+        ),
+      );
+    }
+
+    final retryRemaining = _remainingDeliveryRetrySeconds;
+    if (retryRemaining > 0) {
+      return TextButton(
+        onPressed: null,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 40),
+          padding: const EdgeInsets.symmetric(horizontal: FixbackSizes.space2),
+        ),
+        child: AuthCountdownLabel(
+          label: 'RETRY IN',
+          seconds: retryRemaining,
+          timerColor: colors.warning,
         ),
       );
     }

@@ -63,7 +63,34 @@ void main() {
 
     expect(result.status, RegistrationEmailCheckStatus.available);
     expect(result.deliveryPending, isTrue);
-    expect(result.initialCooldown, const Duration(seconds: 30));
+    expect(result.initialCooldown, Duration.zero);
+  });
+
+  test('registration start keeps failed-delivery retry separate from resend cooldown', () async {
+    createRepository((request) async {
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'email_available': true,
+            'challenge': {
+              'delivery_pending': false,
+              'delivery_status': 'FAILED',
+              'countdown_started': false,
+              'server_now': '2026-12-16T10:00:00Z',
+              'retry_available_at': '2026-12-16T10:00:45Z',
+            },
+          },
+        }),
+        200,
+      );
+    });
+
+    final result = await repository.startRegistration('new@example.test');
+
+    expect(result.deliveryPending, isFalse);
+    expect(result.deliveryFailed, isTrue);
+    expect(result.initialCooldown, Duration.zero);
+    expect(result.deliveryRetryAfter, const Duration(seconds: 45));
   });
 
   test('registration email conflict is returned without starting OTP', () async {
@@ -145,7 +172,7 @@ void main() {
 
     expect(result.rateLimited, isFalse);
     expect(result.deliveryPending, isTrue);
-    expect(result.cooldown, const Duration(seconds: 20));
+    expect(result.cooldown, Duration.zero);
   });
 
   test('start recovery maps an existing account to the approved status', () async {
@@ -159,6 +186,8 @@ void main() {
             'account_found': true,
             'challenge': {
               'resend_cooldown_seconds': 30,
+              'countdown_started': true,
+              'delivery_pending': false,
               'server_now': '2026-12-16T10:00:00Z',
               'resend_available_at': '2026-12-16T10:00:20Z',
             },
@@ -172,6 +201,31 @@ void main() {
 
     expect(result.status, ForgotAccountCheckStatus.accountFound);
     expect(result.initialCooldown, const Duration(seconds: 20));
+  });
+
+  test('recovery resend returns delivery retry state without resend cooldown', () async {
+    createRepository((request) async {
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'delivery_pending': false,
+            'delivery_status': 'FAILED',
+            'countdown_started': false,
+            'server_now': '2026-12-16T10:00:00Z',
+            'retry_available_at': '2026-12-16T10:00:25Z',
+          },
+        }),
+        200,
+      );
+    });
+
+    final result = await repository.resendAccountRecoveryOtp('person@example.test');
+
+    expect(result.rateLimited, isFalse);
+    expect(result.deliveryPending, isFalse);
+    expect(result.deliveryFailed, isTrue);
+    expect(result.cooldown, Duration.zero);
+    expect(result.deliveryRetryAfter, const Duration(seconds: 25));
   });
 
   test('start recovery maps an unknown account to not found', () async {
@@ -234,6 +288,8 @@ void main() {
       return http.Response(
         jsonEncode({
           'data': {
+            'countdown_started': true,
+            'delivery_pending': false,
             'server_now': '2026-12-16T10:00:00Z',
             'resend_available_at': '2026-12-16T10:00:30Z',
           },
@@ -253,7 +309,14 @@ void main() {
       if (request.url.path == '/v1/auth/recovery/current-username') {
         expect(jsonDecode(request.body), {'recovery_grant': 'rcr1_test-token'});
         return http.Response(
-          jsonEncode({'data': {'username': 'old_name'}}),
+          jsonEncode({
+            'data': {
+              'username': 'old_name',
+              'username_change_restricted': true,
+              'username_change_available_at': '2026-12-30T10:00:00Z',
+              'server_now': '2026-12-16T10:00:00Z',
+            },
+          }),
           200,
         );
       }
@@ -271,7 +334,12 @@ void main() {
     });
 
     final username = await repository.loadRecoveryUsername('rcr1_test-token');
-    expect(username, 'old_name');
+    expect(username.username, 'old_name');
+    expect(username.usernameChangeRestricted, isTrue);
+    expect(
+      username.usernameChangeAvailableAt,
+      DateTime.parse('2026-12-30T10:00:00Z'),
+    );
 
     await repository.updateRecoveryCredentials(
       recoveryGrant: 'rcr1_test-token',

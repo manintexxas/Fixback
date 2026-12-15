@@ -580,6 +580,7 @@ func (s *OTPChallengeService) RequestResend(
 			now,
 		); err != nil {
 			if errors.Is(err, domainotp.ErrDeliveryAlreadyPending) ||
+				errors.Is(err, domainotp.ErrDeliveryRetryCooldown) ||
 				errors.Is(err, domainotp.ErrChallengeConflict) {
 				return s.GetState(ctx, request)
 			}

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"FB/internal/application/auth"
 	domainrecovery "FB/internal/domain/accountrecovery"
 	domainotp "FB/internal/domain/otp"
-	"FB/internal/application/auth"
 
 	"github.com/gin-gonic/gin"
 )
@@ -19,7 +19,7 @@ type accountRecoveryWorkflow interface {
 	Start(ctx context.Context, email string) (auth.RecoveryStartResult, error)
 	Resend(ctx context.Context, email string) (auth.OTPChallengeState, error)
 	Verify(ctx context.Context, email, code string) (auth.AccountRecoveryGrantCredential, error)
-	LoadCurrentUsername(ctx context.Context, grant string) (string, error)
+	LoadCurrentUsername(ctx context.Context, grant string) (auth.RecoveryUsernameState, error)
 	UpdateCredentials(ctx context.Context, grant string, username *string, password *string) error
 }
 
@@ -136,12 +136,12 @@ func (h *RecoveryHandler) CurrentUsername(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "message": "The request is invalid."})
 		return
 	}
-	username, err := h.workflow.LoadCurrentUsername(c.Request.Context(), request.RecoveryGrant)
+	state, err := h.workflow.LoadCurrentUsername(c.Request.Context(), request.RecoveryGrant)
 	if err != nil {
 		h.writeError(c, err, "load_username")
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": gin.H{"username": username}})
+	c.JSON(http.StatusOK, gin.H{"data": state})
 }
 
 func (h *RecoveryHandler) UpdateCredentials(c *gin.Context) {
@@ -178,6 +178,18 @@ func (h *RecoveryHandler) writeError(c *gin.Context, err error, operation string
 		c.JSON(http.StatusBadRequest, gin.H{"error": "username_unchanged", "message": "The new username must differ from the current username."})
 	case errors.Is(err, domainrecovery.ErrUsernameAlreadyTaken):
 		c.JSON(http.StatusConflict, gin.H{"error": "username_taken", "message": "The username is unavailable."})
+	case errors.Is(err, domainrecovery.ErrUsernameCooldown):
+		var cooldown *domainrecovery.UsernameCooldownError
+		if errors.As(err, &cooldown) {
+			c.JSON(http.StatusConflict, gin.H{
+				"error": "username_change_cooldown",
+				"message": "Username changes are limited to once every 14 days.",
+				"next_available_at": cooldown.NextAvailableAt,
+				"server_now": cooldown.ServerNow,
+			})
+			return
+		}
+		c.JSON(http.StatusConflict, gin.H{"error": "username_change_cooldown", "message": "Username changes are limited to once every 14 days."})
 	case errors.Is(err, domainrecovery.ErrGrantExpired), errors.Is(err, domainotp.ErrChallengeExpired):
 		c.JSON(http.StatusGone, gin.H{"error": "recovery_grant_expired", "message": "The recovery session has expired."})
 	case errors.Is(err, domainrecovery.ErrGrantNotFound), errors.Is(err, domainotp.ErrChallengeNotFound):
@@ -186,10 +198,12 @@ func (h *RecoveryHandler) writeError(c *gin.Context, err error, operation string
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "recovery_grant_expired", "message": "The recovery session is no longer valid."})
 	case errors.Is(err, domainotp.ErrInvalidOTPCode):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_otp", "message": "The verification code is incorrect."})
-	case errors.Is(err, domainotp.ErrChallengeLocked), errors.Is(err, domainotp.ErrResendLimit), errors.Is(err, domainotp.ErrResendCooldown), errors.Is(err, domainotp.ErrDeliveryAlreadyPending):
+	case errors.Is(err, domainotp.ErrChallengeLocked), errors.Is(err, domainotp.ErrResendLimit), errors.Is(err, domainotp.ErrResendCooldown):
 		c.JSON(http.StatusTooManyRequests, gin.H{"error": "too_many_requests", "message": "Please wait before trying again.", "retry_after_seconds": 30})
-	case errors.Is(err, domainotp.ErrChallengeDeliveryPending):
+	case errors.Is(err, domainotp.ErrChallengeDeliveryPending), errors.Is(err, domainotp.ErrDeliveryAlreadyPending):
 		c.JSON(http.StatusConflict, gin.H{"error": "otp_delivery_pending", "message": "The verification code is still being delivered."})
+	case errors.Is(err, domainotp.ErrDeliveryRetryCooldown):
+		c.JSON(http.StatusConflict, gin.H{"error": "otp_delivery_retry_cooldown", "message": "Email delivery is temporarily waiting before retry."})
 	default:
 		h.logger.ErrorContext(c.Request.Context(), "auth.account_recovery.handler_failed",
 			"operation", operation, "reason_code", "ACCOUNT_RECOVERY_REQUEST_FAILED")

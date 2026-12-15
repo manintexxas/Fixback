@@ -78,12 +78,17 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
   String _registrationEmail = '';
   String _registrationUsername = '';
   String _registrationGrant = '';
-  Duration _registrationInitialCooldown = const Duration(seconds: 30);
+  Duration _registrationInitialCooldown = Duration.zero;
   bool _registrationInitialDeliveryPending = false;
+  bool _registrationInitialDeliveryFailed = false;
+  Duration _registrationInitialDeliveryRetryAfter = Duration.zero;
 
   String _forgotAccountEmail = '';
   String _forgotAccountRecoveryGrant = '';
-  Duration _forgotAccountInitialCooldown = const Duration(seconds: 30);
+  Duration _forgotAccountInitialCooldown = Duration.zero;
+  bool _forgotAccountInitialDeliveryFailed = false;
+  Duration _forgotAccountInitialDeliveryRetryAfter = Duration.zero;
+  bool _forgotAccountInitialDeliveryPending = false;
 
   @override
   void initState() {
@@ -440,6 +445,13 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
           isSuccess: _isLoginSuccess,
           isRateLimited: _isRateLimited,
           remainingSeconds: _remainingSeconds,
+          initialRememberMe: widget.authController?.rememberMe ?? false,
+          onRememberMeChanged: (value) {
+            final controller = widget.authController;
+            if (controller != null) {
+              unawaited(controller.setRememberMePreference(value));
+            }
+          },
           onLogin: _handleLogin,
           onLoginCompleted: _completeLogin,
           onSignUp: _handleSignUp,
@@ -476,6 +488,8 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
           onDiscard: _handleRegistrationDiscard,
           initialCooldown: _registrationInitialCooldown,
           initialDeliveryPending: _registrationInitialDeliveryPending,
+          initialDeliveryFailed: _registrationInitialDeliveryFailed,
+          initialDeliveryRetryAfter: _registrationInitialDeliveryRetryAfter,
           onVerified: _handleRegistrationVerified,
           onRequestTimeout: _handleRegistrationRequestTimeout,
           verifyOtp: (email, code) =>
@@ -547,6 +561,9 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
           key: const ValueKey('auth-forgot-account-layer-2'),
           email: _forgotAccountEmail,
           initialCooldown: _forgotAccountInitialCooldown,
+          initialDeliveryPending: _forgotAccountInitialDeliveryPending,
+          initialDeliveryFailed: _forgotAccountInitialDeliveryFailed,
+          initialDeliveryRetryAfter: _forgotAccountInitialDeliveryRetryAfter,
           isCompact: isCompact,
           cardAnchorKey: _authCardKey,
           onBack: _handleForgotAccountLayer2Back,
@@ -572,7 +589,7 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
           recoveryGrant: _forgotAccountRecoveryGrant,
           loadCurrentUsername: (recoveryGrant) =>
               widget.authController?.loadRecoveryUsername(recoveryGrant) ??
-              Future<String>.error(
+              Future<RecoveryUsernameState>.error(
                 StateError('Account recovery service is not configured.'),
               ),
           updateCredential: ({

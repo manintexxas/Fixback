@@ -10,17 +10,23 @@ class RegistrationEmailCheckResult {
   const RegistrationEmailCheckResult._(
     this.status, {
     this.retryAfter = Duration.zero,
-    this.initialCooldown = const Duration(seconds: 30),
+    this.initialCooldown = Duration.zero,
     this.deliveryPending = false,
+    this.deliveryFailed = false,
+    this.deliveryRetryAfter = Duration.zero,
   });
 
   const RegistrationEmailCheckResult.available({
-    Duration initialCooldown = const Duration(seconds: 30),
+    Duration initialCooldown = Duration.zero,
     bool deliveryPending = false,
+    bool deliveryFailed = false,
+    Duration deliveryRetryAfter = Duration.zero,
   }) : this._(
          RegistrationEmailCheckStatus.available,
          initialCooldown: initialCooldown,
          deliveryPending: deliveryPending,
+         deliveryFailed: deliveryFailed,
+         deliveryRetryAfter: deliveryRetryAfter,
        );
 
   const RegistrationEmailCheckResult.alreadyUsed()
@@ -43,4 +49,6 @@ class RegistrationEmailCheckResult {
   final Duration retryAfter;
   final Duration initialCooldown;
   final bool deliveryPending;
+  final bool deliveryFailed;
+  final Duration deliveryRetryAfter;
 }

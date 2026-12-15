@@ -143,6 +143,14 @@ func TestSenderSendsRecoveryOTPThroughSMTPProtocol(t *testing.T) {
 		if !strings.Contains(message, "001234") {
 			t.Fatalf("SMTP message omitted the six-digit OTP: %q", message)
 		}
+		if !strings.Contains(message, "Content-Type: multipart/alternative;") ||
+			!strings.Contains(message, "Content-Type: text/plain; charset=UTF-8") ||
+			!strings.Contains(message, "Content-Type: text/html; charset=UTF-8") {
+			t.Fatalf("SMTP message is missing the plain-text and HTML alternatives: %q", message)
+		}
+		if !strings.Contains(message, "<div style=\"font-size:22px;font-weight:800;letter-spacing:1.8px;color:#2463a6;\">FIXBACK</div>") {
+			t.Fatalf("HTML email does not contain the FIXBACK wordmark: %q", message)
+		}
 		if !strings.Contains(message, "person@example.test") ||
 			!strings.Contains(message, "noreply@example.test") {
 			t.Fatalf("SMTP message has unexpected envelope addresses: %q", message)

@@ -12,6 +12,8 @@ class LoginPage extends StatelessWidget {
     required this.isSuccess,
     required this.isRateLimited,
     required this.remainingSeconds,
+    this.initialRememberMe = false,
+    this.onRememberMeChanged,
     required this.onLogin,
     required this.onLoginCompleted,
     required this.onSignUp,
@@ -29,6 +31,8 @@ class LoginPage extends StatelessWidget {
   final bool isSuccess;
   final bool isRateLimited;
   final int remainingSeconds;
+  final bool initialRememberMe;
+  final ValueChanged<bool>? onRememberMeChanged;
 
   final LoginSubmitCallback onLogin;
   final VoidCallback onLoginCompleted;
@@ -101,6 +105,8 @@ class LoginPage extends StatelessWidget {
             isSuccess: isSuccess,
             isRateLimited: isRateLimited,
             remainingSeconds: remainingSeconds,
+            initialRememberMe: initialRememberMe,
+            onRememberMeChanged: onRememberMeChanged,
             onLogin: onLogin,
             onLoginCompleted: onLoginCompleted,
             onSignUp: onSignUp,

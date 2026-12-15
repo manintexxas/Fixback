@@ -24,6 +24,9 @@ typedef ForgotAccountCallback = void Function(String email);
 typedef ForgotAccountContinueCallback = void Function(
   String email,
   Duration initialCooldown,
+  bool deliveryPending,
+  bool deliveryFailed,
+  Duration deliveryRetryAfter,
 );
 
 enum _AccountNotFoundAction { close, createAccount }
@@ -318,7 +321,13 @@ class _ForgotAccountLayer1ContentState
           _isProcessing = false;
         });
 
-        widget.onContinue(email, result.initialCooldown);
+        widget.onContinue(
+          email,
+          result.initialCooldown,
+          result.deliveryPending,
+          result.deliveryFailed,
+          result.deliveryRetryAfter,
+        );
         return;
     }
   }
@@ -421,23 +430,12 @@ class _ForgotAccountLayer1ContentState
 
   Widget _buildContinueButton(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = FixbackColors.of(context);
 
     final isLoading = _isCheckingAccount && !_isCheckSuccessful;
 
     final isSuccess = _isCheckingAccount && _isCheckSuccessful;
 
-    final idleForegroundColor = _canContinue
-        ? theme.colorScheme.onPrimary
-        : colors.textSecondary;
-
-    final disabledBackgroundColor = _isProcessing
-        ? theme.colorScheme.primary
-        : colors.surfaceContainer;
-
-    final disabledForegroundColor = _isProcessing
-        ? theme.colorScheme.onPrimary
-        : colors.textSecondary;
+    final idleForegroundColor = theme.colorScheme.onPrimary;
 
     return SizedBox(
       height: AuthFieldFrame.controlHeight,
@@ -450,8 +448,8 @@ class _ForgotAccountLayer1ContentState
         onPressed: () => unawaited(_handleContinue()),
         idleBackgroundColor: theme.colorScheme.primary,
         idleForegroundColor: idleForegroundColor,
-        disabledIdleBackgroundColor: disabledBackgroundColor,
-        disabledIdleForegroundColor: disabledForegroundColor,
+        disabledIdleBackgroundColor: theme.colorScheme.primary,
+        disabledIdleForegroundColor: theme.colorScheme.onPrimary,
         morphBackgroundColor: theme.colorScheme.primary,
         morphForegroundColor: theme.colorScheme.onPrimary,
         colorAnimationDuration: Duration.zero,

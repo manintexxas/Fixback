@@ -842,8 +842,14 @@ FOR UPDATE
 		return domainotp.ErrChallengeConflict
 	}
 
-	if now.Before(failedAt.Time.Add(retryCooldown)) {
-		return domainotp.ErrResendCooldown
+	var databaseNow time.Time
+	if err := tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&databaseNow); err != nil {
+		return mapOTPPostgresError(
+			fmt.Errorf("read PostgreSQL clock for OTP delivery retry: %w", err),
+		)
+	}
+	if databaseNow.Before(failedAt.Time.Add(retryCooldown)) {
+		return domainotp.ErrDeliveryRetryCooldown
 	}
 
 	prepareExpiredRetry := false

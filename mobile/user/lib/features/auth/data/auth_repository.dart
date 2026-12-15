@@ -14,11 +14,24 @@ class AuthRepository {
        _secureStorage = secureStorage;
 
   static const String _sessionStorageKey = 'fixback.auth.session.v1';
+  static const String _rememberMePreferenceKey =
+      'fixback.auth.remember_me.preference.v1';
 
   final ApiClient _apiClient;
   final FlutterSecureStorage _secureStorage;
 
   Future<AuthSession>? _refreshInFlight;
+
+  Future<bool> loadRememberMePreference() async {
+    return await _secureStorage.read(key: _rememberMePreferenceKey) == 'true';
+  }
+
+  Future<void> saveRememberMePreference(bool value) {
+    return _secureStorage.write(
+      key: _rememberMePreferenceKey,
+      value: value ? 'true' : 'false',
+    );
+  }
 
   Future<AuthSession> login({
     required String username,
@@ -36,6 +49,12 @@ class AuthRepository {
 
     final session = AuthSession.fromApiResponse(response);
 
+    try {
+      await saveRememberMePreference(rememberMe);
+    } catch (_) {
+      // A preference storage failure must not turn a successful API login
+      // into a failed sign-in. The checkbox callback also persists changes.
+    }
     await _saveSession(session);
 
     return session;
@@ -61,15 +80,11 @@ class AuthRepository {
         throw const ApiException(code: 'invalid_server_response');
       }
       final challenge = Map<String, dynamic>.from(challengeValue);
-      final rawCooldown = challenge['resend_cooldown_seconds'];
-      final cooldown = Duration(
-        seconds: (rawCooldown is num ? rawCooldown.toInt() : 30)
-            .clamp(1, 3600)
-            .toInt(),
-      );
       return RegistrationEmailCheckResult.available(
-        initialCooldown: _readResendCooldown(challenge, fallback: cooldown),
+        initialCooldown: _readResendCooldown(challenge),
         deliveryPending: challenge['delivery_pending'] == true,
+        deliveryFailed: challenge['delivery_status'] == 'FAILED',
+        deliveryRetryAfter: _readDeliveryRetryAfter(challenge),
       );
     } on ApiException catch (error) {
       if (error.isRateLimited) {
@@ -130,6 +145,8 @@ class AuthRepository {
       return AuthOtpResendResult.sent(
         cooldown: _readResendCooldown(data),
         deliveryPending: data['delivery_pending'] == true,
+        deliveryFailed: data['delivery_status'] == 'FAILED',
+        deliveryRetryAfter: _readDeliveryRetryAfter(data),
       );
     } on ApiException catch (error) {
       if (error.isRateLimited) {
@@ -290,16 +307,11 @@ class AuthRepository {
         throw const ApiException(code: 'invalid_server_response');
       }
       final challenge = Map<String, dynamic>.from(challengeValue);
-      final rawCooldown = challenge['resend_cooldown_seconds'];
-      final seconds = rawCooldown is num ? rawCooldown.toInt() : 30;
-      final configuredCooldown = Duration(
-        seconds: seconds.clamp(1, 3600).toInt(),
-      );
       return ForgotAccountCheckResult.accountFound(
-        initialCooldown: _readResendCooldown(
-          challenge,
-          fallback: configuredCooldown,
-        ),
+        initialCooldown: _readResendCooldown(challenge),
+        deliveryPending: challenge['delivery_pending'] == true,
+        deliveryFailed: challenge['delivery_status'] == 'FAILED',
+        deliveryRetryAfter: _readDeliveryRetryAfter(challenge),
       );
     } on ApiException catch (error) {
       if (error.isRateLimited) {
@@ -354,6 +366,8 @@ class AuthRepository {
       return AuthOtpResendResult.sent(
         cooldown: _readResendCooldown(data),
         deliveryPending: data['delivery_pending'] == true,
+        deliveryFailed: data['delivery_status'] == 'FAILED',
+        deliveryRetryAfter: _readDeliveryRetryAfter(data),
       );
     } on ApiException catch (error) {
       if (error.isRateLimited) {
@@ -365,17 +379,41 @@ class AuthRepository {
     }
   }
 
-  Future<String> loadRecoveryUsername(String recoveryGrant) async {
+  Future<RecoveryUsernameState> loadRecoveryUsername(
+    String recoveryGrant,
+  ) async {
     final response = await _apiClient.postJson(
       'v1/auth/recovery/current-username',
       body: {'recovery_grant': recoveryGrant},
     );
     final data = _readData(response);
     final username = data['username'];
-    if (username is! String || username.isEmpty) {
+    final serverNowRaw = data['server_now'];
+    if (username is! String || username.isEmpty || serverNowRaw is! String) {
       throw const ApiException(code: 'invalid_server_response');
     }
-    return username;
+
+    final serverNow = DateTime.tryParse(serverNowRaw);
+    if (serverNow == null) {
+      throw const ApiException(code: 'invalid_server_response');
+    }
+
+    final restricted = data['username_change_restricted'] == true;
+    final availableAtRaw = data['username_change_available_at'];
+    DateTime? availableAt;
+    if (availableAtRaw is String) {
+      availableAt = DateTime.tryParse(availableAtRaw);
+    }
+    if (restricted && availableAt == null) {
+      throw const ApiException(code: 'invalid_server_response');
+    }
+
+    return RecoveryUsernameState(
+      username: username,
+      usernameChangeRestricted: restricted,
+      usernameChangeAvailableAt: availableAt,
+      serverNow: serverNow,
+    );
   }
 
   Future<void> updateRecoveryCredentials({
@@ -409,10 +447,35 @@ class AuthRepository {
     return Duration(seconds: seconds);
   }
 
-  Duration _readResendCooldown(
-    Map<String, dynamic> data, {
-    Duration fallback = const Duration(seconds: 30),
-  }) {
+  Duration _readDeliveryRetryAfter(Map<String, dynamic> data) {
+    if (data['delivery_status'] != 'FAILED') {
+      return Duration.zero;
+    }
+
+    final rawNow = data['server_now'];
+    final rawRetry = data['retry_available_at'];
+    if (rawNow is! String || rawRetry is! String) {
+      return Duration.zero;
+    }
+
+    final serverNow = DateTime.tryParse(rawNow);
+    final retryAvailableAt = DateTime.tryParse(rawRetry);
+    if (serverNow == null || retryAvailableAt == null) {
+      return Duration.zero;
+    }
+
+    final remaining = retryAvailableAt.difference(serverNow);
+    return remaining > Duration.zero ? remaining : Duration.zero;
+  }
+
+  Duration _readResendCooldown(Map<String, dynamic> data) {
+    // A queued or failed delivery does not start the resend cooldown.
+    // Only a successfully delivered OTP may start that countdown.
+    if (data['delivery_pending'] == true ||
+        data['countdown_started'] != true) {
+      return Duration.zero;
+    }
+
     final rawNow = data['server_now'];
     final rawNext = data['resend_available_at'];
     if (rawNow is String && rawNext is String) {
@@ -423,7 +486,7 @@ class AuthRepository {
         return remaining > Duration.zero ? remaining : Duration.zero;
       }
     }
-    return fallback;
+    return Duration.zero;
   }
 
   Future<AuthSession?> _readSession() async {

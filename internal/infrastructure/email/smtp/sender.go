@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net"
 	"net/mail"
 	"net/smtp"
@@ -175,19 +176,76 @@ func (s *Sender) SendOTP(ctx context.Context, recipient string, purpose domainot
 		return errors.New("OTP purpose is invalid")
 	}
 
-	body := fmt.Sprintf(
-		"Your FIXBACK verification code is: %s\r\n\r\n"+
+	expiryText := s.config.Expiry.Round(time.Second).String()
+	plainBody := fmt.Sprintf(
+		"FIXBACK\r\n\r\n"+
+			"Your verification code is: %s\r\n\r\n"+
 			"Use this code to %s. It expires in %s.\r\n"+
 			"Do not share this code with anyone.\r\n\r\n"+
 			"If you did not request this code, you can ignore this email.\r\n",
-		code, purposeText, s.config.Expiry.Round(time.Second),
+		code, purposeText, expiryText,
 	)
+	htmlBody := fmt.Sprintf(`<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:32px 12px;background:#f3f6fb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:#243247;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;">Your FIXBACK security code is ready.</div>
+  <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0">
+    <tr><td align="center">
+      <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="max-width:520px;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;">
+        <tr><td style="padding:28px 32px 18px;">
+          <div style="font-size:22px;font-weight:800;letter-spacing:1.8px;color:#2463a6;">FIXBACK</div>
+          <div style="height:3px;width:44px;margin-top:10px;background:#6a9fd2;border-radius:3px;"></div>
+        </td></tr>
+        <tr><td style="padding:8px 32px 30px;">
+          <h1 style="margin:0 0 12px;font-size:23px;line-height:1.3;color:#1d2b3d;">Your verification code</h1>
+          <p style="margin:0 0 22px;font-size:15px;line-height:1.6;color:#64748b;">Use this code to %s. It expires in %s.</p>
+          <div style="padding:18px 12px;text-align:center;background:#edf4fb;border:1px solid #d8e6f4;border-radius:12px;">
+            <div style="font-size:32px;line-height:1.2;font-weight:800;letter-spacing:9px;color:#245d95;">%s</div>
+          </div>
+          <p style="margin:22px 0 0;font-size:14px;line-height:1.6;color:#64748b;">For your security, do not share this code with anyone. FIXBACK will never ask you to disclose it.</p>
+          <p style="margin:16px 0 0;font-size:13px;line-height:1.6;color:#94a3b8;">If you did not request this code, you can safely ignore this email.</p>
+        </td></tr>
+        <tr><td style="padding:16px 32px;border-top:1px solid #edf1f5;font-size:12px;line-height:1.5;color:#94a3b8;">This is an automated security email from FIXBACK. Please do not reply.</td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`, purposeText, expiryText, code)
+
+	var body strings.Builder
+	multipartWriter := multipart.NewWriter(&body)
+	plainHeader := make(textproto.MIMEHeader)
+	plainHeader.Set("Content-Type", "text/plain; charset=UTF-8")
+	plainHeader.Set("Content-Transfer-Encoding", "8bit")
+	plainPart, err := multipartWriter.CreatePart(plainHeader)
+	if err != nil {
+		return &DeliveryError{Operation: "compose plain-text message", Cause: err}
+	}
+	if _, err := io.WriteString(plainPart, plainBody); err != nil {
+		return &DeliveryError{Operation: "write plain-text message", Cause: err}
+	}
+
+	htmlHeader := make(textproto.MIMEHeader)
+	htmlHeader.Set("Content-Type", "text/html; charset=UTF-8")
+	htmlHeader.Set("Content-Transfer-Encoding", "8bit")
+	htmlPart, err := multipartWriter.CreatePart(htmlHeader)
+	if err != nil {
+		return &DeliveryError{Operation: "compose HTML message", Cause: err}
+	}
+	if _, err := io.WriteString(htmlPart, htmlBody); err != nil {
+		return &DeliveryError{Operation: "write HTML message", Cause: err}
+	}
+	if err := multipartWriter.Close(); err != nil {
+		return &DeliveryError{Operation: "finalize email message", Cause: err}
+	}
+
 	message := "From: " + s.fromAddress + "\r\n" +
 		"To: " + to.Address + "\r\n" +
 		"Subject: " + subject + "\r\n" +
 		"MIME-Version: 1.0\r\n" +
-		"Content-Type: text/plain; charset=UTF-8\r\n" +
-		"Content-Transfer-Encoding: 8bit\r\n\r\n" + body
+		"Content-Type: multipart/alternative; boundary=\"" + multipartWriter.Boundary() + "\"\r\n\r\n" +
+		body.String()
 
 	if err := client.Mail(s.fromAddress); err != nil {
 		return smtpCommandError("MAIL", err)

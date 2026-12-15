@@ -6,7 +6,7 @@ extension _AuthCoordinatorForgotAccountHandlers on _AuthCoordinatorState {
     required _AuthView returnView,
     String initialEmail = '',
   }) {
-    if (_isSubmitting || _isRateLimited) return;
+    if (_isSubmitting) return;
 
     _dismissNotification();
 
@@ -50,6 +50,9 @@ extension _AuthCoordinatorForgotAccountHandlers on _AuthCoordinatorState {
   void _handleForgotAccountContinue(
     String email,
     Duration initialCooldown,
+    bool deliveryPending,
+    bool deliveryFailed,
+    Duration deliveryRetryAfter,
   ) {
     if (_authView != _AuthView.forgotAccount) return;
 
@@ -57,6 +60,9 @@ extension _AuthCoordinatorForgotAccountHandlers on _AuthCoordinatorState {
 
     _forgotAccountEmail = email.trim().toLowerCase();
     _forgotAccountInitialCooldown = initialCooldown;
+    _forgotAccountInitialDeliveryPending = deliveryPending;
+    _forgotAccountInitialDeliveryFailed = deliveryFailed;
+    _forgotAccountInitialDeliveryRetryAfter = deliveryRetryAfter;
 
     _setCoordinatorState(() {
       _authView = _AuthView.forgotAccountVerification;

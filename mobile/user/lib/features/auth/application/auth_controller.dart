@@ -18,12 +18,26 @@ class AuthController extends ChangeNotifier {
   AuthSession? _pendingSession;
 
   bool _isBusy = false;
+  bool _rememberMe = false;
 
   AuthStatus get status => _status;
 
   AuthSession? get session => _session;
 
   bool get isBusy => _isBusy;
+
+  bool get rememberMe => _rememberMe;
+
+  Future<void> setRememberMePreference(bool value) async {
+    _rememberMe = value;
+    notifyListeners();
+    // Preference persistence must never prevent authentication itself.
+    try {
+      await _repository.saveRememberMePreference(value);
+    } catch (_) {
+      // The in-memory selection remains available for this app process.
+    }
+  }
 
   Future<RegistrationEmailCheckResult> startRegistration(String email) {
     return _repository.startRegistration(email);
@@ -86,7 +100,7 @@ class AuthController extends ChangeNotifier {
     return _repository.resendAccountRecoveryOtp(email);
   }
 
-  Future<String> loadRecoveryUsername(String recoveryGrant) {
+  Future<RecoveryUsernameState> loadRecoveryUsername(String recoveryGrant) {
     return _repository.loadRecoveryUsername(recoveryGrant);
   }
 
@@ -112,6 +126,12 @@ class AuthController extends ChangeNotifier {
     notifyListeners();
 
     try {
+      try {
+        _rememberMe = await _repository.loadRememberMePreference();
+      } catch (_) {
+        _rememberMe = false;
+      }
+
       _session = await _repository.restoreSession();
 
       _status = _session == null ? AuthStatus.signedOut : AuthStatus.signedIn;

@@ -14,7 +14,13 @@ import 'package:user/features/auth/presentation/shared/widgets/auth_flow_progres
 import 'package:user/features/auth/data/registration_models.dart';
 import 'package:user/features/auth/presentation/shared/validation/auth_validators.dart';
 
-typedef RegistrationContinueCallback = void Function(String email, Duration initialCooldown, bool deliveryPending);
+typedef RegistrationContinueCallback = void Function(
+  String email,
+  Duration initialCooldown,
+  bool deliveryPending,
+  bool deliveryFailed,
+  Duration deliveryRetryAfter,
+);
 
 typedef RegistrationForgotAccountCallback = void Function(String email);
 
@@ -307,7 +313,13 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
           _isProcessing = false;
         });
 
-        widget.onContinue(email, result.initialCooldown, result.deliveryPending);
+        widget.onContinue(
+          email,
+          result.initialCooldown,
+          result.deliveryPending,
+          result.deliveryFailed,
+          result.deliveryRetryAfter,
+        );
         return;
     }
   }
@@ -462,22 +474,11 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
 
   Widget _buildContinueButton(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = FixbackColors.of(context);
 
     final isLoading = _isCheckingEmail && !_isCheckSuccessful;
     final isSuccess = _isCheckingEmail && _isCheckSuccessful;
 
-    final idleForegroundColor = _canContinue
-        ? theme.colorScheme.onPrimary
-        : colors.textSecondary;
-
-    final disabledBackgroundColor = _isProcessing
-        ? theme.colorScheme.primary
-        : colors.surfaceContainer;
-
-    final disabledForegroundColor = _isProcessing
-        ? theme.colorScheme.onPrimary
-        : colors.textSecondary;
+    final idleForegroundColor = theme.colorScheme.onPrimary;
 
     return SizedBox(
       height: AuthFieldFrame.controlHeight,
@@ -490,8 +491,8 @@ class _RegistrationLayer1ContentState extends State<RegistrationLayer1Content> {
         onPressed: () => unawaited(_handleContinue()),
         idleBackgroundColor: theme.colorScheme.primary,
         idleForegroundColor: idleForegroundColor,
-        disabledIdleBackgroundColor: disabledBackgroundColor,
-        disabledIdleForegroundColor: disabledForegroundColor,
+        disabledIdleBackgroundColor: theme.colorScheme.primary,
+        disabledIdleForegroundColor: theme.colorScheme.onPrimary,
         morphBackgroundColor: theme.colorScheme.primary,
         morphForegroundColor: theme.colorScheme.onPrimary,
         colorAnimationDuration: Duration.zero,

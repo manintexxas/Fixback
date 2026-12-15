@@ -243,12 +243,19 @@ abstract final class AuthDebugFixture {
     return _resendOtp(email: email, isRecovery: true);
   }
 
-  static Future<String> loadCurrentUsername(String grant) async {
+  static Future<RecoveryUsernameState> loadCurrentUsername(
+    String grant,
+  ) async {
     _ensureDebugMode();
     _validateRecoveryGrant(grant);
 
     await Future<void>.delayed(registrationDelay);
-    return _currentUsername;
+    return RecoveryUsernameState(
+      username: _currentUsername,
+      usernameChangeRestricted: false,
+      usernameChangeAvailableAt: null,
+      serverNow: DateTime.now().toUtc(),
+    );
   }
 
   static Future<void> updateCredential({

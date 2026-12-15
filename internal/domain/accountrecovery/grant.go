@@ -134,12 +134,14 @@ type Account struct {
 	EmailVerifiedAt time.Time
 
 	UsernameLastChangedAt *time.Time
+	ServerNow             time.Time
 }
 
 // UsernameCooldownError carries the backend-calculated
 // next available username-change timestamp.
 type UsernameCooldownError struct {
 	NextAvailableAt time.Time
+	ServerNow       time.Time
 }
 
 func (e *UsernameCooldownError) Error() string {

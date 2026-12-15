@@ -9,9 +9,9 @@ import (
 	"time"
 
 	appauth "FB/internal/application/auth"
+	"FB/internal/domain/identity"
 	domainotp "FB/internal/domain/otp"
 	domainregistration "FB/internal/domain/registration"
-	"FB/internal/domain/identity"
 
 	"github.com/gin-gonic/gin"
 )
@@ -229,11 +229,13 @@ func (h *RegistrationHandler) writeError(c *gin.Context, err error, operation st
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_otp"})
 	case errors.Is(err, domainotp.ErrChallengeLocked),
 		errors.Is(err, domainotp.ErrResendLimit),
-		errors.Is(err, domainotp.ErrResendCooldown),
-		errors.Is(err, domainotp.ErrDeliveryAlreadyPending):
+		errors.Is(err, domainotp.ErrResendCooldown):
 		c.JSON(http.StatusTooManyRequests, gin.H{"error": "too_many_requests", "retry_after_seconds": 30})
-	case errors.Is(err, domainotp.ErrChallengeDeliveryPending):
+	case errors.Is(err, domainotp.ErrChallengeDeliveryPending),
+		errors.Is(err, domainotp.ErrDeliveryAlreadyPending):
 		c.JSON(http.StatusConflict, gin.H{"error": "otp_delivery_pending"})
+	case errors.Is(err, domainotp.ErrDeliveryRetryCooldown):
+		c.JSON(http.StatusConflict, gin.H{"error": "otp_delivery_retry_cooldown"})
 	default:
 		h.logger.ErrorContext(c.Request.Context(), "auth.registration.handler_failed",
 			"operation", operation, "reason_code", "REGISTRATION_REQUEST_FAILED")

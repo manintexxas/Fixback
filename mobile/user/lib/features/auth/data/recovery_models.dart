@@ -2,14 +2,23 @@ class ForgotAccountCheckResult {
   const ForgotAccountCheckResult._(
     this.status, {
     this.retryAfter = Duration.zero,
-    this.initialCooldown = const Duration(seconds: 30),
+    this.initialCooldown = Duration.zero,
+    this.deliveryPending = false,
+    this.deliveryFailed = false,
+    this.deliveryRetryAfter = Duration.zero,
   });
 
   const ForgotAccountCheckResult.accountFound({
-    Duration initialCooldown = const Duration(seconds: 30),
+    Duration initialCooldown = Duration.zero,
+    bool deliveryPending = false,
+    bool deliveryFailed = false,
+    Duration deliveryRetryAfter = Duration.zero,
   }) : this._(
           ForgotAccountCheckStatus.accountFound,
           initialCooldown: initialCooldown,
+          deliveryPending: deliveryPending,
+          deliveryFailed: deliveryFailed,
+          deliveryRetryAfter: deliveryRetryAfter,
         );
 
   const ForgotAccountCheckResult.accountNotFound()
@@ -21,6 +30,23 @@ class ForgotAccountCheckResult {
   final ForgotAccountCheckStatus status;
   final Duration retryAfter;
   final Duration initialCooldown;
+  final bool deliveryPending;
+  final bool deliveryFailed;
+  final Duration deliveryRetryAfter;
+}
+
+class RecoveryUsernameState {
+  const RecoveryUsernameState({
+    required this.username,
+    required this.usernameChangeRestricted,
+    required this.usernameChangeAvailableAt,
+    required this.serverNow,
+  });
+
+  final String username;
+  final bool usernameChangeRestricted;
+  final DateTime? usernameChangeAvailableAt;
+  final DateTime serverNow;
 }
 
 enum ForgotAccountCheckStatus { accountFound, accountNotFound, rateLimited }
@@ -64,16 +90,22 @@ class AuthOtpResendResult {
   const AuthOtpResendResult.sent({
     required this.cooldown,
     this.deliveryPending = false,
+    this.deliveryFailed = false,
+    this.deliveryRetryAfter = Duration.zero,
   }) : rateLimited = false,
        retryAfter = Duration.zero;
 
   const AuthOtpResendResult.rateLimited({required this.retryAfter})
       : rateLimited = true,
         cooldown = Duration.zero,
-        deliveryPending = false;
+        deliveryPending = false,
+        deliveryFailed = false,
+        deliveryRetryAfter = Duration.zero;
 
   final bool rateLimited;
   final Duration cooldown;
   final Duration retryAfter;
   final bool deliveryPending;
+  final bool deliveryFailed;
+  final Duration deliveryRetryAfter;
 }

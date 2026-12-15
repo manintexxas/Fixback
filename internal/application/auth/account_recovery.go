@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"strings"
+	"time"
 
 	domainrecovery "FB/internal/domain/accountrecovery"
 	"FB/internal/domain/identity"
@@ -60,6 +61,13 @@ type RecoveryAccountService struct {
 type RecoveryStartResult struct {
 	AccountFound bool
 	Challenge    OTPChallengeState
+}
+
+type RecoveryUsernameState struct {
+	Username                  string     `json:"username"`
+	UsernameChangeRestricted  bool       `json:"username_change_restricted"`
+	UsernameChangeAvailableAt *time.Time `json:"username_change_available_at,omitempty"`
+	ServerNow                 time.Time  `json:"server_now"`
 }
 
 func NewRecoveryAccountService(
@@ -197,22 +205,35 @@ func (s *RecoveryAccountService) Verify(ctx context.Context, rawEmail, code stri
 	return credential, nil
 }
 
-func (s *RecoveryAccountService) LoadCurrentUsername(ctx context.Context, rawGrant string) (string, error) {
+func (s *RecoveryAccountService) LoadCurrentUsername(
+	ctx context.Context,
+	rawGrant string,
+) (RecoveryUsernameState, error) {
 	authorization, err := s.grants.Authorize(ctx, rawGrant)
 	if err != nil {
-		return "", err
+		return RecoveryUsernameState{}, err
 	}
 	account, err := s.accounts.FindActiveByID(ctx, authorization.UserID)
 	if err != nil {
 		if errors.Is(err, domainrecovery.ErrRecoveryAccountNotFound) {
-			return "", domainrecovery.ErrGrantNotFound
+			return RecoveryUsernameState{}, domainrecovery.ErrGrantNotFound
 		}
-		return "", s.repositoryFailure(ctx, "auth.account_recovery.account_load_failed")
+		return RecoveryUsernameState{}, s.repositoryFailure(ctx, "auth.account_recovery.account_load_failed")
 	}
 	if account.Email != authorization.Email {
-		return "", domainrecovery.ErrGrantNotFound
+		return RecoveryUsernameState{}, domainrecovery.ErrGrantNotFound
 	}
-	return account.Username, nil
+
+	state := RecoveryUsernameState{
+		Username:  account.Username,
+		ServerNow: account.ServerNow,
+	}
+	if account.UsernameLastChangedAt != nil {
+		availableAt := account.UsernameLastChangedAt.Add(14 * 24 * time.Hour)
+		state.UsernameChangeAvailableAt = &availableAt
+		state.UsernameChangeRestricted = account.ServerNow.Before(availableAt)
+	}
+	return state, nil
 }
 
 func (s *RecoveryAccountService) UpdateCredentials(
@@ -291,6 +312,8 @@ func (s *RecoveryAccountService) UpdateCredentials(
 			return domainrecovery.ErrUsernameAlreadyTaken
 		case errors.Is(err, domainrecovery.ErrUsernameUnchanged):
 			return domainrecovery.ErrUsernameUnchanged
+		case errors.Is(err, domainrecovery.ErrUsernameCooldown):
+			return err
 		case errors.Is(err, domainrecovery.ErrGrantNotFound):
 			return domainrecovery.ErrGrantNotFound
 		case errors.Is(err, domainrecovery.ErrGrantExpired):
@@ -325,6 +348,7 @@ func mapRecoveryOTPError(err error) error {
 		domainotp.ErrInvalidOTPCode,
 		domainotp.ErrDeliveryAlreadyPending,
 		domainotp.ErrDeliveryLeaseConflict,
+		domainotp.ErrDeliveryRetryCooldown,
 		domainotp.ErrResendCooldown,
 		domainotp.ErrResendLimit,
 		domainotp.ErrChallengeUnavailable,

@@ -122,7 +122,7 @@ void main() {
         AuthDebugFixture.recoveryGrant,
       );
 
-      expect(username, 'recovered_user');
+      expect(username.username, 'recovered_user');
     });
   });
 }

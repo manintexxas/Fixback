@@ -472,6 +472,19 @@ WHERE id = $1::uuid
 			t.Fatal("FAILED delivery did not retain retry payload")
 		}
 
+		// Delivery retry cooldown is not a user resend-rate-limit error.
+		// The repository must report its dedicated domain error while the
+		// staged OTP remains available for a later delivery retry.
+		if err := f.otpChallenges.RequeueFailedDelivery(
+			f.ctx,
+			challengeID,
+			retriedJob.Generation,
+			time.Hour,
+			f.databaseNow(t),
+		); !errors.Is(err, domainotp.ErrDeliveryRetryCooldown) {
+			t.Fatalf("delivery retry cooldown error = %v, want ErrDeliveryRetryCooldown", err)
+		}
+
 		time.Sleep(5 * time.Millisecond)
 
 		if err := f.otpChallenges.RequeueFailedDelivery(
@@ -2131,5 +2144,59 @@ func TestAuthPersistenceIntegrationExpiredResendLeaseActive(t *testing.T) {
 	}
 	if !bytes.Equal(updated.CodeDigest, newDigest) {
 		t.Fatal("expired resend did not activate the queued OTP digest")
+	}
+}
+
+func TestAuthPersistenceIntegrationUsernameChangeCooldown(t *testing.T) {
+	f := newAuthPersistenceIntegrationFixture(t)
+	userID, email, _ := f.createRegisteredUser(t)
+
+	changedAt := f.databaseNow(t).Add(-13 * 24 * time.Hour)
+	if _, err := f.pool.Exec(
+		f.ctx,
+		`UPDATE public.users SET username_last_changed_at = $2 WHERE id = $1::uuid`,
+		userID,
+		changedAt,
+	); err != nil {
+		t.Fatalf("seed previous username change timestamp: %v", err)
+	}
+
+	grant, _ := f.createRecoveryGrant(
+		t,
+		userID,
+		email,
+		authPersistenceTestGrantValidity,
+	)
+	newUsername := newAuthPersistenceTestUsername(t)
+	_, err := NewRecoveryAccountRepository(f.pool).ApplyCredentialChanges(
+		f.ctx,
+		appauth.RecoveryCredentialUpdate{
+			Authorization: appauth.AccountRecoveryGrantAuthorization{
+				GrantID:   grant.ID,
+				UserID:    userID,
+				Email:     email,
+				Digest:    append([]byte(nil), grant.Digest...),
+				ExpiresAt: grant.ExpiresAt,
+			},
+			NewUsername: &newUsername,
+		},
+	)
+
+	var cooldown *domainrecovery.UsernameCooldownError
+	if !errors.As(err, &cooldown) {
+		t.Fatalf("username update error = %v, want UsernameCooldownError", err)
+	}
+	if cooldown.NextAvailableAt.IsZero() || cooldown.ServerNow.IsZero() {
+		t.Fatalf("cooldown metadata is incomplete: %#v", cooldown)
+	}
+	if !cooldown.NextAvailableAt.After(cooldown.ServerNow) {
+		t.Fatalf("next available time %s must be after database time %s",
+			cooldown.NextAvailableAt, cooldown.ServerNow)
+	}
+
+	grantStatus, digestCleared := f.recoveryGrantState(t, grant.ID)
+	if grantStatus != "ACTIVE" || digestCleared {
+		t.Fatalf("recovery grant changed despite rejected cooldown: status=%q digest_cleared=%t",
+			grantStatus, digestCleared)
 	}
 }

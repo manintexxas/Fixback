@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	appauth "FB/internal/application/auth"
 	domainrecovery "FB/internal/domain/accountrecovery"
@@ -58,7 +59,8 @@ SELECT
 	username,
 	status,
 	email_verified_at,
-	username_last_changed_at
+	username_last_changed_at,
+	clock_timestamp()
 FROM public.users
 `
 
@@ -131,6 +133,22 @@ FOR UPDATE
 	if command.NewUsername != nil && *command.NewUsername == account.Username {
 		return domainrecovery.Account{}, domainrecovery.ErrUsernameUnchanged
 	}
+	if command.NewUsername != nil && account.UsernameLastChangedAt != nil {
+		// Read the database clock after obtaining the user's FOR UPDATE lock.
+		// The 14-day window therefore cannot be bypassed with device time or
+		// by racing two recovery requests.
+		var databaseNow time.Time
+		if err := tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&databaseNow); err != nil {
+			return domainrecovery.Account{}, fmt.Errorf("read database clock for username cooldown: %w", err)
+		}
+		availableAt := account.UsernameLastChangedAt.Add(14 * 24 * time.Hour)
+		if databaseNow.Before(availableAt) {
+			return domainrecovery.Account{}, &domainrecovery.UsernameCooldownError{
+				NextAvailableAt: availableAt,
+				ServerNow:       databaseNow.UTC(),
+			}
+		}
+	}
 
 	_, err = tx.Exec(ctx, `
 UPDATE public.users
@@ -182,8 +200,9 @@ func scanRecoveryAccount(row pgx.Row) (domainrecovery.Account, error) {
 	var (
 		account domainrecovery.Account
 		status string
-		verified pgtype.Timestamptz
+		verified        pgtype.Timestamptz
 		usernameChanged pgtype.Timestamptz
+		serverNow       pgtype.Timestamptz
 	)
 	err := row.Scan(
 		&account.ID,
@@ -192,6 +211,7 @@ func scanRecoveryAccount(row pgx.Row) (domainrecovery.Account, error) {
 		&status,
 		&verified,
 		&usernameChanged,
+		&serverNow,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domainrecovery.Account{}, domainrecovery.ErrRecoveryAccountNotFound
@@ -199,11 +219,12 @@ func scanRecoveryAccount(row pgx.Row) (domainrecovery.Account, error) {
 	if err != nil {
 		return domainrecovery.Account{}, fmt.Errorf("scan recovery account: %w", err)
 	}
-	if !verified.Valid || account.ID == "" || account.Email == "" || account.Username == "" {
+	if !verified.Valid || !serverNow.Valid || account.ID == "" || account.Email == "" || account.Username == "" {
 		return domainrecovery.Account{}, domainrecovery.ErrRecoveryAccountNotFound
 	}
 	account.Status = identity.AccountStatus(status)
 	account.EmailVerifiedAt = verified.Time.UTC()
+	account.ServerNow = serverNow.Time.UTC()
 	if usernameChanged.Valid {
 		value := usernameChanged.Time.UTC()
 		account.UsernameLastChangedAt = &value

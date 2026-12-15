@@ -344,6 +344,12 @@ func TestAccountRecoveryHTTPWorkerE2E(t *testing.T) {
 	if !ok || data["username"] != oldUsername {
 		t.Fatalf("current username response = %#v, want %q", response["data"], oldUsername)
 	}
+	if data["username_change_restricted"] != false {
+		t.Fatalf("new account should not be under username cooldown: %#v", data)
+	}
+	if _, ok := data["server_now"].(string); !ok {
+		t.Fatalf("current username response omitted backend server time: %#v", data)
+	}
 
 	// Keep one active refresh session so the test proves password recovery
 	// revokes sessions as part of the credential-update transaction.

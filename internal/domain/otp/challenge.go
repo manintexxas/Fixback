@@ -85,8 +85,9 @@ var (
 	ErrDeliveryAlreadyPending = errors.New("OTP delivery is already pending")
 	ErrDeliveryLeaseConflict  = errors.New("OTP delivery lease conflict")
 
-	ErrResendCooldown = errors.New("OTP resend cooldown active")
-	ErrResendLimit    = errors.New("OTP resend limit reached")
+	ErrResendCooldown       = errors.New("OTP resend cooldown active")
+	ErrDeliveryRetryCooldown = errors.New("OTP delivery retry cooldown active")
+	ErrResendLimit           = errors.New("OTP resend limit reached")
 
 	ErrEmailAlreadyRegistered = errors.New("email is already registered")
 	ErrRecoveryBindingInvalid = errors.New("recovery account binding is invalid")

@@ -272,13 +272,6 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
 
       setState(() {
         _isUsernameValidationPending = false;
-
-        // Setelah username valid dan input berhenti,
-        // pindahkan accordion ke Password.
-        if (_isUsernameCurrentlyValid &&
-            _activeSection == _RegistrationSection.username) {
-          _activeSection = _RegistrationSection.password;
-        }
       });
     });
   }
@@ -1373,19 +1366,8 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
 
   Widget _buildCreateAccountButton(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = FixbackColors.of(context);
 
-    final idleForegroundColor = _canCreateAccount
-        ? theme.colorScheme.onPrimary
-        : colors.textSecondary;
-
-    final disabledBackgroundColor = _canCreateAccount
-        ? theme.colorScheme.primary
-        : colors.surfaceContainer;
-
-    final disabledForegroundColor = _canCreateAccount
-        ? theme.colorScheme.onPrimary
-        : colors.textSecondary;
+    final idleForegroundColor = theme.colorScheme.onPrimary;
 
     return SizedBox(
       height: AuthFieldFrame.controlHeight,
@@ -1398,8 +1380,8 @@ class _RegistrationLayer3ContentState extends State<RegistrationLayer3Content>
         onPressed: () => unawaited(_handleCreateAccount()),
         idleBackgroundColor: theme.colorScheme.primary,
         idleForegroundColor: idleForegroundColor,
-        disabledIdleBackgroundColor: disabledBackgroundColor,
-        disabledIdleForegroundColor: disabledForegroundColor,
+        disabledIdleBackgroundColor: theme.colorScheme.primary,
+        disabledIdleForegroundColor: theme.colorScheme.onPrimary,
         morphBackgroundColor: theme.colorScheme.primary,
         morphForegroundColor: theme.colorScheme.onPrimary,
         idleChild: Text(
