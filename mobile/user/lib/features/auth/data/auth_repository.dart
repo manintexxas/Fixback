@@ -4,6 +4,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import 'auth_session.dart';
 import 'recovery_models.dart';
+import 'registration_models.dart';
 
 class AuthRepository {
   AuthRepository({
@@ -22,16 +23,143 @@ class AuthRepository {
   Future<AuthSession> login({
     required String username,
     required String password,
+    required bool rememberMe,
   }) async {
     final response = await _apiClient.postJson(
       'v1/auth/login',
-      body: {'username': username, 'password': password},
+      body: {
+        'username': username,
+        'password': password,
+        'remember_me': rememberMe,
+      },
     );
 
     final session = AuthSession.fromApiResponse(response);
 
     await _saveSession(session);
 
+    return session;
+  }
+
+  Future<RegistrationEmailCheckResult> startRegistration(String email) async {
+    try {
+      final response = await _apiClient.postJson(
+        'v1/auth/registration/start',
+        body: {'email': email},
+      );
+      final data = _readData(response);
+      final emailAvailable = data['email_available'];
+      if (emailAvailable is! bool) {
+        throw const ApiException(code: 'invalid_server_response');
+      }
+      if (!emailAvailable) {
+        return const RegistrationEmailCheckResult.alreadyUsed();
+      }
+
+      final challengeValue = data['challenge'];
+      if (challengeValue is! Map) {
+        throw const ApiException(code: 'invalid_server_response');
+      }
+      final challenge = Map<String, dynamic>.from(challengeValue);
+      final rawCooldown = challenge['resend_cooldown_seconds'];
+      final cooldown = Duration(
+        seconds: (rawCooldown is num ? rawCooldown.toInt() : 30)
+            .clamp(1, 3600)
+            .toInt(),
+      );
+      return RegistrationEmailCheckResult.available(
+        initialCooldown: _readResendCooldown(challenge, fallback: cooldown),
+        deliveryPending: challenge['delivery_pending'] == true,
+      );
+    } on ApiException catch (error) {
+      if (error.isRateLimited) {
+        return RegistrationEmailCheckResult.rateLimited(
+          retryAfter: _retryAfter(error),
+        );
+      }
+      if (error.code == 'invalid_request' || error.statusCode == 400) {
+        return const RegistrationEmailCheckResult.invalidFormat();
+      }
+      rethrow;
+    }
+  }
+
+  Future<AuthOtpVerificationResult> verifyRegistrationOtp(
+    String email,
+    String code,
+  ) async {
+    try {
+      final response = await _apiClient.postJson(
+        'v1/auth/registration/verify',
+        body: {'email': email, 'code': code},
+      );
+      final data = _readData(response);
+      final grant = data['registration_grant'];
+      if (grant is! String || grant.trim().isEmpty) {
+        throw const ApiException(code: 'invalid_server_response');
+      }
+      return AuthOtpVerificationResult.verified(recoveryGrant: grant);
+    } on ApiException catch (error) {
+      if (error.code == 'invalid_otp') {
+        return const AuthOtpVerificationResult.invalid();
+      }
+      if (error.code == 'otp_delivery_pending') {
+        return const AuthOtpVerificationResult.deliveryPending();
+      }
+      if (error.code == 'registration_grant_expired' ||
+          error.code == 'otp_expired' ||
+          error.statusCode == 410) {
+        return const AuthOtpVerificationResult.expired();
+      }
+      if (error.isRateLimited) {
+        return AuthOtpVerificationResult.rateLimited(
+          retryAfter: _retryAfter(error),
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<AuthOtpResendResult> resendRegistrationOtp(String email) async {
+    try {
+      final response = await _apiClient.postJson(
+        'v1/auth/registration/resend',
+        body: {'email': email},
+      );
+      final data = _readData(response);
+      return AuthOtpResendResult.sent(
+        cooldown: _readResendCooldown(data),
+        deliveryPending: data['delivery_pending'] == true,
+      );
+    } on ApiException catch (error) {
+      if (error.isRateLimited) {
+        return AuthOtpResendResult.rateLimited(
+          retryAfter: _retryAfter(error),
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<AuthSession> completeRegistration({
+    required String email,
+    required String registrationGrant,
+    required String username,
+    required String password,
+    required bool rememberMe,
+  }) async {
+    final response = await _apiClient.postJson(
+      'v1/auth/registration/complete',
+      body: {
+        'email': email,
+        'registration_grant': registrationGrant,
+        'username': username,
+        'password': password,
+        'remember_me': rememberMe,
+      },
+    );
+    final session = AuthSession.fromApiResponse(response);
+    await _saveSession(session);
     return session;
   }
 
@@ -225,6 +353,7 @@ class AuthRepository {
       final data = _readData(response);
       return AuthOtpResendResult.sent(
         cooldown: _readResendCooldown(data),
+        deliveryPending: data['delivery_pending'] == true,
       );
     } on ApiException catch (error) {
       if (error.isRateLimited) {
