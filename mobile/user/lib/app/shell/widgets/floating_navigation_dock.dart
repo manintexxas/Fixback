@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
-/// Floating icon-only dock for FIXBACK's five established destinations.
+/// Compact floating icon-only dock for the five established FIXBACK tabs.
 class FloatingNavigationDock extends StatelessWidget {
   const FloatingNavigationDock({
     required this.selectedIndex,
@@ -11,6 +11,8 @@ class FloatingNavigationDock extends StatelessWidget {
 
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
+
+  static const double height = 64;
 
   static const _destinations = [
     _Destination('Home', Icons.home_outlined, Icons.home_rounded),
@@ -40,23 +42,20 @@ class FloatingNavigationDock extends StatelessWidget {
     final reduceMotion =
         MediaQuery.maybeOf(context)?.disableAnimations ?? false;
 
-    return SafeArea(
-      top: false,
-      minimum: const EdgeInsets.only(bottom: FixbackSizes.space2),
+    // Constrain height before using Center. An unconstrained Center can expand
+    // to the viewport height when this widget is placed in a Stack.
+    return SizedBox(
+      height: height,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          FixbackSizes.space4,
-          FixbackSizes.space2,
-          FixbackSizes.space4,
-          FixbackSizes.space2,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: FixbackSizes.space4),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440),
             child: Container(
-              height: FixbackBottomNavigationTokens.dockHeight,
+              key: const ValueKey('floating-navigation-dock'),
+              height: height,
               padding: const EdgeInsets.symmetric(
-                horizontal: FixbackBottomNavigationTokens.dockPadding,
+                horizontal: FixbackSizes.space2,
                 vertical: FixbackSizes.space2,
               ),
               decoration: BoxDecoration(
