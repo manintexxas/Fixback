@@ -1,6 +1,9 @@
 package sanitizer
 
-import "FB/internal/domain/identity"
+import (
+	"FB/internal/domain/credential"
+	"FB/internal/domain/identity"
+)
 
 type ProfileName string
 
@@ -8,6 +11,8 @@ const (
 	ProfileAlphaNumericCode6 ProfileName = "alphanumeric_code_6"
 	ProfileUsername          ProfileName = "username"
 	ProfileEmail             ProfileName = "email"
+	ProfilePasswordInput     ProfileName = "password_input"
+	ProfilePassword          ProfileName = "password_creation"
 )
 
 type CharacterSet uint8
@@ -97,9 +102,30 @@ func DefaultProfiles() map[ProfileName]Profile {
 	email.Rules.MinLength = 3
 	email.Rules.MaxLength = identity.EmailMaxLength
 
+	passwordCharacters := CharacterUppercase |
+		CharacterLowercase |
+		CharacterNumbers |
+		CharacterWhitespace |
+		CharacterSymbols
+
+	passwordInput := NewProfile(passwordCharacters)
+	passwordInput.Rules.MinLength = 1
+	passwordInput.Rules.MaxLength = credential.PasswordMaxBytes
+
+	password := NewProfile(passwordCharacters)
+	password.Rules.MinLength = credential.PasswordMinLength
+	password.Rules.MaxLength = credential.PasswordMaxBytes
+
+	password.Rules.ReqUpper = credential.PasswordRequiredUppercase
+	password.Rules.ReqLower = credential.PasswordRequiredLowercase
+	password.Rules.ReqNumbers = credential.PasswordRequiredNumber
+	password.Rules.ReqSymbols = credential.PasswordRequiredSymbol
+
 	return map[ProfileName]Profile{
 		ProfileAlphaNumericCode6: code,
 		ProfileUsername:          username,
 		ProfileEmail:             email,
+		ProfilePasswordInput:     passwordInput,
+		ProfilePassword:          password,
 	}
 }

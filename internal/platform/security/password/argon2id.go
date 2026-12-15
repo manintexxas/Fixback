@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"FB/internal/domain/credential"
+
 	"golang.org/x/crypto/argon2"
 )
 
@@ -20,7 +22,7 @@ const (
 	saltLength         = 16
 	keyLength          = 32
 
-	maxPasswordLength = 1024
+	maxPasswordLength = credential.PasswordMaxBytes
 	maxMemoryKiB      = 64 * 1024
 	maxIterations     = 10
 	maxParallelism    = 8
@@ -48,6 +50,11 @@ func NewArgon2id() *Argon2id {
 	return &Argon2id{}
 }
 
+// Hash hashes the exact supplied password bytes.
+//
+// Complexity validation belongs to the application/domain boundary.
+// This low-level function also hashes the dummy secret used by login
+// timing protection, so it must not enforce the creation policy.
 func (a *Argon2id) Hash(plain string) (string, error) {
 	if plain == "" {
 		return "", ErrEmptyPassword

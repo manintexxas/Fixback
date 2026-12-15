@@ -58,6 +58,14 @@ func NewAuthModule(
 		)
 	}
 
+	passwordValidator, err := sanitizer.NewPasswordValidator()
+	if err != nil {
+		return nil, fmt.Errorf(
+			"initialize password validator: %w",
+			err,
+		)
+	}
+
 	authMetrics := observability.NewAuthMetrics()
 	loginMetrics := observability.NewLoginMetricsAdapter(authMetrics)
 	requestMetrics := observability.NewAuthRequestMetrics(authMetrics)
@@ -66,6 +74,7 @@ func NewAuthModule(
 		postgres.NewAuthRepository(pool),
 		password.NewArgon2id(),
 		usernameValidator,
+		passwordValidator,
 		logger,
 		loginMetrics,
 	)

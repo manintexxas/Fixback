@@ -64,15 +64,37 @@ func run() error {
 		)
 	}
 
-	valid, violations, err := usernameValidator.ValidateUsername(username)
+	validUsername, usernameViolations, err :=
+		usernameValidator.ValidateUsername(username)
 	if err != nil {
 		return fmt.Errorf("validate username: %w", err)
 	}
 
-	if !valid {
+	if !validUsername {
 		return fmt.Errorf(
 			"username violates username policy: %d violations",
-			violations,
+			usernameViolations,
+		)
+	}
+
+	passwordValidator, err := sanitizer.NewPasswordValidator()
+	if err != nil {
+		return fmt.Errorf(
+			"initialize password validator: %w",
+			err,
+		)
+	}
+
+	validPassword, passwordViolations, err :=
+		passwordValidator.ValidateNewPassword(plainPassword)
+	if err != nil {
+		return fmt.Errorf("validate password: %w", err)
+	}
+
+	if !validPassword {
+		return fmt.Errorf(
+			"password violates password policy: %d violations",
+			passwordViolations,
 		)
 	}
 
@@ -94,21 +116,21 @@ func run() error {
 	defer pool.Close()
 
 	const insertQuery = `
-		INSERT INTO public.users (
-			id,
-			username,
-			password_hash,
-			status
-		)
-		VALUES (
-			gen_random_uuid(),
-			$1,
-			$2,
-			'ACTIVE'
-		)
-		ON CONFLICT DO NOTHING
-		RETURNING id::text
-	`
+	INSERT INTO public.users (
+		id,
+		username,
+		password_hash,
+		status
+	)
+	VALUES (
+		gen_random_uuid(),
+		$1,
+		$2,
+		'ACTIVE'
+	)
+	ON CONFLICT DO NOTHING
+	RETURNING id::text
+`
 
 	var userID string
 
@@ -142,12 +164,14 @@ func reportExistingAccount(
 	username string,
 ) error {
 	const query = `
-		SELECT id::text, status
-		FROM public.users
-		WHERE LOWER(username COLLATE "C") =
-		      LOWER($1::text COLLATE "C")
-		  AND deleted_at IS NULL
-	`
+	SELECT
+		id::text,
+		status
+	FROM public.users
+	WHERE LOWER(username COLLATE "C") =
+	      LOWER($1::text COLLATE "C")
+	  AND deleted_at IS NULL
+`
 
 	var (
 		userID string

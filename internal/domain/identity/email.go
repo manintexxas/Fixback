@@ -14,30 +14,19 @@ const (
 	EmailDomainLabelMaxLength = 63
 )
 
+const asciiWhitespace = " \t\n\r\v\f"
+
 var ErrInvalidEmailSyntax = errors.New("invalid email syntax")
 
-// NormalizeEmail trims surrounding whitespace and converts ASCII uppercase
-// letters into lowercase.
+// NormalizeEmail trims surrounding ASCII whitespace and converts ASCII
+// uppercase letters into lowercase.
 //
-// FIXBACK stores the complete email address in lowercase, including
-// the local part, according to its canonical identity policy.
-//
+// It does not remove or transform Unicode characters.
 // Internal whitespace is not removed.
 func NormalizeEmail(input string) string {
-	return normalizeASCII(strings.TrimSpace(input))
+	return normalizeASCII(strings.Trim(input, asciiWhitespace))
 }
 
-// ValidateEmailSyntax validates the supported ASCII email syntax.
-//
-// Supported format:
-//   - exactly one @;
-//   - non-empty local part and domain;
-//   - local part uses unquoted dot-atom characters;
-//   - local part cannot start/end with a dot;
-//   - consecutive dots are rejected;
-//   - domain contains at least two labels;
-//   - domain labels contain ASCII letters, numbers, and hyphens;
-//   - domain labels cannot start/end with a hyphen.
 func ValidateEmailSyntax(input string) error {
 	if input == "" {
 		return invalidEmail("address is empty")

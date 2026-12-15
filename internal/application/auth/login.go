@@ -23,16 +23,17 @@ const (
 	outcomeRejected = "rejected"
 	outcomeInternal = "internal_error"
 
-	reasonSuccess           = "LOGIN_SUCCESS"
-	reasonUsernameInvalid   = "USERNAME_INVALID"
-	reasonUsernameValidator = "USERNAME_VALIDATOR_ERROR"
-	reasonUserNotFound      = "USER_NOT_FOUND"
-	reasonRepositoryFailure = "REPOSITORY_ERROR"
-	reasonPasswordMismatch  = "PASSWORD_MISMATCH"
-	reasonPasswordInput     = "PASSWORD_INPUT_INVALID"
-	reasonPasswordHash      = "PASSWORD_HASH_INVALID"
-	reasonAccountInactive   = "ACCOUNT_NOT_ACTIVE"
-	reasonDummyVerification = "DUMMY_VERIFICATION_ERROR"
+	reasonSuccess                = "LOGIN_SUCCESS"
+	reasonUsernameInvalid        = "USERNAME_INVALID"
+	reasonUsernameValidator      = "USERNAME_VALIDATOR_ERROR"
+	reasonUserNotFound           = "USER_NOT_FOUND"
+	reasonRepositoryFailure      = "REPOSITORY_ERROR"
+	reasonPasswordMismatch       = "PASSWORD_MISMATCH"
+	reasonPasswordInput          = "PASSWORD_INPUT_INVALID"
+	reasonPasswordInputValidator = "PASSWORD_INPUT_VALIDATOR_ERROR"
+	reasonPasswordHash           = "PASSWORD_HASH_INVALID"
+	reasonAccountInactive        = "ACCOUNT_NOT_ACTIVE"
+	reasonDummyVerification      = "DUMMY_VERIFICATION_ERROR"
 )
 
 type UserRepository interface {
@@ -51,6 +52,10 @@ type UsernamePolicy interface {
 	ValidateUsername(input string) (bool, int, error)
 }
 
+type PasswordInputPolicy interface {
+	ValidatePasswordInput(input string) (bool, int, error)
+}
+
 type LoginMetrics interface {
 	RecordLogin(
 		outcome string,
@@ -64,18 +69,20 @@ type LoginMetrics interface {
 }
 
 type LoginService struct {
-	users     UserRepository
-	passwords PasswordManager
-	usernames UsernamePolicy
-	logger    *slog.Logger
-	metrics   LoginMetrics
-	dummyHash string
+	users         UserRepository
+	passwords     PasswordManager
+	usernames     UsernamePolicy
+	passwordInput PasswordInputPolicy
+	logger        *slog.Logger
+	metrics       LoginMetrics
+	dummyHash     string
 }
 
 func NewLoginService(
 	users UserRepository,
 	passwords PasswordManager,
 	usernames UsernamePolicy,
+	passwordInput PasswordInputPolicy,
 	logger *slog.Logger,
 	metrics LoginMetrics,
 ) (*LoginService, error) {
@@ -87,6 +94,9 @@ func NewLoginService(
 	}
 	if usernames == nil {
 		return nil, errors.New("username validator is required")
+	}
+	if passwordInput == nil {
+		return nil, errors.New("password input validator is required")
 	}
 	if logger == nil {
 		logger = slog.Default()
@@ -105,12 +115,13 @@ func NewLoginService(
 	}
 
 	return &LoginService{
-		users:     users,
-		passwords: passwords,
-		usernames: usernames,
-		logger:    logger,
-		metrics:   metrics,
-		dummyHash: dummyHash,
+		users:         users,
+		passwords:     passwords,
+		usernames:     usernames,
+		passwordInput: passwordInput,
+		logger:        logger,
+		metrics:       metrics,
+		dummyHash:     dummyHash,
 	}, nil
 }
 
@@ -140,10 +151,10 @@ func (s *LoginService) Authenticate(
 				outcome,
 				reason,
 				totalDuration,
-				normalizationDuration,
 				validationDuration,
 				repositoryDuration,
 				passwordDuration,
+				normalizationDuration,
 			)
 		}
 
@@ -197,6 +208,30 @@ func (s *LoginService) Authenticate(
 
 		outcome = outcomeRejected
 		reason = reasonUsernameInvalid
+		return identity.User{}, ErrInvalidCredentials
+	}
+
+	passwordValidationStarted := time.Now()
+
+	validPasswordInput, _, err :=
+		s.passwordInput.ValidatePasswordInput(plainPassword)
+
+	validationDuration += time.Since(passwordValidationStarted)
+
+	if err != nil {
+		reason = reasonPasswordInputValidator
+		return identity.User{}, ErrLoginUnavailable
+	}
+
+	if !validPasswordInput {
+		passwordDuration, err = s.verifyDummy(plainPassword)
+		if err != nil {
+			reason = reasonDummyVerification
+			return identity.User{}, ErrLoginUnavailable
+		}
+
+		outcome = outcomeRejected
+		reason = reasonPasswordInput
 		return identity.User{}, ErrInvalidCredentials
 	}
 
