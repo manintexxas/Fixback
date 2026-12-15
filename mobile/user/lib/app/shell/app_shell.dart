@@ -1,12 +1,15 @@
 
 import 'package:flutter/material.dart';
+import 'package:user/features/auth/application/auth_controller.dart';
 import 'package:user/features/message/presentation/pages/message_page.dart';
 import 'package:user/features/profile/presentation/pages/profile_page.dart';
 
 /// FIXBACK application shell.
 /// AppShell owns the five-tab navigation and displays each feature page.
 class AppShell extends StatefulWidget {
-  const AppShell({super.key});
+  const AppShell({required this.authController, super.key});
+
+  final AuthController authController;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -20,6 +23,46 @@ class _AppShellState extends State<AppShell> {
   static const int _profileIndex = 4;
 
   int _selectedIndex = _homeIndex;
+  bool _isLoggingOut = false;
+
+  Future<void> _confirmAndLogout() async {
+    if (_isLoggingOut) return;
+
+    final shouldLogout = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Log out?'),
+        content: const Text('You will need to sign in again to use FIXBACK.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('CANCEL'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('LOG OUT'),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldLogout != true || !mounted) return;
+
+    setState(() => _isLoggingOut = true);
+
+    try {
+      await widget.authController.logout();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to log out. Check your connection and try again.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoggingOut = false);
+    }
+  }
 
   // Changes the active tab while preserving each page's state.
   void _selectTab(int index) {
@@ -133,6 +176,11 @@ class _HomePage extends StatelessWidget {
         _PageHeader(
           leading: const _HomeBrandMark(),
           actions: [
+            _HeaderIconButton(
+              tooltip: _isLoggingOut ? 'Logging out' : 'Log out',
+              icon: Icons.logout_rounded,
+              onPressed: _isLoggingOut ? () {} : _confirmAndLogout,
+            ),
             _HeaderIconButton(
               tooltip: 'Search',
               icon: Icons.search_rounded,

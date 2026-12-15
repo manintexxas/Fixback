@@ -43,7 +43,10 @@ class _AppEntryPointState extends State<AppEntryPoint> {
         );
 
       case AuthStatus.signedIn:
-        return const AppShell(key: ValueKey('auth-authenticated'));
+        return AppShell(
+          key: const ValueKey('auth-authenticated'),
+          authController: widget.controller,
+        );
 
       case AuthStatus.unavailable:
         return _SessionUnavailablePage(
