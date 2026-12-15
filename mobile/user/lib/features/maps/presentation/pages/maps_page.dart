@@ -153,7 +153,7 @@ class _MapsPageState extends State<MapsPage> {
                 padding: EdgeInsets.only(
                   right: FixbackSizes.space3,
                   // Keep the source credits visible above the detail sheet.
-                  bottom: 260,
+                  bottom: 336 + MediaQuery.viewPaddingOf(context).bottom,
                 ),
               ),
             ],
@@ -201,6 +201,7 @@ class _MapsPageState extends State<MapsPage> {
             right: FixbackSizes.space4,
             bottom: FixbackSizes.space8 +
                 FixbackSizes.space5 +
+                FixbackSizes.space4 +
                 MediaQuery.viewPaddingOf(context).bottom,
             child: _LocationDetailsSheet(),
           ),
