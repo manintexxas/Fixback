@@ -111,23 +111,6 @@ FOR UPDATE
 		return identity.User{}, domainregistration.ErrGrantConflict
 	}
 
-	switch domainregistration.GrantStatus(grantStatus) {
-	case domainregistration.GrantStatusActive:
-		// Continue with the database-clock expiry check.
-
-	case domainregistration.GrantStatusConsumed:
-		return identity.User{}, domainregistration.ErrGrantConsumed
-
-	case domainregistration.GrantStatusExpired:
-		return identity.User{}, domainregistration.ErrGrantExpired
-
-	case domainregistration.GrantStatusRevoked:
-		return identity.User{}, domainregistration.ErrGrantRevoked
-
-	default:
-		return identity.User{}, domainregistration.ErrGrantConflict
-	}
-
 	var unexpired bool
 	err = tx.QueryRow(
 		ctx,
