@@ -492,6 +492,12 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
         );
         return;
 
+      case AuthOtpVerificationStatus.deliveryPending:
+        _showOtpRequestError(
+          'Your verification code is still being delivered. Check your email shortly and try again.',
+        );
+        return;
+
       case AuthOtpVerificationStatus.verified:
         setState(() {
           _isVerified = true;
@@ -589,7 +595,9 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
       _isResending = false;
       _showCaret = false;
       _errorMessage = null;
-      _statusMessage = 'A new recovery code has been sent.';
+      _statusMessage = result.deliveryPending
+          ? 'Your recovery code is being prepared for delivery.'
+          : 'A new recovery code has been sent.';
       _resendDeadline = DateTime.now().add(result.cooldown);
     });
 
