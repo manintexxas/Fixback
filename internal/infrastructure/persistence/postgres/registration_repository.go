@@ -153,7 +153,8 @@ WHERE id = $1::uuid
 
 	err = tx.QueryRow(
 		ctx,
-		`INSERT INTO public.users (
+		`
+INSERT INTO public.users (
 	id,
 	username,
 	password_hash,
@@ -176,7 +177,6 @@ RETURNING
 `,
 		command.Username,
 		command.PasswordHash,
-		command.EmailVerifiedAt,
 		command.Email,
 		command.EmailVerifiedAt,
 	).Scan(
