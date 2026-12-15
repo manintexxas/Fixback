@@ -28,10 +28,6 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   static const int _homeIndex = 0;
-  static const int _activityIndex = 1;
-  static const int _mapsIndex = 2;
-  static const int _messageIndex = 3;
-  static const int _profileIndex = 4;
 
   int _selectedIndex = _homeIndex;
 
