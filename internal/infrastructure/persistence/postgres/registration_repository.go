@@ -26,6 +26,28 @@ func NewRegistrationRepository(pool *pgxpool.Pool) *RegistrationRepository {
 	return &RegistrationRepository{pool: pool}
 }
 
+func (r *RegistrationRepository) IsEmailAvailable(ctx context.Context, email string) (bool, error) {
+	if err := r.validate(); err != nil {
+		return false, err
+	}
+	if email == "" || identity.NormalizeEmail(email) != email || identity.ValidateEmailSyntax(email) != nil {
+		return false, domainregistration.ErrInvalidRegistrationRequest
+	}
+
+	var available bool
+	err := r.pool.QueryRow(ctx, `
+SELECT NOT EXISTS (
+	SELECT 1
+	FROM public.users
+	WHERE lower(email) = $1
+	  AND deleted_at IS NULL
+)`, email).Scan(&available)
+	if err != nil {
+		return false, fmt.Errorf("check registered email availability: %w", err)
+	}
+	return available, nil
+}
+
 func (r *RegistrationRepository) CreateWithGrant(
 	ctx context.Context,
 	command appauth.CreateRegisteredAccountCommand,
