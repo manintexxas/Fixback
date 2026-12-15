@@ -79,6 +79,7 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
   String _registrationUsername = '';
   String _registrationGrant = '';
   Duration _registrationInitialCooldown = const Duration(seconds: 30);
+  bool _registrationInitialDeliveryPending = false;
 
   String _forgotAccountEmail = '';
   String _forgotAccountRecoveryGrant = '';
@@ -474,6 +475,7 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
           onBack: _handleRegistrationLayer2Back,
           onDiscard: _handleRegistrationDiscard,
           initialCooldown: _registrationInitialCooldown,
+          initialDeliveryPending: _registrationInitialDeliveryPending,
           onVerified: _handleRegistrationVerified,
           onRequestTimeout: _handleRegistrationRequestTimeout,
           verifyOtp: (email, code) =>
@@ -492,6 +494,7 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
         return RegistrationLayer3Content(
           key: const ValueKey('auth-registration-layer-3'),
           email: _registrationEmail,
+          registrationGrant: _registrationGrant,
           initialUsername: _registrationUsername,
           isCompact: isCompact,
           cardAnchorKey: _authCardKey,
