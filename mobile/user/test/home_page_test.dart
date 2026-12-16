@@ -284,7 +284,7 @@ void main() {
     expect(find.text('18'), findsOneWidget);
   });
 
-  testWidgets('Post context field is blank and freshness remains metadata', (
+  testWidgets('Post context field mirrors the Maps category icon and status', (
     tester,
   ) async {
     _setPhoneViewport(tester);
@@ -297,9 +297,17 @@ void main() {
     expect(
       find.descendant(
         of: field,
-        matching: find.byType(Text),
+        matching: find.byIcon(Icons.directions_walk_outlined),
       ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: field, matching: find.byType(InkWell)),
       findsNothing,
+    );
+    expect(
+      find.byTooltip('Pedestrian access · In progress'),
+      findsOneWidget,
     );
     expect(find.text('2h ago'), findsOneWidget);
     expect(
@@ -322,10 +330,6 @@ void main() {
       ),
       findsNothing,
     );
-
-    final fieldContainer = tester.widget<Container>(field);
-    final decoration = fieldContainer.decoration as BoxDecoration;
-    expect(decoration.color, isNotNull);
   });
 
   testWidgets('Profile viewer shows username, Connect and contribution level', (
@@ -351,7 +355,105 @@ void main() {
     expect(find.text('See Profile'), findsOneWidget);
   });
 
-  testWidgets('View Profile expands the profile sheet to full dummy profile', (
+  testWidgets('Profile modal expands to half-full without placeholder identity data', (
+    tester,
+  ) async {
+    _setPhoneViewport(tester);
+    await _pumpHome(tester);
+
+    final username = find.text('mayaputri').first;
+    await tester.ensureVisible(username);
+    await tester.tap(username);
+    await tester.pumpAndSettle();
+
+    final profileSheet = find.byKey(
+      const ValueKey('home-profile-modal-mayaputri'),
+    );
+    expect(profileSheet, findsOneWidget);
+    final compactHeight = tester.getSize(profileSheet).height;
+    expect(compactHeight, inInclusiveRange(330, 390));
+    expect(find.text('Bio'), findsNothing);
+    expect(find.text('Member'), findsNothing);
+    expect(find.text('Maya Putri'), findsNothing);
+    expect(find.text('See Profile'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('home-profile-see-profile')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Post History'), findsOneWidget);
+    expect(find.text('PREVIEW DATA'), findsNothing);
+    expect(find.text('Preview profile data'), findsNothing);
+    expect(find.text('Maya Putri'), findsNothing);
+    expect(find.text('Show less'), findsOneWidget);
+    final halfFullHeight = tester.getSize(profileSheet).height;
+    expect(halfFullHeight, greaterThan(compactHeight));
+    expect(halfFullHeight, inInclusiveRange(390, 460));
+
+    await tester.tap(
+      find.byKey(const ValueKey('home-profile-collapse')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('See Profile'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('home-profile-close')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(profileSheet, findsNothing);
+  });
+
+  testWidgets('Comment author opens the profile modal over the post detail', (
+    tester,
+  ) async {
+    _setPhoneViewport(tester);
+    await _pumpHome(tester);
+
+    final expandButton = find.byKey(_postKey('home-post-expand-button'));
+    await tester.ensureVisible(expandButton);
+    await tester.tap(expandButton);
+    await tester.pumpAndSettle();
+
+    final seeAll = find.byKey(_postKey('home-see-all-comments'));
+    await tester.ensureVisible(seeAll);
+    await tester.tap(seeAll);
+    await tester.pumpAndSettle();
+
+    final commentUsername = find.byKey(
+      const ValueKey('home-comment-username-dimaspratama'),
+    );
+    await tester.ensureVisible(commentUsername);
+    await tester.tap(commentUsername);
+    await tester.pump(const Duration(milliseconds: 360));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('home-comments-list')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(
+        const ValueKey('home-profile-modal-dimaspratama'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('dimaspratama'), findsOneWidget);
+    expect(find.text('Post History'), findsNothing);
+
+    await tester.tap(
+      find.byKey(const ValueKey('home-profile-close')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(_postKey('home-post-detail-screen')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Profile post history opens its post and Back restores profile', (
     tester,
   ) async {
     _setPhoneViewport(tester);
@@ -367,20 +469,34 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Maya Putri'), findsOneWidget);
-    expect(find.text('PREVIEW DATA'), findsOneWidget);
-    expect(find.text('Post History'), findsOneWidget);
+    final historyCard = find.byKey(
+      const ValueKey(
+        'home-profile-history-home-post-container-mayaputri-',
+      ),
+    );
+    final historyPost = find.text(
+      'Damaged pedestrian walkway near the market',
+    ).last;
+    await tester.ensureVisible(historyPost);
+    await tester.tap(historyPost);
+    await tester.pumpAndSettle();
+
+    expect(find.text('POST DETAIL'), findsOneWidget);
     expect(
-      find.byKey(const ValueKey('home-profile-back-to-preview')),
+      find.byKey(_postKey('home-post-detail-screen')),
       findsOneWidget,
     );
 
-    await tester.tap(
-      find.byKey(const ValueKey('home-profile-back-to-preview')),
-    );
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
-    expect(find.text('See Profile'), findsOneWidget);
-    expect(find.text('Preview profile data'), findsOneWidget);
+    expect(find.text('Post History'), findsOneWidget);
+    expect(find.text('See Profile'), findsNothing);
+
+    await tester.tap(
+      find.byKey(const ValueKey('home-profile-close')),
+    );
+    await tester.pumpAndSettle();
   });
+}});
 }
