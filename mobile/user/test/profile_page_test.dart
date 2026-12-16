@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
+import 'package:user/features/experience/data/experience_snapshot.dart';
 import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 import 'package:user/features/profile/presentation/pages/profile_page.dart';
 
@@ -268,6 +269,40 @@ void main() {
     await tester.pump();
 
     expect(createPostTapCount, 1);
+  });
+
+  testWidgets('Profile shows the latest EXP reward beside Level', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixbackTheme.light,
+        home: Scaffold(
+          body: ProfilePage(
+            username: 'endruw',
+            experience: ExperienceSnapshot(
+              level: 3,
+              recentReward: RecentExperienceReward(
+                activity: 'PHOTO_POST',
+                rewardExp: 10,
+                createdAt: now.subtract(const Duration(minutes: 2)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Level 3'), findsOneWidget);
+    expect(find.text('+10 EXP · 2 menit lalu'), findsOneWidget);
+    expect(find.textContaining('Total EXP'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('profile-recent-exp-indicator')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('Profile Settings action invokes navigation callback', (
