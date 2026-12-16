@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
+import 'package:user/app/shell/widgets/app_icon_action_button.dart';
 import 'package:user/app/shell/widgets/app_menu_header.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -52,18 +53,19 @@ class _SettingsPageState extends State<SettingsPage> {
               key: const ValueKey('settings-header'),
               child: Row(
                 children: [
-                  IconButton(
-                    key: const ValueKey('settings-back-button'),
-                    tooltip: 'Back',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.arrow_back_rounded),
-                  ),
-                  const SizedBox(width: FixbackSizes.space2),
                   Text(
                     'Settings',
                     style: theme.textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
+                  ),
+                  const Spacer(),
+                  AppIconActionButton(
+                    key: const ValueKey('settings-close-button'),
+                    icon: Icons.close_rounded,
+                    tooltip: 'Close settings',
+                    semanticLabel: 'Close settings',
+                    onPressed: () => Navigator.of(context).maybePop(),
                   ),
                 ],
               ),
@@ -133,7 +135,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      'Account access and sign-in options',
+                                      'Sign-in and session management',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: theme.textTheme.labelSmall?.copyWith(
@@ -154,7 +156,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                     color: fixback.textSecondary,
                                   ),
                                   Text(
-                                    _isAccountExpanded ? 'Hide preview' : 'See preview',
+                                    _isAccountExpanded ? 'Close' : 'Manage',
                                     style: theme.textTheme.labelSmall?.copyWith(
                                       color: _isAccountExpanded
                                           ? theme.colorScheme.primary
@@ -175,7 +177,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       alignment: Alignment.topCenter,
                       child: _isAccountExpanded
                           ? Container(
-                              key: const ValueKey('settings-account-preview'),
+                              key: const ValueKey('settings-account-expanded'),
                               padding: const EdgeInsets.only(
                                 left: FixbackSizes.space3,
                                 right: FixbackSizes.space3,
@@ -203,7 +205,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                   ),
                                   const SizedBox(height: FixbackSizes.space2),
                                   Text(
-                                    'Manage your current FIXBACK session.',
+                                    'Manage the session currently signed in to this device.',
                                     style: theme.textTheme.bodySmall?.copyWith(
                                       color: fixback.textSecondary,
                                     ),
