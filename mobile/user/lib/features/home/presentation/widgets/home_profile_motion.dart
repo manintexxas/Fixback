@@ -206,9 +206,7 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
   void didUpdateWidget(covariant HomeProfileBottomSheet oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller == widget.controller) return;
-    if (identical(oldWidget.controller?._onBack, _handleBack)) {
-      oldWidget.controller?._onBack = null;
-    }
+    oldWidget.controller?._onBack = null;
     _attachBackController();
   }
 
@@ -218,9 +216,7 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
 
   @override
   void dispose() {
-    if (identical(widget.controller?._onBack, _handleBack)) {
-      widget.controller?._onBack = null;
-    }
+    widget.controller?._onBack = null;
     _containerController.dispose();
     _contentController.dispose();
     super.dispose();
