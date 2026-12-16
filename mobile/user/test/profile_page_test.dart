@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/features/profile/presentation/models/profile_statistics.dart';
-import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 import 'package:user/features/profile/presentation/pages/profile_page.dart';
 
 const _baselineStatistics = ProfileStatistics(
