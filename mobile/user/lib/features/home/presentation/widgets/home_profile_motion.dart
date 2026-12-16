@@ -72,6 +72,8 @@ class HomeProfileModalRoute<T> extends PageRouteBuilder<T> {
            );
          },
        );
+
+  final bool initiallyExpanded;
 }
 
 class HomePostContainerTransformRoute<T> extends PageRouteBuilder<T> {
@@ -93,7 +95,6 @@ class HomePostContainerTransformRoute<T> extends PageRouteBuilder<T> {
          },
        );
 
-  final bool initiallyExpanded;
 }
 
 class _HomeProfileModalPage extends StatelessWidget {
@@ -297,6 +298,7 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
         final heightFactor = lerpDouble(0.42, 0.50, progress)!;
 
         return Material(
+          key: const ValueKey('home-profile-sheet-surface'),
           color: theme.colorScheme.surface,
           elevation: 18,
           shadowColor: fixback.shadow.withValues(alpha: 0.24),
@@ -564,6 +566,7 @@ class _ProfileStatisticsStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final fixback = FixbackColors.of(context);
     final metrics = <_ProfileMetricData>[
       _ProfileMetricData(
         label: 'Posts',
