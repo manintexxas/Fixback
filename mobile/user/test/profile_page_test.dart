@@ -104,7 +104,7 @@ void main() {
       expect(currentRect.top, firstRect.top);
       expect(
         currentRect.left - previousRect.right,
-        FixbackSizes.space2,
+        FixbackSizes.space1,
       );
     }
 
