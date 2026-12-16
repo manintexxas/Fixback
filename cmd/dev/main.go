@@ -161,7 +161,7 @@ func run() error {
 		return fmt.Errorf("seed development Profile statistics: %w", err)
 	}
 
-	fmt.Println("Development Profile statistics seed applied (dummy values).")
+	fmt.Println("Development Profile statistics seed checked (dummy values only fill empty counters).")
 	return nil
 }
 
@@ -184,6 +184,21 @@ WHERE LOWER(username COLLATE "C") = LOWER($1::text COLLATE "C")
 		return fmt.Errorf("find active development member: %w", err)
 	}
 
+	location, err := time.LoadLocation("Asia/Jakarta")
+	if err != nil {
+		return fmt.Errorf("load Season timezone: %w", err)
+	}
+	now := time.Now().In(location)
+	seasonStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, location)
+
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin Profile statistics seed transaction: %w", err)
+	}
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
+
 	const lifetimeQuery = `
 INSERT INTO public.user_profile_statistics (
     user_id,
@@ -205,16 +220,10 @@ WHERE public.user_profile_statistics.posts_count = 0
   AND public.user_profile_statistics.connections_count = 0
   AND public.user_profile_statistics.impact_count = 0
 `
-	if _, err := pool.Exec(ctx, lifetimeQuery, userID); err != nil {
+	lifetimeTag, err := tx.Exec(ctx, lifetimeQuery, userID)
+	if err != nil {
 		return fmt.Errorf("seed cumulative counters: %w", err)
 	}
-
-	location, err := time.LoadLocation("Asia/Jakarta")
-	if err != nil {
-		return fmt.Errorf("load Season timezone: %w", err)
-	}
-	now := time.Now().In(location)
-	seasonStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, location)
 
 	const seasonQuery = `
 INSERT INTO public.user_profile_season_statistics (
@@ -250,10 +259,23 @@ WHERE public.user_profile_season_statistics.posts_actual = 0
   AND public.user_profile_season_statistics.connections_baseline IS NULL
   AND public.user_profile_season_statistics.impact_baseline IS NULL
 `
-	if _, err := pool.Exec(ctx, seasonQuery, userID, seasonStart.Format("2006-01-02")); err != nil {
+	seasonTag, err := tx.Exec(
+		ctx,
+		seasonQuery,
+		userID,
+		seasonStart.Format("2006-01-02"),
+	)
+	if err != nil {
 		return fmt.Errorf("seed Season counters: %w", err)
 	}
 
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit Profile statistics seed: %w", err)
+	}
+
+	if lifetimeTag.RowsAffected() == 0 || seasonTag.RowsAffected() == 0 {
+		fmt.Println("Existing non-empty Profile statistics were preserved.")
+	}
 	return nil
 }
 
