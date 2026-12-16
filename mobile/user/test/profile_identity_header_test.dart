@@ -53,6 +53,49 @@ void main() {
     );
   });
 
+  testWidgets('Level 100 fixture progress renders a tier-coloured fill', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _panel(
+        level: 100,
+        showProgress: true,
+        totalEXP: 50000,
+        progressEXP: 500,
+        requiredEXP: 1000,
+        nextLevelTotalEXP: 50500,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final accent = FixbackLevelBadgeTokens.accentColor(
+      100,
+      Brightness.light,
+    );
+    final panel = tester.widget<Container>(
+      find.byKey(const ValueKey('profile-level-inner-border')),
+    );
+    final decoration = panel.decoration! as BoxDecoration;
+    expect(decoration.color, isNot(accent));
+    expect((decoration.border! as Border).top.color, accent);
+
+    final levelLabel = tester.widget<Text>(find.text('LEVEL'));
+    expect(levelLabel.style?.color, accent);
+    final levelNumber = tester.widget<Text>(
+      find.byKey(const ValueKey('profile-level-number')),
+    );
+    expect(levelNumber.style?.color, accent);
+
+    final progressSegment = find.byKey(
+      const ValueKey('profile-level-progress-base-segment'),
+    );
+    expect(progressSegment, findsOneWidget);
+    final segment = tester.widget<ColoredBox>(progressSegment);
+    expect(segment.color, accent);
+    expect(tester.getSize(progressSegment).width, greaterThan(0));
+    expect(find.text('50000 EXP / 50500'), findsOneWidget);
+  });
+
   testWidgets('new reward animates as a separate progress segment then merges', (
     tester,
   ) async {
