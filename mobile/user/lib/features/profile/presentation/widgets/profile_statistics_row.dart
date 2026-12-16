@@ -27,28 +27,32 @@ class ProfileStatisticsRow extends StatelessWidget {
         label: 'Posts',
         color: theme.colorScheme.primary,
         snapshot: statistics.posts,
-        showTrend: statistics.isSeasonComparisonVisible,
+        showTrend: statistics.isSeasonComparisonVisible &&
+            statistics.posts.seasonBaseline != null,
       ),
       _ProfileStatisticDefinition(
         icon: Icons.volunteer_activism_outlined,
         label: 'Contrib.',
         color: fixback.success,
         snapshot: statistics.contributions,
-        showTrend: statistics.isSeasonComparisonVisible,
+        showTrend: statistics.isSeasonComparisonVisible &&
+            statistics.contributions.seasonBaseline != null,
       ),
       _ProfileStatisticDefinition(
         icon: Icons.groups_rounded,
         label: 'Connections',
         color: theme.colorScheme.primary,
         snapshot: statistics.connections,
-        showTrend: statistics.isSeasonComparisonVisible,
+        showTrend: statistics.isSeasonComparisonVisible &&
+            statistics.connections.seasonBaseline != null,
       ),
       _ProfileStatisticDefinition(
         icon: Icons.verified_outlined,
         label: 'Impact',
         color: fixback.info,
         snapshot: statistics.impact,
-        showTrend: statistics.isSeasonComparisonVisible,
+        showTrend: statistics.isSeasonComparisonVisible &&
+            statistics.impact.seasonBaseline != null,
       ),
     ];
 
