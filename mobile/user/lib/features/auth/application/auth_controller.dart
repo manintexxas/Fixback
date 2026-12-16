@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../data/auth_account.dart';
 import '../data/auth_repository.dart';
 import '../data/auth_session.dart';
 import '../data/recovery_models.dart';
@@ -29,6 +30,13 @@ class AuthController extends ChangeNotifier {
   bool get isBusy => _isBusy;
 
   bool get rememberMe => _rememberMe;
+
+  Future<AuthAccount> loadCurrentAccount() {
+    if (_status != AuthStatus.signedIn) {
+      throw StateError('A signed-in account is required.');
+    }
+    return _repository.loadCurrentAccount();
+  }
 
   Future<void> setRememberMePreference(bool value) async {
     _rememberMe = value;
