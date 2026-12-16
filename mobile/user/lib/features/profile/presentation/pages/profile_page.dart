@@ -3,14 +3,16 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/app/shell/widgets/app_menu_header.dart';
 import 'package:user/app/shell/widgets/app_user_avatar.dart';
+import 'package:user/features/home/presentation/widgets/home_post_composer_card.dart';
 import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 
 class ProfilePage extends StatelessWidget {
   const ProfilePage({
     super.key,
-    this.username = '@username',
+    this.username = 'username',
     this.levelLabel = 'Level —',
-    this.statistics = const ProfileStatistics.unavailable(),
+    this.locationLabel = 'Unset',
+    this.statistics = const ProfileStatistics.preview(),
     this.posts = const [],
     this.onSettingsTap,
     this.onCreatePostTap,
@@ -18,6 +20,7 @@ class ProfilePage extends StatelessWidget {
 
   final String username;
   final String? levelLabel;
+  final String locationLabel;
   final ProfileStatistics statistics;
   final List<ProfilePost> posts;
   final VoidCallback? onSettingsTap;
@@ -31,7 +34,7 @@ class ProfilePage extends StatelessWidget {
       children: [
         AppMenuHeader(
           key: const ValueKey('profile-header'),
-          showBottomBorder: false,
+          showBottomBorder: true,
           child: Row(
             children: [
               Text(
@@ -65,7 +68,11 @@ class ProfilePage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _ProfileIdentity(username: username, levelLabel: levelLabel),
+                _ProfileIdentity(
+                  username: username,
+                  locationLabel: locationLabel,
+                  levelLabel: levelLabel,
+                ),
                 const SizedBox(height: FixbackSizes.space5),
                 _ProfileStatisticsRow(statistics: statistics),
                 const SizedBox(height: FixbackSizes.space5),
@@ -113,16 +120,19 @@ class ProfilePage extends StatelessWidget {
 class _ProfileIdentity extends StatelessWidget {
   const _ProfileIdentity({
     required this.username,
+    required this.locationLabel,
     required this.levelLabel,
   });
 
   final String username;
+  final String locationLabel;
   final String? levelLabel;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
+    final normalizedUsername = username.trim().replaceFirst(RegExp(r'^@'), '');
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -131,7 +141,7 @@ class _ProfileIdentity extends StatelessWidget {
           size: 76,
           backgroundColor: fixback.surfaceContainer,
           child: Text(
-            _initialsFromUsername(username),
+            _initialsFromUsername(normalizedUsername),
             style: theme.textTheme.headlineMedium?.copyWith(
               color: theme.colorScheme.onSurface,
               fontWeight: FontWeight.w700,
@@ -144,12 +154,33 @@ class _ProfileIdentity extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                username.startsWith('@') ? username : '@$username',
+                normalizedUsername.isEmpty ? 'Username' : normalizedUsername,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
+              ),
+              const SizedBox(height: FixbackSizes.space1),
+              Row(
+                children: [
+                  Icon(
+                    Icons.location_on_outlined,
+                    size: 14,
+                    color: fixback.textSecondary,
+                  ),
+                  const SizedBox(width: FixbackSizes.space1),
+                  Expanded(
+                    child: Text(
+                      locationLabel.trim().isEmpty ? 'Unset' : locationLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: fixback.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               if (levelLabel != null && levelLabel!.trim().isNotEmpty) ...[
                 const SizedBox(height: FixbackSizes.space2),
@@ -201,12 +232,12 @@ class _ProfileStatisticsRow extends StatelessWidget {
       ),
       _StatisticDefinition(
         icon: Icons.volunteer_activism_outlined,
-        label: 'Contributions',
+        label: 'Contrib.',
         color: fixback.success,
         snapshot: statistics.contributions,
       ),
       _StatisticDefinition(
-        icon: Icons.people_outline_rounded,
+        icon: Icons.groups_outlined,
         label: 'Connections',
         color: theme.colorScheme.secondary,
         snapshot: statistics.connections,
@@ -220,15 +251,31 @@ class _ProfileStatisticsRow extends StatelessWidget {
     ];
 
     return SizedBox(
-      height: 132,
-      child: ListView.separated(
-        key: const ValueKey('profile-statistics-list'),
-        scrollDirection: Axis.horizontal,
-        itemCount: items.length,
-        separatorBuilder: (_, _) =>
-            const SizedBox(width: FixbackSizes.space3),
-        itemBuilder: (context, index) => _ProfileStatisticCard(
-          definition: items[index],
+      height: 108,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              const gap = FixbackSizes.space2;
+              final itemWidth =
+                  (constraints.maxWidth - (gap * (items.length - 1))) /
+                  items.length;
+
+              return Row(
+                children: [
+                  for (var index = 0; index < items.length; index++) ...[
+                    SizedBox(
+                      width: itemWidth,
+                      child: _ProfileStatisticCard(definition: items[index]),
+                    ),
+                    if (index != items.length - 1)
+                      const SizedBox(width: gap),
+                  ],
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -275,12 +322,12 @@ class _ProfileStatisticCard extends StatelessWidget {
     };
 
     return Container(
-      key: ValueKey<String>('profile-stat-${definition.label.toLowerCase()}'),
-      width: 148,
-      padding: const EdgeInsets.all(FixbackSizes.space3),
+      key: ValueKey<String>('profile-stat-' + definition.label.toLowerCase()),
+      height: 108,
+      padding: const EdgeInsets.all(FixbackSizes.space2),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(FixbackSizes.cardRadius),
+        borderRadius: BorderRadius.circular(FixbackSizes.radiusLarge),
         border: Border.all(color: fixback.borderSubtle),
       ),
       child: Column(
@@ -289,31 +336,32 @@ class _ProfileStatisticCard extends StatelessWidget {
           Row(
             children: [
               Container(
-                width: 32,
-                height: 32,
+                width: 24,
+                height: 24,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: definition.color.withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(
-                    FixbackSizes.radiusMedium,
+                    FixbackSizes.radiusSmall,
                   ),
                 ),
                 child: Icon(
                   definition.icon,
-                  size: 19,
+                  size: 15,
                   color: definition.color,
                 ),
               ),
               const Spacer(),
-              Icon(trendIcon, size: 14, color: trendColor),
-              const SizedBox(width: 2),
+              Icon(trendIcon, size: 11, color: trendColor),
+              const SizedBox(width: 1),
               Flexible(
                 child: Text(
                   definition.snapshot.indicatorLabel,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  overflow: TextOverflow.clip,
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: trendColor,
+                    fontSize: 9,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -325,18 +373,19 @@ class _ProfileStatisticCard extends StatelessWidget {
             definition.label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
+            style: theme.textTheme.labelSmall?.copyWith(
               color: fixback.textSecondary,
+              fontSize: 9,
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: FixbackSizes.space1),
+          const SizedBox(height: 2),
           Text(
             definition.snapshot.totalCount?.toString() ?? '—',
             maxLines: 1,
-            style: theme.textTheme.titleLarge?.copyWith(
+            style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w700,
-              height: 1.1,
+              height: 1.05,
             ),
           ),
         ],
@@ -352,80 +401,11 @@ class _EmptyPostHistory extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fixback = FixbackColors.of(context);
-
-    return Container(
+    return HomePostComposerCard(
       key: const ValueKey('profile-empty-post-history'),
-      width: double.infinity,
-      constraints: const BoxConstraints(minHeight: 250),
-      padding: const EdgeInsets.symmetric(
-        horizontal: FixbackSizes.space5,
-        vertical: FixbackSizes.space6,
-      ),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        border: Border.all(color: fixback.borderSubtle),
-        borderRadius: BorderRadius.circular(FixbackSizes.radiusXLarge),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(FixbackSizes.radiusLarge),
-            ),
-            child: Icon(
-              Icons.photo_library_outlined,
-              size: 32,
-              color: theme.colorScheme.primary,
-            ),
-          ),
-          const SizedBox(height: FixbackSizes.space4),
-          Text(
-            'Share your first post',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: FixbackSizes.space2),
-          Text(
-            'Your posts will appear here.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: fixback.textSecondary,
-            ),
-          ),
-          const SizedBox(height: FixbackSizes.space4),
-          SizedBox(
-            height: 44,
-            child: FilledButton.icon(
-              key: const ValueKey('profile-create-post-button'),
-              onPressed: onCreatePostTap,
-              icon: const Icon(Icons.add_rounded, size: 19),
-              label: const Text('Create Post'),
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: FixbackSizes.space4,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(
-                    FixbackSizes.radiusMedium,
-                  ),
-                ),
-                textStyle: theme.textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+      addButtonKey: const ValueKey('profile-open-home-composer'),
+      onAddTap: onCreatePostTap,
+      isBusy: false,
     );
   }
 }

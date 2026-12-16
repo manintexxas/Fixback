@@ -52,6 +52,32 @@ void main() {
     expect(find.text('Choose from photos'), findsOneWidget);
   });
 
+  testWidgets('Profile request opens the existing Take Photo and Upload Photo menu', (
+    tester,
+  ) async {
+    _setPhoneViewport(tester);
+    final composerRequest = ValueNotifier<int>(0);
+    addTearDown(composerRequest.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixbackTheme.light,
+        home: Scaffold(
+          body: HomePage(composerRequest: composerRequest),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    composerRequest.value += 1;
+    await tester.pumpAndSettle();
+
+    expect(find.text('Take Photo'), findsOneWidget);
+    expect(find.text('Open camera'), findsOneWidget);
+    expect(find.text('Upload Photo'), findsOneWidget);
+    expect(find.text('Choose from photos'), findsOneWidget);
+  });
+
   testWidgets('Tapping post content does not open detail; Expand opens full-screen detail', (
     tester,
   ) async {

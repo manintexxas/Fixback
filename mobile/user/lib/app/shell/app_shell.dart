@@ -5,7 +5,6 @@ import 'package:user/features/activity/presentation/pages/activity_page.dart';
 import 'package:user/features/home/presentation/pages/home_page.dart';
 import 'package:user/features/maps/presentation/pages/maps_page.dart';
 import 'package:user/features/message/presentation/pages/message_page.dart';
-import 'package:user/features/profile/presentation/pages/create_post_page.dart';
 import 'package:user/features/profile/presentation/pages/profile_page.dart';
 import 'package:user/features/profile/presentation/pages/settings_page.dart';
 import 'widgets/floating_navigation_dock.dart';
@@ -28,12 +27,19 @@ class _AppShellState extends State<AppShell> {
   static const int _homeIndex = 0;
 
   int _selectedIndex = _homeIndex;
+  final ValueNotifier<int> _homeComposerRequest = ValueNotifier<int>(0);
   bool _hasUnreadActivity = activityPreviewNotifications.any(
     (notification) => notification.isUnread,
   );
   final bool _hasUnreadMessages = messagePreviewConversations.any(
     (conversation) => conversation.hasUnreadMessages,
   );
+
+  @override
+  void dispose() {
+    _homeComposerRequest.dispose();
+    super.dispose();
+  }
 
   void _handleActivityUnreadChanged(bool hasUnread) {
     if (_hasUnreadActivity == hasUnread) return;
@@ -54,11 +60,13 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _openCreatePost() {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => const CreatePostPage(),
-      ),
-    );
+    if (_selectedIndex != _homeIndex) {
+      setState(() => _selectedIndex = _homeIndex);
+    }
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _homeComposerRequest.value += 1;
+    });
   }
 
   @override
@@ -75,7 +83,7 @@ class _AppShellState extends State<AppShell> {
             child: IndexedStack(
               index: _selectedIndex,
               children: [
-                const HomePage(),
+                HomePage(composerRequest: _homeComposerRequest),
                 ActivityPage(onUnreadChanged: _handleActivityUnreadChanged),
                 const MapsPage(),
                 const MessagePage(),

@@ -16,6 +16,7 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
+  bool _isAccountExpanded = false;
   bool _isLoggingOut = false;
 
   Future<void> _handleLogoutTap() async {
@@ -78,55 +79,177 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      'Account',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: fixback.textSecondary,
-                        fontWeight: FontWeight.w700,
+                    Material(
+                      color: theme.colorScheme.surface,
+                      borderRadius: BorderRadius.circular(
+                        FixbackSizes.cardRadius,
                       ),
-                    ),
-                    const SizedBox(height: FixbackSizes.space2),
-                    Text(
-                      'Manage your FIXBACK account session.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: fixback.textSecondary,
-                      ),
-                    ),
-                    const Spacer(),
-                    Divider(color: fixback.borderSubtle, height: 1),
-                    const SizedBox(height: FixbackSizes.space4),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        key: const ValueKey('settings-logout-button'),
-                        onPressed: _isLoggingOut ? null : _handleLogoutTap,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(48),
-                          foregroundColor: theme.colorScheme.error,
-                          side: BorderSide(color: fixback.borderSubtle),
-                          shape: RoundedRectangleBorder(
+                      child: InkWell(
+                        key: const ValueKey('settings-account-expand'),
+                        borderRadius: BorderRadius.circular(
+                          FixbackSizes.cardRadius,
+                        ),
+                        onTap: () => setState(
+                          () => _isAccountExpanded = !_isAccountExpanded,
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.all(FixbackSizes.space3),
+                          decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(
-                              FixbackSizes.radiusMedium,
+                              FixbackSizes.cardRadius,
                             ),
+                            border: Border.all(color: fixback.borderSubtle),
                           ),
-                          textStyle: FixbackTypography.labelLargeStyle.copyWith(
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.35,
-                          ),
-                        ),
-                        icon: _isLoggingOut
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 38,
+                                height: 38,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.primary.withValues(
+                                    alpha: 0.08,
+                                  ),
+                                  borderRadius: BorderRadius.circular(
+                                    FixbackSizes.radiusMedium,
+                                  ),
                                 ),
-                              )
-                            : const Icon(Icons.logout_outlined),
-                        label: Text(
-                          _isLoggingOut ? 'LOGGING OUT' : 'LOG OUT',
+                                child: Icon(
+                                  Icons.manage_accounts_outlined,
+                                  color: theme.colorScheme.primary,
+                                  size: 21,
+                                ),
+                              ),
+                              const SizedBox(width: FixbackSizes.space3),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Account',
+                                      style: theme.textTheme.bodyMedium?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Account access and sign-in options',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.labelSmall?.copyWith(
+                                        color: fixback.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: FixbackSizes.space2),
+                              Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    _isAccountExpanded
+                                        ? Icons.expand_less_rounded
+                                        : Icons.expand_more_rounded,
+                                    color: fixback.textSecondary,
+                                  ),
+                                  Text(
+                                    _isAccountExpanded ? 'Hide preview' : 'See preview',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: _isAccountExpanded
+                                          ? theme.colorScheme.primary
+                                          : fixback.textSecondary,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
+                    ),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeInOutCubic,
+                      alignment: Alignment.topCenter,
+                      child: _isAccountExpanded
+                          ? Container(
+                              key: const ValueKey('settings-account-preview'),
+                              padding: const EdgeInsets.only(
+                                left: FixbackSizes.space3,
+                                right: FixbackSizes.space3,
+                                bottom: FixbackSizes.space2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: theme.colorScheme.surface,
+                                border: Border(
+                                  left: BorderSide(color: fixback.borderSubtle),
+                                  right: BorderSide(color: fixback.borderSubtle),
+                                  bottom: BorderSide(color: fixback.borderSubtle),
+                                ),
+                                borderRadius: const BorderRadius.vertical(
+                                  bottom: Radius.circular(
+                                    FixbackSizes.cardRadius,
+                                  ),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Divider(
+                                    height: 1,
+                                    color: fixback.borderSubtle,
+                                  ),
+                                  const SizedBox(height: FixbackSizes.space2),
+                                  Text(
+                                    'Manage your current FIXBACK session.',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: fixback.textSecondary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: FixbackSizes.space2),
+                                  SizedBox(
+                                    height: 44,
+                                    child: TextButton.icon(
+                                      key: const ValueKey('settings-logout-button'),
+                                      onPressed: _isLoggingOut
+                                          ? null
+                                          : _handleLogoutTap,
+                                      style: TextButton.styleFrom(
+                                        alignment: Alignment.centerLeft,
+                                        foregroundColor: theme.colorScheme.error,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: FixbackSizes.space2,
+                                        ),
+                                      ),
+                                      icon: _isLoggingOut
+                                          ? const SizedBox(
+                                              width: 18,
+                                              height: 18,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                              ),
+                                            )
+                                          : const Icon(
+                                              Icons.logout_outlined,
+                                              size: 19,
+                                            ),
+                                      label: Text(
+                                        _isLoggingOut ? 'LOGGING OUT' : 'LOG OUT',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : const SizedBox(width: double.infinity),
+                    ),
+                    const SizedBox(height: FixbackSizes.space3),
+                    Divider(
+                      key: const ValueKey('settings-bottom-divider'),
+                      height: 1,
+                      color: fixback.borderSubtle,
                     ),
                   ],
                 ),

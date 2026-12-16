@@ -95,6 +95,27 @@ class ProfileStatistics {
       connections = const ProfileStatisticSnapshot.unavailable(),
       impact = const ProfileStatisticSnapshot.unavailable();
 
+  /// Temporary preview values to make all trend states visible in the UI.
+  ///
+  /// Replace these with the authenticated Profile API response when available.
+  const ProfileStatistics.preview()
+    : posts = const ProfileStatisticSnapshot(
+        totalCount: 12,
+        baselineCount: 10,
+      ),
+      contributions = const ProfileStatisticSnapshot(
+        totalCount: 8,
+        baselineCount: 9,
+      ),
+      connections = const ProfileStatisticSnapshot(
+        totalCount: 17,
+        baselineCount: 17,
+      ),
+      impact = const ProfileStatisticSnapshot(
+        totalCount: 31,
+        baselineCount: 25,
+      );
+
   final ProfileStatisticSnapshot posts;
   final ProfileStatisticSnapshot contributions;
   final ProfileStatisticSnapshot connections;
