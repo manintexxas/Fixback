@@ -3,7 +3,31 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/features/profile/presentation/models/profile_statistics.dart';
+import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 import 'package:user/features/profile/presentation/pages/profile_page.dart';
+
+const _baselineStatistics = ProfileStatistics(
+  posts: ProfileStatisticSnapshot(
+    displayCount: 12,
+    seasonActual: 12,
+    seasonBaseline: 10,
+  ),
+  contributions: ProfileStatisticSnapshot(
+    displayCount: 8,
+    seasonActual: 8,
+    seasonBaseline: 9,
+  ),
+  connections: ProfileStatisticSnapshot(
+    displayCount: 17,
+    seasonActual: 17,
+    seasonBaseline: 17,
+  ),
+  impact: ProfileStatisticSnapshot(
+    displayCount: 31,
+    seasonActual: 31,
+    seasonBaseline: 25,
+  ),
+);
 
 void main() {
   testWidgets('Profile fits all four readable statistics without scrolling', (
@@ -20,7 +44,7 @@ void main() {
         home: const Scaffold(
           body: ProfilePage(
             username: '@endruw',
-            statistics: const ProfileStatistics.baselinePreview(),
+            statistics: _baselineStatistics,
             locationLabel: 'Jakarta · Jakarta Timur',
             levelLabel: 'Level 3',
           ),
