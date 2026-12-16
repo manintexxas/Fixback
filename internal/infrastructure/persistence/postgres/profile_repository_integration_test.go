@@ -9,33 +9,13 @@ import (
 )
 
 func TestProfileRepositoryPostgreSQLIntegration(t *testing.T) {
-	pool := openAuthPersistenceTestPool(t)
-	ctx := authPersistenceTestContext(t)
+	fixture := newAuthPersistenceIntegrationFixture(t)
+	pool := fixture.pool
+	ctx := fixture.ctx
 
-	userID := newAuthPersistenceTestUUID(t)
-	username := newAuthPersistenceTestUsername(t)
-
-	_, err := pool.Exec(
-		ctx,
-		`
-INSERT INTO public.users (id, username, password_hash, status)
-VALUES ($1::uuid, $2, 'integration-test-hash', 'ACTIVE')
-`,
-		userID,
-		username,
-	)
-	if err != nil {
-		t.Fatalf("insert integration account: %v", err)
-	}
-
-	registerAuthPersistenceCleanup(t, func(cleanupCtx context.Context) error {
-		_, cleanupErr := pool.Exec(
-			cleanupCtx,
-			`DELETE FROM public.users WHERE id = $1::uuid`,
-			userID,
-		)
-		return cleanupErr
-	})
+	// Use the same verified-email + Registration Grant pathway as real
+	// account creation. The database must not bypass the registration guard.
+	userID, _, username := fixture.createRegisteredUser(t)
 
 	var lifetimeRows, seasonRows int
 	if err := pool.QueryRow(
