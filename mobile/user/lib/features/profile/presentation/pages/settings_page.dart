@@ -28,17 +28,35 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
+  late ThemeMode _selectedThemeMode;
   bool _isLoggingOut = false;
   String? _busyPermissionAction;
 
+  @override
+  void initState() {
+    super.initState();
+    _selectedThemeMode = widget.themeMode;
+  }
+
+  @override
+  void didUpdateWidget(covariant SettingsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.themeMode != widget.themeMode) {
+      _selectedThemeMode = widget.themeMode;
+    }
+  }
+
   Future<void> _handleThemeModeChanged(ThemeMode mode) async {
     final onChanged = widget.onThemeModeChanged;
-    if (onChanged == null) return;
+    if (onChanged == null || mode == _selectedThemeMode) return;
 
+    final previousMode = _selectedThemeMode;
+    setState(() => _selectedThemeMode = mode);
     try {
       await onChanged(mode);
     } catch (_) {
       if (!mounted) return;
+      setState(() => _selectedThemeMode = previousMode);
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         const SnackBar(
           content: Text('Unable to save your appearance preference.'),
@@ -116,11 +134,11 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
-    final effectiveThemeMode = widget.themeMode == ThemeMode.system
+    final effectiveThemeMode = _selectedThemeMode == ThemeMode.system
         ? (theme.brightness == Brightness.dark
             ? ThemeMode.dark
             : ThemeMode.light)
-        : widget.themeMode;
+        : _selectedThemeMode;
 
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
