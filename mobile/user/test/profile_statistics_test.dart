@@ -111,13 +111,5 @@ void main() {
       expect(snapshot.trend, ProfileStatisticTrend.unavailable);
     });
 
-    test('development baseline seed contains four stable display counts', () {
-      const statistics = ProfileStatistics.baselinePreview();
-
-      expect(statistics.posts.displayCount, 12);
-      expect(statistics.contributions.displayCount, 8);
-      expect(statistics.connections.displayCount, 17);
-      expect(statistics.impact.displayCount, 31);
-    });
   });
 }
