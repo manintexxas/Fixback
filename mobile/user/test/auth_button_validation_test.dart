@@ -20,7 +20,7 @@ void main() {
               width: 420,
               child: RegistrationLayer1Content(
                 onBack: () {},
-                onContinue: (_, __, ___, ____, _____) {},
+                onContinue: (_, _, _, _, _) {},
                 onForgotAccount: (_) {},
                 onRequestTimeout: () {},
                 checkEmailConflict: (_) async =>
@@ -60,7 +60,7 @@ void main() {
               width: 420,
               child: ForgotAccountLayer1Content(
                 onBack: () {},
-                onContinue: (_, __, ___, ____, _____) {},
+                onContinue: (_, _, _, _, _) {},
                 onCreateAccount: (_) {},
                 onRequestTimeout: () {},
                 checkAccount: (_) async =>
