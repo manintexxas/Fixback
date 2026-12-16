@@ -26,7 +26,7 @@ void main() {
     await tester.tap(
       find.byKey(
         ValueKey<String>(
-          'maps-related-post-expand-' + posts.first.username,
+          'maps-related-post-expand-${posts.first.username}',
         ),
       ),
     );

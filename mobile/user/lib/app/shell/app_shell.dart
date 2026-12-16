@@ -33,7 +33,7 @@ class _AppShellState extends State<AppShell> {
   bool _hasUnreadActivity = activityPreviewNotifications.any(
     (notification) => notification.isUnread,
   );
-  bool _hasUnreadMessages = messagePreviewConversations.any(
+  final bool _hasUnreadMessages = messagePreviewConversations.any(
     (conversation) => conversation.hasUnreadMessages,
   );
 

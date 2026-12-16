@@ -314,7 +314,7 @@ class _MapsPageState extends State<MapsPage> {
                       transitionBuilder: (child, animation) {
                         return SizeTransition(
                           sizeFactor: animation,
-                          axisAlignment: -1,
+                          alignment: Alignment.topCenter,
                           child: FadeTransition(
                             opacity: animation,
                             child: child,
@@ -648,7 +648,7 @@ class _IssueClusterMarker extends StatelessWidget {
                       width: 1.5,
                     ),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.check_rounded,
                     size: 12,
                     color: theme.colorScheme.surface,
