@@ -33,7 +33,64 @@ Widget _panel({
   );
 }
 
+Widget _identityHeader({required bool isOwner}) {
+  return MaterialApp(
+    theme: FixbackTheme.light,
+    home: Scaffold(
+      body: Center(
+        child: ProfileIdentityHeader(
+          avatar: const SizedBox(width: 84, height: 84),
+          username: 'endruw',
+          locationLabel: 'Jakarta Timur',
+          isOwner: isOwner,
+        ),
+      ),
+    ),
+  );
+}
+
 void main() {
+  testWidgets('username highlight is shared without increasing header text height', (
+    tester,
+  ) async {
+    for (final isOwner in [true, false]) {
+      await tester.pumpWidget(_identityHeader(isOwner: isOwner));
+      await tester.pumpAndSettle();
+
+      final highlightFinder = find.byKey(
+        const ValueKey('profile-identity-username-highlight'),
+      );
+      final usernameFinder = find.byKey(
+        const ValueKey('profile-identity-username'),
+      );
+      expect(highlightFinder, findsOneWidget);
+      expect(usernameFinder, findsOneWidget);
+
+      final highlight = tester.widget<Container>(highlightFinder);
+      final decoration = highlight.decoration! as BoxDecoration;
+      final context = tester.element(usernameFinder);
+      final theme = Theme.of(context);
+      final colors = FixbackColors.of(context);
+      expect(
+        decoration.color,
+        Color.alphaBlend(
+          theme.colorScheme.primary.withValues(
+            alpha: theme.brightness == Brightness.dark ? 0.10 : 0.065,
+          ),
+          colors.surfaceContainer,
+        ),
+      );
+      expect(
+        tester.getSize(highlightFinder).height,
+        tester.getSize(usernameFinder).height,
+      );
+
+      final username = tester.widget<Text>(usernameFinder);
+      expect(username.style?.fontSize, isOwner ? 14 : 13);
+      expect(username.style?.fontWeight, FontWeight.w700);
+    }
+  });
+
   testWidgets('Profile Seen Level panel hides EXP and progress', (
     tester,
   ) async {
