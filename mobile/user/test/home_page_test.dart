@@ -73,7 +73,7 @@ void main() {
     final detailScreen = find.byKey(_postKey('home-post-detail-screen'));
     final detailScroll = find.byKey(_postKey('home-post-detail-scroll'));
     expect(detailScreen, findsOneWidget);
-    expect(find.text('POST DETAIL'), findsNothing);
+    expect(find.text('POST DETAIL'), findsOneWidget);
     final detailClose = find.byKey(_postKey('home-post-detail-close'));
     expect(detailClose, findsOneWidget);
     expect(
@@ -142,7 +142,7 @@ void main() {
       find.byKey(_postKey('home-post-detail-screen')),
       findsOneWidget,
     );
-    expect(find.text('POST DETAIL'), findsNothing);
+    expect(find.text('POST DETAIL'), findsOneWidget);
 
     await tester.tap(
       find.byKey(_postKey('home-post-detail-close')),
