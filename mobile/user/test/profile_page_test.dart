@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
+import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 import 'package:user/features/profile/presentation/pages/profile_page.dart';
 
 void main() {
@@ -19,6 +20,7 @@ void main() {
         home: const Scaffold(
           body: ProfilePage(
             username: '@endruw',
+            statistics: const ProfileStatistics.baselinePreview(),
             locationLabel: 'Jakarta · Jakarta Timur',
             levelLabel: 'Level 3',
           ),
@@ -119,6 +121,7 @@ void main() {
         theme: FixbackTheme.light,
         home: Scaffold(
           body: ProfilePage(
+            username: 'test_account',
             onCreatePostTap: () => createPostTapCount++,
           ),
         ),
@@ -156,6 +159,7 @@ void main() {
         theme: FixbackTheme.light,
         home: Scaffold(
           body: ProfilePage(
+            username: 'test_account',
             onSettingsTap: () => settingsTapCount++,
           ),
         ),
