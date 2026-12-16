@@ -58,6 +58,9 @@ class ProfileIdentityHeader extends StatelessWidget {
         Expanded(
           child: Container(
             key: const ValueKey('profile-identity-outer-border'),
+            constraints: isOwner
+                ? null
+                : const BoxConstraints(minHeight: 84),
             padding: EdgeInsets.all(
               isOwner ? FixbackSizes.space3 : FixbackSizes.space2,
             ),
