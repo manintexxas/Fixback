@@ -74,6 +74,15 @@ void main() {
 
     expect(decoration.color, Colors.transparent);
     expect(decoration.border, isNull);
-    expect(tester.getSize(find.byKey(headerKey)).height, 64);
+    expect(
+      tester
+          .getSize(
+            find.byWidgetPredicate(
+              (widget) => widget is Container && widget.key == headerKey,
+            ),
+          )
+          .height,
+      64,
+    );
   });
 }
