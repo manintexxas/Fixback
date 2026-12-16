@@ -1,7 +1,9 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:user/features/profile/data/profile_photo_store.dart';
+import 'package:user/features/profile/data/profile_photo_store_backend_io.dart';
 
 void main() {
   late Directory temporaryDirectory;
@@ -12,7 +14,9 @@ void main() {
       'fixback-profile-photo-test-',
     );
     store = ProfilePhotoStore(
-      applicationSupportDirectoryProvider: () async => temporaryDirectory,
+      backend: FileProfilePhotoStoreBackend(
+        applicationSupportDirectoryProvider: () async => temporaryDirectory,
+      ),
     );
   });
 
@@ -22,32 +26,46 @@ void main() {
     }
   });
 
-  test('staged photo is not visible until the server-side change is accepted',
-      () async {
-    final source = File('${temporaryDirectory.path}/source.jpg');
-    await source.writeAsBytes([1, 2, 3, 4]);
+  test('staged photo stays hidden until server confirmation', () async {
+    final sourceBytes = Uint8List.fromList([1, 2, 3, 4]);
 
-    await store.stagePhoto('user-a', source.path);
+    final staged = await store.stagePhoto('user-a', sourceBytes);
+
+    expect(staged, sourceBytes);
     expect(store.listenableFor('user-a').value, isNull);
 
     await store.discardStagedPhoto('user-a');
     expect(await store.loadPhoto('user-a'), isNull);
   });
 
-  test('activates a confirmed photo and keeps it scoped to its user ID', () async {
-    final source = File('${temporaryDirectory.path}/source.jpg');
-    await source.writeAsBytes([5, 6, 7, 8]);
+  test('confirmed photo persists and remains isolated by user ID', () async {
+    final sourceBytes = Uint8List.fromList([5, 6, 7, 8]);
 
-    await store.stagePhoto('user-a', source.path);
+    await store.stagePhoto('user-a', sourceBytes);
     final active = await store.activateStagedPhoto('user-a');
 
-    expect(await active.exists(), isTrue);
-    expect(store.listenableFor('user-a').value?.path, active.path);
-    expect((await store.loadPhoto('user-a'))?.path, active.path);
+    expect(active, sourceBytes);
+    expect(store.listenableFor('user-a').value, sourceBytes);
+    expect(await store.loadPhoto('user-a'), sourceBytes);
     expect(await store.loadPhoto('user-b'), isNull);
   });
 
-  test('recovers a committed pending photo after an interrupted rename', () async {
+  test('cancelling a replacement preserves the previous active photo',
+      () async {
+    final firstPhoto = Uint8List.fromList([1, 3, 5]);
+    final secondPhoto = Uint8List.fromList([2, 4, 6]);
+
+    await store.stagePhoto('user-a', firstPhoto);
+    await store.activateStagedPhoto('user-a');
+
+    await store.stagePhoto('user-a', secondPhoto);
+    await store.discardStagedPhoto('user-a');
+
+    expect(await store.loadPhoto('user-a'), firstPhoto);
+  });
+
+  test('recovers a committed pending photo after interrupted promotion',
+      () async {
     final userDirectory = Directory(
       '${temporaryDirectory.path}${Platform.pathSeparator}'
       'FIXBACK${Platform.pathSeparator}'
@@ -58,22 +76,38 @@ void main() {
 
     final pending = File(
       '${userDirectory.path}${Platform.pathSeparator}'
-      'profile_photo.pending.jpg',
+      'profile_photo.pending.bin',
     );
     final marker = File(
       '${userDirectory.path}${Platform.pathSeparator}'
       'profile_photo.pending_committed',
     );
-    await pending.writeAsBytes([9, 10, 11, 12]);
+    final expected = Uint8List.fromList([9, 10, 11, 12]);
+    await pending.writeAsBytes(expected);
     await marker.writeAsString('committed');
 
     final reloadedStore = ProfilePhotoStore(
-      applicationSupportDirectoryProvider: () async => temporaryDirectory,
+      backend: FileProfilePhotoStoreBackend(
+        applicationSupportDirectoryProvider: () async => temporaryDirectory,
+      ),
     );
     final recovered = await reloadedStore.loadPhoto('user-a');
 
-    expect(recovered, isNotNull);
-    expect(await recovered!.exists(), isTrue);
-    expect(recovered.path, isNot(pending.path));
+    expect(recovered, expected);
+    expect(await File(
+      '${userDirectory.path}${Platform.pathSeparator}'
+      'profile_photo.bin',
+    ).exists(), isTrue);
+    expect(await pending.exists(), isFalse);
+  });
+
+  test('picker intent marker is account-scoped and can be cleared', () async {
+    await store.markPickerRequest('user-a');
+
+    expect(await store.hasPendingPickerRequest('user-a'), isTrue);
+    expect(await store.hasPendingPickerRequest('user-b'), isFalse);
+
+    await store.clearPickerRequest('user-a');
+    expect(await store.hasPendingPickerRequest('user-a'), isFalse);
   });
 }

@@ -1,9 +1,12 @@
 import 'dart:async';
-import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' show FontFeature;
 
+import 'package:camera/camera.dart';
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
@@ -14,6 +17,7 @@ import 'package:user/features/auth/presentation/shared/widgets/auth_floating_not
 import 'package:user/features/auth/presentation/shared/widgets/auth_icon_action_button.dart';
 import 'package:user/features/profile/data/profile_photo_store.dart';
 import 'package:user/features/profile/presentation/models/profile_photo_cooldown.dart';
+import 'package:user/features/profile/presentation/widgets/web_profile_camera_dialog.dart';
 
 class CurrentAccountAvatar extends StatefulWidget {
   const CurrentAccountAvatar({
@@ -49,6 +53,10 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
   late ProfilePhotoCooldown _cooldown;
   bool _isWorking = false;
   bool _isRecoveringLostPhoto = false;
+  OverlayEntry? _notificationEntry;
+  bool _notificationIsVisible = false;
+  Timer? _notificationAutoDismissTimer;
+  Timer? _notificationRemovalTimer;
 
   @override
   void initState() {
@@ -62,6 +70,26 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
     }
   }
 
+
+  @override
+  void dispose() {
+    _removeNotificationImmediately();
+    super.dispose();
+  }
+
+  void _removeNotificationImmediately() {
+    _notificationAutoDismissTimer?.cancel();
+    _notificationRemovalTimer?.cancel();
+    _notificationAutoDismissTimer = null;
+    _notificationRemovalTimer = null;
+    final entry = _notificationEntry;
+    _notificationEntry = null;
+    _notificationIsVisible = false;
+    if (entry != null) {
+      entry.remove();
+      entry.dispose();
+    }
+  }
 
   Future<void> _loadPhotoSafely() async {
     try {
@@ -94,7 +122,8 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
     if (_isWorking) return;
 
     setState(() => _isWorking = true);
-    File? stagedPhoto;
+    Uint8List? stagedPhoto;
+    var browserCameraRequested = false;
     try {
       // Refresh only when the cached state says a cooldown is active. This
       // handles an open app that remains running past the 14-day deadline.
@@ -111,27 +140,38 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
       final source = await _choosePhotoSource();
       if (!mounted || source == null) return;
 
-      // Persist an intent marker before opening the external camera/gallery.
-      // If Android kills MainActivity, the marker scopes retrieveLostData to
-      // this Profile flow instead of consuming a result from another feature.
-      await _photoStore.markPickerRequest(widget.userID);
       XFile? selectedPhoto;
-      try {
-        selectedPhoto = await _imagePicker.pickImage(
-          source: source,
-          maxWidth: 1600,
-          maxHeight: 1600,
-          imageQuality: 90,
-        );
-      } finally {
-        await _photoStore.clearPickerRequest(widget.userID);
+      if (kIsWeb && source == ImageSource.camera) {
+        // Desktop browsers need a live camera preview. The image_picker web
+        // capture attribute is only a browser hint and is not a camera UI.
+        browserCameraRequested = true;
+        selectedPhoto = await WebProfileCameraDialog.show(context);
+      } else {
+        // Android can destroy MainActivity while the native picker is open.
+        if (!kIsWeb) {
+          await _photoStore.markPickerRequest(widget.userID);
+        }
+        try {
+          selectedPhoto = await _imagePicker.pickImage(
+            source: source,
+            maxWidth: 1600,
+            maxHeight: 1600,
+            imageQuality: 90,
+          );
+        } finally {
+          if (!kIsWeb) {
+            await _photoStore.clearPickerRequest(widget.userID);
+          }
+        }
       }
-      if (!mounted || selectedPhoto == null) return;
 
-      stagedPhoto = await _photoStore.stagePhoto(
-        widget.userID,
-        selectedPhoto.path,
-      );
+      if (!mounted || selectedPhoto == null) return;
+      final photoBytes = await selectedPhoto.readAsBytes();
+      if (photoBytes.isEmpty) {
+        throw const FormatException('The selected photo is empty.');
+      }
+
+      stagedPhoto = await _photoStore.stagePhoto(widget.userID, photoBytes);
       final confirmed = await _showPhotoConfirmation(stagedPhoto);
       if (!mounted || confirmed != true) return;
 
@@ -142,6 +182,34 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
         _showNotification(
           title: 'Profile photo unavailable',
           message: _messageForApiError(error),
+          tone: AuthNotificationTone.error,
+        );
+      }
+    } on WebProfileCameraUnavailableException catch (error) {
+      if (mounted) {
+        _showNotification(
+          title: 'Camera unavailable',
+          message: error.message,
+          tone: AuthNotificationTone.error,
+        );
+      }
+    } on CameraException catch (error) {
+      if (mounted) {
+        _showNotification(
+          title: 'Camera unavailable',
+          message: _messageForCameraError(error.code),
+          tone: AuthNotificationTone.error,
+        );
+      }
+    } on PlatformException catch (error) {
+      if (mounted) {
+        _showNotification(
+          title: browserCameraRequested
+              ? 'Camera unavailable'
+              : 'Photo selection unavailable',
+          message: browserCameraRequested
+              ? _messageForCameraError(error.code)
+              : _messageForPickerError(error.code),
           tone: AuthNotificationTone.error,
         );
       }
@@ -166,11 +234,11 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
   }
 
   Future<void> _recoverLostProfilePhoto() async {
-    if (_isWorking || _isRecoveringLostPhoto) return;
+    if (kIsWeb || _isWorking || _isRecoveringLostPhoto) return;
     _isRecoveringLostPhoto = true;
     setState(() => _isWorking = true);
 
-    File? stagedPhoto;
+    Uint8List? stagedPhoto;
     try {
       if (!await _photoStore.hasPendingPickerRequest(widget.userID)) return;
 
@@ -190,10 +258,8 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
         return;
       }
 
-      stagedPhoto = await _photoStore.stagePhoto(
-        widget.userID,
-        files.first.path,
-      );
+      final photoBytes = await files.first.readAsBytes();
+      stagedPhoto = await _photoStore.stagePhoto(widget.userID, photoBytes);
       if (!mounted) return;
 
       final confirmed = await _showPhotoConfirmation(stagedPhoto);
@@ -220,6 +286,33 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
       _isRecoveringLostPhoto = false;
       if (mounted) setState(() => _isWorking = false);
     }
+  }
+
+  String _messageForCameraError(String code) {
+    final normalized = code.toLowerCase();
+    if (normalized.contains('permission') || normalized.contains('denied')) {
+      return 'Allow camera access in your browser settings, then try again.';
+    }
+    if (normalized.contains('notavailable') ||
+        normalized.contains('notfound') ||
+        normalized.contains('no_device')) {
+      return 'No available camera was found on this device.';
+    }
+    if (normalized.contains('secure') || normalized.contains('https')) {
+      return 'Browser camera access requires HTTPS or localhost.';
+    }
+    return 'The browser could not start the camera. Check camera permission and try again.';
+  }
+
+  String _messageForPickerError(String code) {
+    final normalized = code.toLowerCase();
+    if (normalized.contains('permission') || normalized.contains('denied')) {
+      return 'Allow photo access in your browser or device settings, then try again.';
+    }
+    if (normalized.contains('cancel')) {
+      return 'Photo selection was cancelled.';
+    }
+    return 'The browser could not open the photo selector. Please try again.';
   }
 
   String _messageForApiError(ApiException error) {
@@ -310,7 +403,7 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
     );
   }
 
-  Future<bool?> _showPhotoConfirmation(File photo) {
+  Future<bool?> _showPhotoConfirmation(Uint8List photo) {
     return showAuthAnchoredDialog<bool>(
       context: context,
       cardAnchorKey: _avatarAnchorKey,
@@ -337,7 +430,7 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
             child: SizedBox(
               width: double.infinity,
               height: 188,
-              child: Image.file(
+              child: Image.memory(
                 photo,
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stackTrace) => ColoredBox(
@@ -429,11 +522,10 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
     );
   }
 
-  Future<void> _saveStagedPhoto(File stagedPhoto) async {
+  Future<void> _saveStagedPhoto(Uint8List stagedPhoto) async {
     var serverAccepted = false;
     try {
-      // The local image has already been staged before the server consumes
-      // the 14-day window. No image bytes or local path are sent to the API.
+      // Only the cooldown request reaches the API. Image bytes remain local.
       final result = await widget.changePhoto();
       if (!result.changed) {
         await _photoStore.discardStagedPhoto(widget.userID);
@@ -444,14 +536,14 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
         return;
       }
 
-      // Complete local activation even if the Profile page is disposed while
-      // the server request is in flight.
       serverAccepted = true;
+      var localPersistenceSucceeded = true;
       try {
         await _photoStore.activateStagedPhoto(widget.userID);
-      } on FileSystemException {
-        // The server accepted the change. Keep the staged image available in
-        // the current session instead of reverting to the previous photo.
+      } catch (_) {
+        // The backend has accepted the change. Keep the photo visible in this
+        // running session even if the browser/device storage reports an error.
+        localPersistenceSucceeded = false;
         _photoStore.publishPhoto(widget.userID, stagedPhoto);
       }
 
@@ -460,8 +552,12 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
       widget.onCooldownChanged?.call(_cooldown);
       _showNotification(
         title: 'Profile Photo Updated',
-        message: 'Your profile photo has been changed on this device.',
-        tone: AuthNotificationTone.success,
+        message: localPersistenceSucceeded
+            ? 'Your profile photo has been changed on this device.'
+            : 'The change was accepted, but this browser could not save the photo permanently.',
+        tone: localPersistenceSucceeded
+            ? AuthNotificationTone.success
+            : AuthNotificationTone.warning,
       );
     } catch (_) {
       if (!serverAccepted) {
@@ -480,29 +576,72 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
     required String message,
     required AuthNotificationTone tone,
   }) {
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    if (messenger == null) return;
+    _removeNotificationImmediately();
 
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          duration: const Duration(seconds: 4),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          padding: EdgeInsets.zero,
-          content: AuthFloatingNotification(
-            data: AuthNotificationData(
-              title: title,
-              message: message,
-              tone: tone,
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+
+    _notificationIsVisible = true;
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (overlayContext) {
+        return Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: SafeArea(
+            bottom: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: FixbackSizes.space3,
+                    vertical: FixbackSizes.space2,
+                  ),
+                  child: AuthFloatingNotification(
+                    key: ValueKey('$title:$message'),
+                    data: AuthNotificationData(
+                      title: title,
+                      message: message,
+                      tone: tone,
+                    ),
+                    visible: _notificationIsVisible,
+                    onDismiss: _dismissNotification,
+                  ),
+                ),
+              ),
             ),
-            visible: true,
-            onDismiss: messenger.hideCurrentSnackBar,
           ),
-        ),
-      );
+        );
+      },
+    );
+
+    _notificationEntry = entry;
+    overlay.insert(entry);
+    _notificationAutoDismissTimer = Timer(
+      const Duration(seconds: 4),
+      _dismissNotification,
+    );
+  }
+
+  void _dismissNotification() {
+    final entry = _notificationEntry;
+    if (entry == null) return;
+
+    _notificationAutoDismissTimer?.cancel();
+    _notificationAutoDismissTimer = null;
+    _notificationIsVisible = false;
+    entry.markNeedsBuild();
+
+    _notificationRemovalTimer?.cancel();
+    _notificationRemovalTimer = Timer(
+      const Duration(milliseconds: 240),
+      () {
+        if (!identical(_notificationEntry, entry)) return;
+        _removeNotificationImmediately();
+      },
+    );
   }
 
   String _initials() {
@@ -521,7 +660,7 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
     final theme = Theme.of(context);
     final photo = _photoStore.listenableFor(widget.userID);
 
-    return ValueListenableBuilder<File?>(
+    return ValueListenableBuilder<Uint8List?>(
       valueListenable: photo,
       builder: (context, file, child) {
         return SizedBox(
@@ -550,7 +689,7 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
                                 fontWeight: FontWeight.w700,
                               ),
                             )
-                          : Image.file(
+                          : Image.memory(
                               file,
                               width: _avatarSize,
                               height: _avatarSize,
