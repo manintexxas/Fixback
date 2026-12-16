@@ -15,12 +15,10 @@ import 'widgets/floating_navigation_dock.dart';
 class AppShell extends StatefulWidget {
   const AppShell({
     required this.onLogoutTap,
-    this.isLoggingOut = false,
     super.key,
   });
 
-  final VoidCallback onLogoutTap;
-  final bool isLoggingOut;
+  final Future<bool> Function() onLogoutTap;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -29,7 +27,6 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   static const int _homeIndex = 0;
 
-  late final ValueNotifier<bool> _logoutStatus;
   int _selectedIndex = _homeIndex;
   bool _hasUnreadActivity = activityPreviewNotifications.any(
     (notification) => notification.isUnread,
@@ -37,26 +34,6 @@ class _AppShellState extends State<AppShell> {
   final bool _hasUnreadMessages = messagePreviewConversations.any(
     (conversation) => conversation.hasUnreadMessages,
   );
-
-  @override
-  void initState() {
-    super.initState();
-    _logoutStatus = ValueNotifier<bool>(widget.isLoggingOut);
-  }
-
-  @override
-  void didUpdateWidget(covariant AppShell oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.isLoggingOut != widget.isLoggingOut) {
-      _logoutStatus.value = widget.isLoggingOut;
-    }
-  }
-
-  @override
-  void dispose() {
-    _logoutStatus.dispose();
-    super.dispose();
-  }
 
   void _handleActivityUnreadChanged(bool hasUnread) {
     if (_hasUnreadActivity == hasUnread) return;
@@ -71,10 +48,7 @@ class _AppShellState extends State<AppShell> {
   void _openSettings() {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => SettingsPage(
-          onLogoutTap: widget.onLogoutTap,
-          logoutStatus: _logoutStatus,
-        ),
+        builder: (_) => SettingsPage(onLogoutTap: widget.onLogoutTap),
       ),
     );
   }
