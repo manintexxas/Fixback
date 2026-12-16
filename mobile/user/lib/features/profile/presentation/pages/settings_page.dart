@@ -6,12 +6,12 @@ import 'package:user/app/shell/widgets/app_menu_header.dart';
 class SettingsPage extends StatelessWidget {
   const SettingsPage({
     required this.onLogoutTap,
-    this.isLoggingOut = false,
+    required this.logoutStatus,
     super.key,
   });
 
   final VoidCallback onLogoutTap;
-  final bool isLoggingOut;
+  final ValueListenable<bool> logoutStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -61,74 +61,54 @@ class SettingsPage extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: FixbackSizes.space3),
-                    Container(
-                      padding: const EdgeInsets.all(FixbackSizes.space3),
-                      decoration: BoxDecoration(
-                        color: theme.colorScheme.surface,
-                        border: Border.all(color: fixback.borderSubtle),
-                        borderRadius: BorderRadius.circular(
-                          FixbackSizes.cardRadius,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.manage_accounts_outlined,
-                            color: theme.colorScheme.primary,
-                            size: FixbackSizes.iconLarge,
-                          ),
-                          const SizedBox(width: FixbackSizes.space3),
-                          Expanded(
-                            child: Text(
-                              'Account settings',
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            color: fixback.textSecondary,
-                          ),
-                        ],
+                    const SizedBox(height: FixbackSizes.space2),
+                    Text(
+                      'Manage your FIXBACK account session.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: fixback.textSecondary,
                       ),
                     ),
                     const Spacer(),
                     Divider(color: fixback.borderSubtle, height: 1),
                     const SizedBox(height: FixbackSizes.space4),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        key: const ValueKey('settings-logout-button'),
-                        onPressed: isLoggingOut ? null : onLogoutTap,
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(48),
-                          foregroundColor: theme.colorScheme.error,
-                          side: BorderSide(color: fixback.borderSubtle),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              FixbackSizes.radiusMedium,
+                    ValueListenableBuilder<bool>(
+                      valueListenable: logoutStatus,
+                      builder: (context, isLoggingOut, _) {
+                        return SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            key: const ValueKey('settings-logout-button'),
+                            onPressed: isLoggingOut ? null : onLogoutTap,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                              foregroundColor: theme.colorScheme.error,
+                              side: BorderSide(color: fixback.borderSubtle),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(
+                                  FixbackSizes.radiusMedium,
+                                ),
+                              ),
+                              textStyle: FixbackTypography.labelLargeStyle
+                                  .copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.35,
+                                  ),
+                            ),
+                            icon: isLoggingOut
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.logout_outlined),
+                            label: Text(
+                              isLoggingOut ? 'LOGGING OUT' : 'LOG OUT',
                             ),
                           ),
-                          textStyle: FixbackTypography.labelLargeStyle.copyWith(
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.35,
-                          ),
-                        ),
-                        icon: isLoggingOut
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.logout_outlined),
-                        label: Text(
-                          isLoggingOut ? 'LOGGING OUT' : 'LOG OUT',
-                        ),
-                      ),
+                        );
+                      },
                     ),
                   ],
                 ),
