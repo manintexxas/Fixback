@@ -2,22 +2,14 @@ import 'package:flutter/material.dart';
 
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
 
-enum MapIssueLifecycle {
-  active,
-  resolutionPending,
-  communityConfirmed,
-  archived,
-}
-
-enum MapIssueFreshness {
-  bright,
-  normal,
-  dim,
-}
-
-enum MapIssueArchiveReason {
-  communityConfirmed,
-  inactive,
+enum MapIssueLifecycle { cycle, confirmed, fixed, archived }
+enum MapIssueFreshness { bright, normal, dim }
+enum MapIssueArchiveReason { fixed, inactive }
+enum MapIssueFilter { all, cycle, confirmed, fix }
+enum MapIssueConfirmationStage {
+  initialConfirmation,
+  independentVerification,
+  completed,
 }
 
 class MapIssueCluster {
@@ -30,33 +22,26 @@ class MapIssueCluster {
     required this.latitude,
     required this.longitude,
     required this.relatedPosts,
-    required this.lifecycle,
     required this.lastObservedAge,
     required this.cycleNumber,
-    this.resolutionConfirmationCount = 0,
-    this.confirmedByUsernames = const [],
-    this.hasCurrentUserConfirmed = false,
-    this.confirmedAge,
+    this.resolutionScore = 0,
+    this.confirmationContributors = const [],
+    this.proofContributors = const [],
+    this.fixedAge,
     this.archiveReason,
     this.previousCycleId,
   }) : assert(relatedPosts.length > 0),
        assert(latitude >= -90 && latitude <= 90),
        assert(longitude >= -180 && longitude <= 180),
-       assert(
-         resolutionConfirmationCount >= 0 &&
-             resolutionConfirmationCount <= confirmationThreshold,
-       ),
+       assert(resolutionScore >= 0 && resolutionScore <= maximumResolutionScore),
        assert(cycleNumber > 0),
-       assert(
-         lifecycle != MapIssueLifecycle.communityConfirmed ||
-             confirmedAge != null,
-       ),
-       assert(
-         lifecycle != MapIssueLifecycle.archived || archiveReason != null,
-       );
+       assert(resolutionScore < maximumResolutionScore || fixedAge != null);
 
-  static const confirmationThreshold = 2;
-  static const confirmationLockDuration = Duration(hours: 24);
+  static const maximumResolutionScore = 20;
+  static const firstPhaseThreshold = 10;
+  static const confirmationWeight = 1;
+  static const validProofWeight = 10;
+  static const fixedArchiveDuration = Duration(hours: 24);
   static const inactivityArchiveDuration = Duration(days: 5);
   static const brightFreshnessDuration = Duration(hours: 12);
   static const normalFreshnessDuration = Duration(hours: 24);
@@ -69,13 +54,12 @@ class MapIssueCluster {
   final double latitude;
   final double longitude;
   final List<HomePreviewPostData> relatedPosts;
-  final MapIssueLifecycle lifecycle;
   final Duration lastObservedAge;
   final int cycleNumber;
-  final int resolutionConfirmationCount;
-  final List<String> confirmedByUsernames;
-  final bool hasCurrentUserConfirmed;
-  final Duration? confirmedAge;
+  final int resolutionScore;
+  final List<String> confirmationContributors;
+  final List<String> proofContributors;
+  final Duration? fixedAge;
   final MapIssueArchiveReason? archiveReason;
   final String? previousCycleId;
 
@@ -89,54 +73,73 @@ class MapIssueCluster {
     return MapIssueFreshness.dim;
   }
 
-  MapIssueLifecycle get effectiveLifecycle {
-    if (lifecycle == MapIssueLifecycle.archived) {
-      return MapIssueLifecycle.archived;
+  MapIssueConfirmationStage get confirmationStage {
+    if (resolutionScore >= maximumResolutionScore) {
+      return MapIssueConfirmationStage.completed;
     }
+    if (resolutionScore >= firstPhaseThreshold) {
+      return MapIssueConfirmationStage.independentVerification;
+    }
+    return MapIssueConfirmationStage.initialConfirmation;
+  }
 
-    if (lifecycle == MapIssueLifecycle.communityConfirmed) {
-      if (confirmedAge != null &&
-          confirmedAge! >= confirmationLockDuration) {
+  MapIssueLifecycle get effectiveLifecycle {
+    if (archiveReason != null) return MapIssueLifecycle.archived;
+
+    if (resolutionScore >= maximumResolutionScore) {
+      if (fixedAge != null && fixedAge! >= fixedArchiveDuration) {
         return MapIssueLifecycle.archived;
       }
-      return MapIssueLifecycle.communityConfirmed;
+      return MapIssueLifecycle.fixed;
     }
 
     if (lastObservedAge >= inactivityArchiveDuration) {
       return MapIssueLifecycle.archived;
     }
 
-    return lifecycle;
+    if (resolutionScore >= firstPhaseThreshold) {
+      return MapIssueLifecycle.confirmed;
+    }
+
+    return MapIssueLifecycle.cycle;
   }
 
   MapIssueArchiveReason? get effectiveArchiveReason {
-    if (lifecycle == MapIssueLifecycle.archived) return archiveReason;
+    if (archiveReason != null) return archiveReason;
     if (effectiveLifecycle != MapIssueLifecycle.archived) return null;
 
-    if (lifecycle == MapIssueLifecycle.communityConfirmed) {
-      return MapIssueArchiveReason.communityConfirmed;
+    if (resolutionScore >= maximumResolutionScore) {
+      return MapIssueArchiveReason.fixed;
     }
     return MapIssueArchiveReason.inactive;
   }
 
   bool get isArchived => effectiveLifecycle == MapIssueLifecycle.archived;
+  bool get hasValidRepairProof => proofContributors.isNotEmpty;
+
+  bool get hasCurrentUserContributed =>
+      confirmationContributors.contains('you') ||
+      proofContributors.contains('you');
 
   bool get canCurrentUserConfirm =>
       !isArchived &&
-      (lifecycle == MapIssueLifecycle.active ||
-          lifecycle == MapIssueLifecycle.resolutionPending) &&
-      !hasCurrentUserConfirmed &&
-      resolutionConfirmationCount < confirmationThreshold;
+      resolutionScore < maximumResolutionScore &&
+      !hasCurrentUserContributed;
+
+  bool get canCurrentUserUploadProof =>
+      !isArchived &&
+      resolutionScore < firstPhaseThreshold &&
+      !hasValidRepairProof &&
+      !hasCurrentUserContributed;
 
   Duration get timeUntilArchive {
-    if (effectiveLifecycle == MapIssueLifecycle.communityConfirmed &&
-        confirmedAge != null) {
-      final remaining = confirmationLockDuration - confirmedAge!;
+    if (effectiveLifecycle == MapIssueLifecycle.fixed && fixedAge != null) {
+      final remaining = fixedArchiveDuration - fixedAge!;
       return remaining.isNegative ? Duration.zero : remaining;
     }
 
-    if (lifecycle == MapIssueLifecycle.active ||
-        lifecycle == MapIssueLifecycle.resolutionPending) {
+    if (effectiveLifecycle == MapIssueLifecycle.cycle ||
+        effectiveLifecycle == MapIssueLifecycle.confirmed) {
       final remaining = inactivityArchiveDuration - lastObservedAge;
       return remaining.isNegative ? Duration.zero : remaining;
     }
@@ -144,33 +147,46 @@ class MapIssueCluster {
     return Duration.zero;
   }
 
-  MapIssueCluster recordCurrentUserConfirmation() {
-    if (!canCurrentUserConfirm) return this;
+  MapIssueCluster recordCurrentUserConfirmation({String username = 'you'}) {
+    if (!canCurrentUserConfirm || _hasContributed(username)) return this;
 
-    final nextCount = resolutionConfirmationCount + 1;
-    final reachesThreshold = nextCount >= confirmationThreshold;
-    final nextNames = List<String>.unmodifiable([
-      ...confirmedByUsernames,
-      'you',
-    ]);
-
+    final nextScore = (resolutionScore + confirmationWeight)
+        .clamp(0, maximumResolutionScore);
     return copyWith(
-      lifecycle: reachesThreshold
-          ? MapIssueLifecycle.communityConfirmed
-          : MapIssueLifecycle.resolutionPending,
-      resolutionConfirmationCount: nextCount,
-      confirmedByUsernames: nextNames,
-      hasCurrentUserConfirmed: true,
-      confirmedAge: reachesThreshold ? Duration.zero : null,
+      resolutionScore: nextScore,
+      confirmationContributors: List<String>.unmodifiable([
+        ...confirmationContributors,
+        username,
+      ]),
+      fixedAge: nextScore == maximumResolutionScore ? Duration.zero : null,
     );
   }
 
+  /// Call only after submitted repair evidence has passed validation.
+  MapIssueCluster recordValidRepairProof({String username = 'you'}) {
+    if (!canCurrentUserUploadProof || _hasContributed(username)) return this;
+
+    final nextScore = (resolutionScore + validProofWeight)
+        .clamp(0, maximumResolutionScore);
+    return copyWith(
+      resolutionScore: nextScore,
+      proofContributors: List<String>.unmodifiable([
+        ...proofContributors,
+        username,
+      ]),
+      fixedAge: nextScore == maximumResolutionScore ? Duration.zero : null,
+    );
+  }
+
+  bool _hasContributed(String username) =>
+      confirmationContributors.contains(username) ||
+      proofContributors.contains(username);
+
   MapIssueCluster copyWith({
-    MapIssueLifecycle? lifecycle,
-    int? resolutionConfirmationCount,
-    List<String>? confirmedByUsernames,
-    bool? hasCurrentUserConfirmed,
-    Duration? confirmedAge,
+    int? resolutionScore,
+    List<String>? confirmationContributors,
+    List<String>? proofContributors,
+    Duration? fixedAge,
   }) {
     return MapIssueCluster(
       id: id,
@@ -181,16 +197,13 @@ class MapIssueCluster {
       latitude: latitude,
       longitude: longitude,
       relatedPosts: relatedPosts,
-      lifecycle: lifecycle ?? this.lifecycle,
       lastObservedAge: lastObservedAge,
       cycleNumber: cycleNumber,
-      resolutionConfirmationCount:
-          resolutionConfirmationCount ?? this.resolutionConfirmationCount,
-      confirmedByUsernames:
-          confirmedByUsernames ?? this.confirmedByUsernames,
-      hasCurrentUserConfirmed:
-          hasCurrentUserConfirmed ?? this.hasCurrentUserConfirmed,
-      confirmedAge: confirmedAge ?? this.confirmedAge,
+      resolutionScore: resolutionScore ?? this.resolutionScore,
+      confirmationContributors:
+          confirmationContributors ?? this.confirmationContributors,
+      proofContributors: proofContributors ?? this.proofContributors,
+      fixedAge: fixedAge ?? this.fixedAge,
       archiveReason: archiveReason,
       previousCycleId: previousCycleId,
     );
