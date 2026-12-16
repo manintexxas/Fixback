@@ -6,26 +6,7 @@ import 'package:user/features/profile/presentation/models/profile_statistics.dar
 import 'package:user/features/profile/presentation/pages/profile_page.dart';
 
 void main() {
-  const statistics = ProfileStatistics(
-    posts: ProfileStatisticSnapshot(
-      totalCount: 15,
-      baselineCount: 10,
-    ),
-    contributions: ProfileStatisticSnapshot(
-      totalCount: 8,
-      baselineCount: 8,
-    ),
-    connections: ProfileStatisticSnapshot(
-      totalCount: 5,
-      baselineCount: 10,
-    ),
-    impact: ProfileStatisticSnapshot(
-      totalCount: 2,
-      baselineCount: 0,
-    ),
-  );
-
-  testWidgets('Profile shows username, level and spaced horizontal statistics', (
+  testWidgets('Profile shows identity, location and compact trend cards', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -39,8 +20,8 @@ void main() {
         home: const Scaffold(
           body: ProfilePage(
             username: '@endruw',
+            locationLabel: 'Jakarta · Jakarta Timur',
             levelLabel: 'Level 3',
-            statistics: statistics,
           ),
         ),
       ),
@@ -48,37 +29,66 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Profile'), findsOneWidget);
-    expect(find.text('@endruw'), findsOneWidget);
+    expect(find.text('endruw'), findsOneWidget);
+    expect(find.text('@endruw'), findsNothing);
+    expect(find.text('Jakarta · Jakarta Timur'), findsOneWidget);
     expect(find.text('Level 3'), findsOneWidget);
-    expect(find.text('Nama Pengguna'), findsNothing);
     expect(find.text('Post History'), findsOneWidget);
 
-    final statisticsList = tester.widget<ListView>(
-      find.byKey(const ValueKey('profile-statistics-list')),
+    final header = tester.widget<Container>(
+      find.byKey(const ValueKey('profile-header')),
     );
-    expect(statisticsList.scrollDirection, Axis.horizontal);
+    expect((header.decoration as BoxDecoration).border, isNotNull);
 
     final postsCard = find.byKey(const ValueKey('profile-stat-posts'));
     final contributionsCard = find.byKey(
-      const ValueKey('profile-stat-contributions'),
+      const ValueKey('profile-stat-contrib.'),
     );
+    final connectionsCard = find.byKey(
+      const ValueKey('profile-stat-connections'),
+    );
+    final impactCard = find.byKey(const ValueKey('profile-stat-impact'));
 
     expect(postsCard, findsOneWidget);
     expect(contributionsCard, findsOneWidget);
-    expect(tester.getSize(postsCard).width, 148);
+    expect(connectionsCard, findsOneWidget);
+    expect(impactCard, findsOneWidget);
+
+    final postsSize = tester.getSize(postsCard);
+    expect(postsSize.width, lessThan(100));
+    expect(postsSize.height, 108);
 
     final postsRect = tester.getRect(postsCard);
     final contributionsRect = tester.getRect(contributionsCard);
     expect(
       contributionsRect.left - postsRect.right,
-      FixbackSizes.space3,
+      FixbackSizes.space2,
     );
 
-    expect(find.text('50%'), findsNWidgets(2));
-    expect(find.text('0%'), findsOneWidget);
+    expect(find.text('20%'), findsOneWidget);
+    expect(find.text('11%'), findsOneWidget);
+    expect(find.text('15%'), findsOneWidget);
+    expect(find.text('24%'), findsOneWidget);
+    expect(find.byIcon(Icons.groups_outlined), findsOneWidget);
   });
 
-  testWidgets('Profile empty state opens the Create Post flow', (tester) async {
+  testWidgets('Profile location defaults to Unset', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixbackTheme.light,
+        home: const Scaffold(
+          body: ProfilePage(username: 'endruw'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Unset'), findsOneWidget);
+  });
+
+  testWidgets('Profile empty composer opens the Home photo source menu', (
+    tester,
+  ) async {
     var createPostTapCount = 0;
 
     await tester.pumpWidget(
@@ -93,12 +103,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('profile-empty-post-history')), findsOneWidget);
-    expect(find.text('Share your first post'), findsOneWidget);
-    expect(find.byIcon(Icons.photo_library_outlined), findsOneWidget);
-    expect(find.text('Create Post'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('profile-empty-post-history')),
+      findsOneWidget,
+    );
+    expect(find.text('What do you want to share?'), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-open-home-composer')), findsOneWidget);
+    expect(find.text('Create Post'), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('profile-create-post-button')));
+    await tester.tap(
+      find.byKey(const ValueKey('profile-open-home-composer')),
+    );
     await tester.pump();
 
     expect(createPostTapCount, 1);
