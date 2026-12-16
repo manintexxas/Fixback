@@ -103,7 +103,8 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
   bool _deliveryFailed = false;
   DateTime? _resendDeadline;
   DateTime? _deliveryRetryDeadline;
-  DateTime? _rateLimitDeadline;
+  DateTime? _resendRateLimitDeadline;
+  DateTime? _verificationRateLimitDeadline;
   bool _resendLimitReached = false;
   bool _challengeLocked = false;
 
@@ -125,34 +126,32 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
   bool get _isBusy => _isVerifying || _isResending;
 
   bool get _canVerify {
-    return _codeController.text.length == 6 &&
-        !_isBusy &&
+    return !_isBusy &&
         !_isVerified &&
-        !_challengeLocked;
+        (_remainingVerificationRateLimitSeconds > 0 ||
+            (_codeController.text.length == 6 && !_challengeLocked));
   }
 
   bool get _canResend {
-    final verificationLockExpired =
-        _challengeLocked && _remainingRateLimitSeconds <= 0;
+    final deliveryRetryReady =
+        _deliveryFailed && _remainingDeliveryRetrySeconds <= 0;
+    final resendLimitActive = _remainingResendRateLimitSeconds > 0;
+
     return !_isBusy &&
         !_isVerified &&
         !_deliveryPending &&
-        (!_resendLimitReached || verificationLockExpired) &&
-        (!_challengeLocked || verificationLockExpired) &&
-        _remainingResendSeconds <= 0 &&
-        _remainingDeliveryRetrySeconds <= 0 &&
-        _remainingRateLimitSeconds <= 0;
+        (deliveryRetryReady ||
+            resendLimitActive ||
+            (!_resendLimitReached &&
+                _remainingResendSeconds <= 0 &&
+                _remainingDeliveryRetrySeconds <= 0));
   }
 
   int get _remainingResendSeconds {
     final deadline = _resendDeadline;
-
     if (deadline == null) return 0;
-
     final remaining = deadline.difference(DateTime.now());
-
     if (remaining <= Duration.zero) return 0;
-
     return (remaining.inMilliseconds / 1000).ceil();
   }
 
@@ -164,8 +163,16 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     return (remaining.inMilliseconds / 1000).ceil();
   }
 
-  int get _remainingRateLimitSeconds {
-    final deadline = _rateLimitDeadline;
+  int get _remainingResendRateLimitSeconds {
+    final deadline = _resendRateLimitDeadline;
+    if (deadline == null) return 0;
+    final remaining = deadline.difference(DateTime.now());
+    if (remaining <= Duration.zero) return 0;
+    return (remaining.inMilliseconds / 1000).ceil();
+  }
+
+  int get _remainingVerificationRateLimitSeconds {
+    final deadline = _verificationRateLimitDeadline;
     if (deadline == null) return 0;
     final remaining = deadline.difference(DateTime.now());
     if (remaining <= Duration.zero) return 0;
@@ -274,7 +281,8 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     if (!mounted ||
         (_remainingResendSeconds <= 0 &&
             _remainingDeliveryRetrySeconds <= 0 &&
-            _remainingRateLimitSeconds <= 0)) {
+            _remainingResendRateLimitSeconds <= 0 &&
+            _remainingVerificationRateLimitSeconds <= 0)) {
       return;
     }
 
@@ -287,27 +295,42 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       final retryExpired =
           _deliveryRetryDeadline != null &&
           _remainingDeliveryRetrySeconds <= 0;
-      final rateLimitExpired =
-          _rateLimitDeadline != null && _remainingRateLimitSeconds <= 0;
+      final resendLimitExpired =
+          _resendRateLimitDeadline != null &&
+          _remainingResendRateLimitSeconds <= 0;
+      final verificationLimitExpired =
+          _verificationRateLimitDeadline != null &&
+          _remainingVerificationRateLimitSeconds <= 0;
+
       setState(() {
         if (retryExpired) {
           _deliveryRetryDeadline = null;
           _statusMessage = 'Email delivery failed. You can retry now.';
         }
-        if (rateLimitExpired) {
-          _rateLimitDeadline = null;
+        if (resendLimitExpired) {
+          _resendRateLimitDeadline = null;
+          _resendLimitReached = false;
           _statusMessage = 'You can request another code now.';
+        }
+        if (verificationLimitExpired) {
+          _verificationRateLimitDeadline = null;
+          _statusMessage = _challengeLocked
+              ? 'Request a new code to continue verification.'
+              : 'You can try verification again now.';
         }
       });
 
       if (_remainingResendSeconds <= 0 &&
           _remainingDeliveryRetrySeconds <= 0 &&
-          _remainingRateLimitSeconds <= 0) {
+          _remainingResendRateLimitSeconds <= 0 &&
+          _remainingVerificationRateLimitSeconds <= 0) {
         timer.cancel();
         _resendTimer = null;
       }
     });
   }
+
+
 
   void _startDeliveryStatusPolling() {
     _deliveryStatusTimer?.cancel();
@@ -327,18 +350,33 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     _isPollingDeliveryStatus = true;
     try {
       final state = await widget.loadOtpState(widget.email).timeout(_requestTimeout);
-      if (!mounted || state.rateLimited) return;
+      if (!mounted) return;
 
       final now = DateTime.now();
+      if (state.rateLimited) {
+        final retryAfter = state.retryAfter > Duration.zero
+            ? state.retryAfter
+            : const Duration(seconds: 60);
+        setState(() {
+          _resendRateLimitDeadline = now.add(retryAfter);
+          _resendLimitReached = true;
+        });
+        _startResendTicker();
+        return;
+      }
+
       setState(() {
         _deliveryPending = state.deliveryPending;
         _deliveryFailed = state.deliveryFailed;
         _resendLimitReached = state.resendLimitReached;
         _challengeLocked = state.challengeLocked;
-        _rateLimitDeadline = state.challengeLocked &&
-                state.verificationRetryAfter > Duration.zero
-            ? now.add(state.verificationRetryAfter)
+        _resendRateLimitDeadline = state.resendRateLimitAfter > Duration.zero
+            ? now.add(state.resendRateLimitAfter)
             : null;
+        _verificationRateLimitDeadline =
+            state.verificationRetryAfter > Duration.zero
+                ? now.add(state.verificationRetryAfter)
+                : null;
         _resendDeadline = state.deliveryPending || state.deliveryFailed ||
                 state.cooldown <= Duration.zero
             ? null
@@ -347,14 +385,18 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
                 state.deliveryRetryAfter > Duration.zero
             ? now.add(state.deliveryRetryAfter)
             : null;
+
         if (state.deliveryPending) {
           _statusMessage = 'Your verification code is being prepared for delivery.';
         } else if (state.deliveryFailed) {
           _statusMessage = 'Email delivery failed. You can retry when delivery becomes available.';
+        } else if (state.verificationRetryAfter > Duration.zero) {
+          _statusMessage = 'Verification is temporarily limited. Resend remains independent.';
         } else if (state.challengeLocked) {
-          _statusMessage = 'Verification is locked for this code. Request a new challenge to continue.';
-        } else if (state.resendLimitReached) {
-          _statusMessage = 'You have reached the resend limit for this code.';
+          _statusMessage = 'Verification is locked for this code. Request a new code to continue.';
+        } else if (state.resendRateLimitAfter > Duration.zero ||
+            state.resendLimitReached) {
+          _statusMessage = 'You have reached the resend limit for now.';
         } else {
           _statusMessage = 'Your verification code has been sent.';
         }
@@ -368,11 +410,13 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       }
       _startResendTicker();
     } catch (_) {
-      // Keep resend locked until a server read confirms delivery.
+      // Keep the most recent server-derived deadlines until the next refresh.
     } finally {
       _isPollingDeliveryStatus = false;
     }
   }
+
+
 
   String _maskEmail(String email) {
     final parts = email.trim().split('@');
@@ -566,7 +610,47 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     });
   }
 
+  Future<void> _showOtpRateLimitDialog({required bool verification}) async {
+    final deadline = verification
+        ? _verificationRateLimitDeadline
+        : _resendRateLimitDeadline;
+    final retryAfter = deadline?.difference(DateTime.now()) ?? Duration.zero;
+    if (retryAfter <= Duration.zero) return;
+
+    await showAuthAnchoredDialog<void>(
+      context: context,
+      cardAnchorKey: widget.cardAnchorKey,
+      builder: (dialogContext) {
+        final colors = FixbackColors.of(dialogContext);
+        return AuthAnchoredDialog(
+          icon: Icons.lock_clock_rounded,
+          foregroundColor: colors.warning,
+          iconBackground: colors.warningContainer,
+          title: verification
+              ? 'Verification temporarily limited'
+              : 'Resend temporarily limited',
+          description: verification
+              ? 'Too many incorrect verification attempts. You can try again when this countdown ends.'
+              : 'Too many code requests. You can request another code when this countdown ends.',
+          actions: AuthRateLimitCountdown(
+            retryAfter: retryAfter,
+            foregroundColor: colors.warning,
+            containerColor: colors.warningContainer,
+            onCompleted: () {
+              Navigator.of(dialogContext, rootNavigator: true).pop();
+            },
+          ),
+        );
+      },
+    );
+  }
+
   Future<void> _handleVerify() async {
+    if (_isBusy || _isVerified) return;
+    if (_remainingVerificationRateLimitSeconds > 0) {
+      await _showOtpRateLimitDialog(verification: true);
+      return;
+    }
     if (!_canVerify) return;
 
     final submittedCode = _codeController.text;
@@ -619,13 +703,14 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
             ? result.retryAfter
             : const Duration(seconds: 60);
         setState(() {
-          _challengeLocked = true;
-          _rateLimitDeadline = DateTime.now().add(retryAfter);
+          _verificationRateLimitDeadline = DateTime.now().add(retryAfter);
           _errorMessage = null;
           _statusMessage =
               'Too many incorrect verification attempts. Please try again when the countdown ends.';
         });
         _startResendTicker();
+        await _refreshDeliveryStatus(force: true);
+        await _showOtpRateLimitDialog(verification: true);
         return;
 
       case AuthOtpVerificationStatus.invalid:
@@ -671,6 +756,13 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
   }
 
   Future<void> _handleResend() async {
+    if (_isBusy || _isVerified) return;
+    final deliveryRetryReady =
+        _deliveryFailed && _remainingDeliveryRetrySeconds <= 0;
+    if (_remainingResendRateLimitSeconds > 0 && !deliveryRetryReady) {
+      await _showOtpRateLimitDialog(verification: false);
+      return;
+    }
     if (!_canResend) return;
 
     FocusScope.of(context).unfocus();
@@ -715,22 +807,29 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
           : const Duration(seconds: 60);
       setState(() {
         _isResending = false;
-        _rateLimitDeadline = DateTime.now().add(retryAfter);
+        _resendRateLimitDeadline = DateTime.now().add(retryAfter);
+        _resendLimitReached = true;
         _statusMessage = 'Too many code requests. Please wait before trying again.';
       });
       _startResendTicker();
+      await _showOtpRateLimitDialog(verification: false);
       return;
     }
 
-    if (result.resendLimitReached || result.challengeLocked) {
+    if (result.challengeLocked) {
       setState(() {
         _isResending = false;
-        _resendLimitReached = result.resendLimitReached;
-        _challengeLocked = result.challengeLocked;
-        _statusMessage = result.challengeLocked
-            ? 'Verification is locked for this code. Request a new challenge to continue.'
-            : 'You have reached the resend limit for this code.';
+        _challengeLocked = true;
+        _verificationRateLimitDeadline =
+            result.verificationRetryAfter > Duration.zero
+                ? DateTime.now().add(result.verificationRetryAfter)
+                : _verificationRateLimitDeadline;
+        _statusMessage = 'Verification is temporarily limited. Resend remains independent.';
       });
+      _startResendTicker();
+      if (_remainingVerificationRateLimitSeconds > 0) {
+        await _showOtpRateLimitDialog(verification: true);
+      }
       return;
     }
 
@@ -743,8 +842,13 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       _deliveryPending = result.deliveryPending;
       _deliveryFailed = result.deliveryFailed;
       _resendLimitReached = result.resendLimitReached;
-      _challengeLocked = result.challengeLocked;
-      _rateLimitDeadline = null;
+      _challengeLocked = false;
+      _resendRateLimitDeadline = result.resendRateLimitAfter > Duration.zero
+          ? now.add(result.resendRateLimitAfter)
+          : null;
+      _verificationRateLimitDeadline = result.verificationRetryAfter > Duration.zero
+          ? now.add(result.verificationRetryAfter)
+          : null;
       if (result.deliveryPending) {
         _statusMessage = 'Your verification code is being prepared for delivery.';
         _resendDeadline = null;
@@ -925,8 +1029,9 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
   Widget _buildResendControl(BuildContext context) {
     final theme = Theme.of(context);
     final colors = FixbackColors.of(context);
-
     final remaining = _remainingResendSeconds;
+    final resendLimitRemaining = _remainingResendRateLimitSeconds;
+    final retryRemaining = _remainingDeliveryRetrySeconds;
 
     if (_isResending) {
       return const SizedBox(
@@ -941,7 +1046,7 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       );
     }
 
-    if (_isVerifying) {
+    if (_isVerifying || _isVerified) {
       return TextButton(
         onPressed: null,
         style: TextButton.styleFrom(
@@ -950,42 +1055,6 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
         ),
         child: Text(
           'RESEND CODE',
-          style: FixbackTypography.labelSmallStyle.copyWith(
-            color: colors.textSecondary,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.45,
-          ),
-        ),
-      );
-    }
-
-    final rateLimitRemaining = _remainingRateLimitSeconds;
-    if (rateLimitRemaining > 0) {
-      return TextButton(
-        onPressed: null,
-        style: TextButton.styleFrom(
-          minimumSize: const Size(48, 40),
-          padding: const EdgeInsets.symmetric(horizontal: FixbackSizes.space2),
-        ),
-        child: AuthCountdownLabel(
-          label: 'TRY AGAIN IN',
-          seconds: rateLimitRemaining,
-          timerColor: colors.warning,
-        ),
-      );
-    }
-
-    final verificationLockExpired =
-        _challengeLocked && rateLimitRemaining <= 0;
-    if ((_resendLimitReached || _challengeLocked) && !verificationLockExpired) {
-      return TextButton(
-        onPressed: null,
-        style: TextButton.styleFrom(
-          minimumSize: const Size(48, 40),
-          padding: const EdgeInsets.symmetric(horizontal: FixbackSizes.space2),
-        ),
-        child: Text(
-          _challengeLocked ? 'VERIFICATION LOCKED' : 'RESEND LIMIT REACHED',
           style: FixbackTypography.labelSmallStyle.copyWith(
             color: colors.textSecondary,
             fontWeight: FontWeight.w700,
@@ -1013,6 +1082,27 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       );
     }
 
+    // Active resend limit stays tappable: the handler opens its modal locally.
+    if (resendLimitRemaining > 0 && !(_deliveryFailed && retryRemaining <= 0)) {
+      return TextButton(
+        key: const ValueKey('registration-resend-code'),
+        onPressed: _handleResend,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 40),
+          padding: const EdgeInsets.symmetric(horizontal: FixbackSizes.space2),
+          foregroundColor: colors.warning,
+        ),
+        child: Text(
+          'RESEND CODE',
+          style: FixbackTypography.labelSmallStyle.copyWith(
+            color: colors.warning,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.45,
+          ),
+        ),
+      );
+    }
+
     if (remaining > 0) {
       return TextButton(
         onPressed: null,
@@ -1028,7 +1118,6 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       );
     }
 
-    final retryRemaining = _remainingDeliveryRetrySeconds;
     if (retryRemaining > 0) {
       return TextButton(
         onPressed: null,
@@ -1044,9 +1133,10 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       );
     }
 
+    final canResend = _canResend;
     return TextButton(
       key: const ValueKey('registration-resend-code'),
-      onPressed: _canResend ? _handleResend : null,
+      onPressed: canResend ? _handleResend : null,
       style: TextButton.styleFrom(
         minimumSize: const Size(48, 40),
         padding: const EdgeInsets.symmetric(horizontal: FixbackSizes.space2),
@@ -1055,13 +1145,15 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       child: Text(
         _deliveryFailed ? 'RETRY DELIVERY' : 'RESEND CODE',
         style: FixbackTypography.labelSmallStyle.copyWith(
-          color: _canResend ? theme.colorScheme.primary : colors.textSecondary,
+          color: canResend ? theme.colorScheme.primary : colors.textSecondary,
           fontWeight: FontWeight.w700,
           letterSpacing: 0.45,
         ),
       ),
     );
   }
+
+
 
   Widget _buildVerifyButton(BuildContext context) {
     final theme = Theme.of(context);

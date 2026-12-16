@@ -508,14 +508,26 @@ class AuthRepository {
       resendsRemaining: resendsRemaining,
       challengeLocked: data['status'] == 'LOCKED',
       verificationRetryAfter: _readVerificationRetryAfter(data),
+      resendRateLimitAfter: _readResendRateLimitAfter(data),
     );
   }
 
   Duration _readVerificationRetryAfter(Map<String, dynamic> data) {
-    if (data['status'] != 'LOCKED') return Duration.zero;
-
     final rawNow = data['server_now'];
     final rawRetry = data['verification_retry_available_at'];
+    if (rawNow is! String || rawRetry is! String) return Duration.zero;
+
+    final serverNow = DateTime.tryParse(rawNow);
+    final retryAvailableAt = DateTime.tryParse(rawRetry);
+    if (serverNow == null || retryAvailableAt == null) return Duration.zero;
+
+    final remaining = retryAvailableAt.difference(serverNow);
+    return remaining > Duration.zero ? remaining : Duration.zero;
+  }
+
+  Duration _readResendRateLimitAfter(Map<String, dynamic> data) {
+    final rawNow = data['server_now'];
+    final rawRetry = data['resend_rate_limit_available_at'];
     if (rawNow is! String || rawRetry is! String) return Duration.zero;
 
     final serverNow = DateTime.tryParse(rawNow);
