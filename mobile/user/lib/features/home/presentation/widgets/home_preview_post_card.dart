@@ -251,6 +251,9 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeInCubic,
       child: Scaffold(
+        key: ValueKey<String>(
+          'home-post-detail-screen-${widget.post.username}',
+        ),
         backgroundColor: Colors.transparent,
         body: SafeArea(
           child: Column(
