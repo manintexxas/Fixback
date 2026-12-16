@@ -28,7 +28,8 @@ class _AppShellState extends State<AppShell> {
 
   int _selectedIndex = _homeIndex;
   final ValueNotifier<int> _homeComposerRequest = ValueNotifier<int>(0);
-  final ValueNotifier<bool> _homePostDetailExpanded = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> _homePostDetailExpanded =
+      ValueNotifier<bool>(false);
   bool _hasUnreadActivity = activityPreviewNotifications.any(
     (notification) => notification.isUnread,
   );

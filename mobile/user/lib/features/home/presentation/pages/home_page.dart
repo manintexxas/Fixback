@@ -457,6 +457,7 @@ class _HomePageState extends State<HomePage>
         _profileCheckpointWasExpanded = false;
         _profileOriginPost = null;
       });
+      _setPostDetailExpanded(_activePost != null);
     } finally {
       _isProfileClosing = false;
     }

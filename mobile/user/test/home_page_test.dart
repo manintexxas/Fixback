@@ -486,7 +486,8 @@ void main() {
     tester,
   ) async {
     _setPhoneViewport(tester);
-    await _pumpHome(tester);
+    final postDetailExpanded = ValueNotifier<bool>(false);
+    await _pumpHome(tester, postDetailExpanded: postDetailExpanded);
 
     final username = find.text('mayaputri').first;
     await tester.ensureVisible(username);
@@ -506,6 +507,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('POST DETAIL'), findsOneWidget);
+    expect(postDetailExpanded.value, isTrue);
     expect(
       find.byKey(_postKey('home-post-detail-screen')),
       findsOneWidget,
@@ -516,11 +518,16 @@ void main() {
 
     expect(find.text('Post History'), findsOneWidget);
     expect(find.text('See Profile'), findsNothing);
+    expect(postDetailExpanded.value, isTrue);
 
     await tester.tap(
       find.byKey(const ValueKey('home-profile-close')),
     );
     await tester.pumpAndSettle();
+    expect(postDetailExpanded.value, isFalse);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    postDetailExpanded.dispose();
   });
 
   testWidgets('Close from a history post exits exploration directly to Home', (
