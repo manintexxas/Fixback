@@ -127,7 +127,7 @@ class _ProfileStatisticCard extends StatelessWidget {
 
     return Container(
       key: ValueKey<String>(
-        'profile-stat-' + definition.label.toLowerCase(),
+        'profile-stat-${definition.label.toLowerCase()}',
       ),
       padding: EdgeInsets.symmetric(
         horizontal: compact ? FixbackSizes.space1 : FixbackSizes.space2,
