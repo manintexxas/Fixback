@@ -163,6 +163,14 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
               ),
               child: Row(
                 children: [
+                  Text(
+                    'POST DETAIL',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: fixback.textSecondary,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
                   const Spacer(),
                   AppIconActionButton(
                     key: ValueKey<String>(
