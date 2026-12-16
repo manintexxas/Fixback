@@ -27,24 +27,28 @@ class ProfileStatisticsRow extends StatelessWidget {
         label: 'Posts',
         color: theme.colorScheme.primary,
         snapshot: statistics.posts,
+        showTrend: statistics.isSeasonComparisonVisible,
       ),
       _ProfileStatisticDefinition(
         icon: Icons.volunteer_activism_outlined,
         label: 'Contrib.',
         color: fixback.success,
         snapshot: statistics.contributions,
+        showTrend: statistics.isSeasonComparisonVisible,
       ),
       _ProfileStatisticDefinition(
         icon: Icons.groups_rounded,
         label: 'Connections',
         color: theme.colorScheme.primary,
         snapshot: statistics.connections,
+        showTrend: statistics.isSeasonComparisonVisible,
       ),
       _ProfileStatisticDefinition(
         icon: Icons.verified_outlined,
         label: 'Impact',
         color: fixback.info,
         snapshot: statistics.impact,
+        showTrend: statistics.isSeasonComparisonVisible,
       ),
     ];
 
@@ -75,12 +79,14 @@ class _ProfileStatisticDefinition {
     required this.label,
     required this.color,
     required this.snapshot,
+    required this.showTrend,
   });
 
   final IconData icon;
   final String label;
   final Color color;
   final ProfileStatisticSnapshot snapshot;
+  final bool showTrend;
 }
 
 class _ProfileStatisticCard extends StatelessWidget {
@@ -148,32 +154,33 @@ class _ProfileStatisticCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: FixbackSizes.space1),
-              Flexible(
-                child: FittedBox(
-                  alignment: Alignment.centerRight,
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        trendIcon,
-                        size: compact ? 9 : 11,
-                        color: trendColor,
-                      ),
-                      const SizedBox(width: 2),
-                      Text(
-                        definition.snapshot.indicatorLabel,
-                        maxLines: 1,
-                        style: theme.textTheme.labelSmall?.copyWith(
+              if (definition.showTrend)
+                Flexible(
+                  child: FittedBox(
+                    alignment: Alignment.centerRight,
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          trendIcon,
+                          size: compact ? 9 : 11,
                           color: trendColor,
-                          fontSize: compact ? 7 : 8,
-                          fontWeight: FontWeight.w800,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 2),
+                        Text(
+                          definition.snapshot.indicatorLabel,
+                          maxLines: 1,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: trendColor,
+                            fontSize: compact ? 7 : 8,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
           const Spacer(),
