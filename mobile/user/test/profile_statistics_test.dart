@@ -7,8 +7,7 @@ void main() {
     test('uses NEW when the previous-month baseline is zero', () {
       const snapshot = ProfileStatisticSnapshot(
         totalCount: 10,
-        currentMonthCount: 10,
-        previousMonthCount: 0,
+        baselineCount: 0,
       );
 
       expect(snapshot.trend, ProfileStatisticTrend.newActivity);
@@ -18,9 +17,8 @@ void main() {
 
     test('reports an increase against the previous-month baseline', () {
       const snapshot = ProfileStatisticSnapshot(
-        totalCount: 25,
-        currentMonthCount: 15,
-        previousMonthCount: 10,
+        totalCount: 15,
+        baselineCount: 10,
       );
 
       expect(snapshot.trend, ProfileStatisticTrend.up);
@@ -30,9 +28,8 @@ void main() {
 
     test('reports neutral when both months have equal activity', () {
       const snapshot = ProfileStatisticSnapshot(
-        totalCount: 40,
-        currentMonthCount: 8,
-        previousMonthCount: 8,
+        totalCount: 18,
+        baselineCount: 18,
       );
 
       expect(snapshot.trend, ProfileStatisticTrend.neutral);
@@ -42,9 +39,8 @@ void main() {
 
     test('reports a decrease against the previous-month baseline', () {
       const snapshot = ProfileStatisticSnapshot(
-        totalCount: 40,
-        currentMonthCount: 5,
-        previousMonthCount: 10,
+        totalCount: 5,
+        baselineCount: 10,
       );
 
       expect(snapshot.trend, ProfileStatisticTrend.down);
@@ -54,9 +50,8 @@ void main() {
 
     test('reports zero activity as a full decrease when baseline is nonzero', () {
       const snapshot = ProfileStatisticSnapshot(
-        totalCount: 50,
-        currentMonthCount: 0,
-        previousMonthCount: 10,
+        totalCount: 0,
+        baselineCount: 10,
       );
 
       expect(snapshot.trend, ProfileStatisticTrend.down);
@@ -75,8 +70,7 @@ void main() {
     test('uses neutral when both the new month and baseline are zero', () {
       const snapshot = ProfileStatisticSnapshot(
         totalCount: 0,
-        currentMonthCount: 0,
-        previousMonthCount: 0,
+        baselineCount: 0,
       );
 
       expect(snapshot.trend, ProfileStatisticTrend.neutral);
