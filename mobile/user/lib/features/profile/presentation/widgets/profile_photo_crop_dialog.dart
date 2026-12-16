@@ -344,7 +344,7 @@ class _ProfilePhotoCropDialogState extends State<ProfilePhotoCropDialog> {
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: _errorMessage == null
                       ? colors.textSecondary
-                      : colors.danger,
+                      : theme.colorScheme.error,
                 ),
               ),
               const SizedBox(height: FixbackSizes.space3),
