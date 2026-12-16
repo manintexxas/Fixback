@@ -694,9 +694,10 @@ class ProfilePhotoCooldownCountdown extends StatefulWidget {
 
 class _ProfilePhotoCooldownCountdownState
     extends State<ProfilePhotoCooldownCountdown> {
+  static const int _secondsPerHour = 60 * 60;
+
   Timer? _timer;
   late Stopwatch _elapsedSinceSync;
-
   int _remainingHours = 0;
 
   @override
@@ -729,121 +730,15 @@ class _ProfilePhotoCooldownCountdownState
       return;
     }
 
-    // Continue from the server timestamp rather than trusting the device
-    // wall clock. Round up so zero is never shown before the server deadline.
-    final elapsed = _elapsedSinceSync.elapsed;
-    final estimatedServerNow = widget.cooldown.serverNow.add(elapsed);
-    final remaining = deadline.difference(estimatedServerNow);
-    _remainingHours = remaining <= Duration.zero
-        ? 0
-        : (remaining.inSeconds + Duration.secondsPerHour - 1) ~/
-              Duration.secondsPerHour;
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = FixbackColors.of(context);
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
-
-    if (_remainingHours <= 0) {
-      return Text(
-        'Available now',
-        style: theme.textTheme.labelLarge?.copyWith(
-          color: colors.success,
-          fontWeight: FontWeight.w700,
-        ),
-      );
-    }
-
-    final days = _remainingHours ~/ 24;
-    final hours = _remainingHours % 24;
-    final display = '${days.toString().padLeft(2, '0')}:${hours.toString().padLeft(2, '0')}';
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: FixbackSizes.space3,
-        vertical: FixbackSizes.space3,
-      ),
-      decoration: BoxDecoration(
-        color: colors.warningContainer,
-        borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            'Remaining',
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: colors.textSecondary,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          _RollingTimeValue(
-            value: display,
-            color: colors.warning,
-            duration: disableAnimations
-                ? Duration.zero
-                : const Duration(milliseconds: 180),
-          ),
-        ],
-      ),
+    // Use the server timestamp as the baseline, not the device wall clock.
+    // Round up so the UI never reaches zero before the server deadline.
+    final estimatedServerNow = widget.cooldown.serverNow.add(
+      _elapsedSinceSync.elapsed,
     );
-  }
-}
-
-class _ProfilePhotoCooldownCountdownState
-    extends State<ProfilePhotoCooldownCountdown> {
-  Timer? _timer;
-  late Stopwatch _elapsedSinceSync;
-
-  int _remainingHours = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _elapsedSinceSync = Stopwatch()..start();
-    _updateRemaining();
-    _timer = Timer.periodic(const Duration(minutes: 1), (_) {
-      if (!mounted) return;
-      setState(_updateRemaining);
-    });
-  }
-
-  @override
-  void didUpdateWidget(covariant ProfilePhotoCooldownCountdown oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.cooldown.serverNow != widget.cooldown.serverNow ||
-        oldWidget.cooldown.nextAvailableAt != widget.cooldown.nextAvailableAt) {
-      _elapsedSinceSync
-        ..reset()
-        ..start();
-      _updateRemaining();
-    }
-  }
-
-  void _updateRemaining() {
-    final deadline = widget.cooldown.nextAvailableAt;
-    if (deadline == null) {
-      _remainingHours = 0;
-      return;
-    }
-
-    // Continue from the server timestamp rather than trusting the device
-    // wall clock. Round up so zero is never shown before the server deadline.
-    final elapsed = _elapsedSinceSync.elapsed;
-    final estimatedServerNow = widget.cooldown.serverNow.add(elapsed);
     final remaining = deadline.difference(estimatedServerNow);
     _remainingHours = remaining <= Duration.zero
         ? 0
-        : (remaining.inSeconds + Duration.secondsPerHour - 1) ~/
-              Duration.secondsPerHour;
+        : (remaining.inSeconds + _secondsPerHour - 1) ~/ _secondsPerHour;
   }
 
   @override
@@ -904,7 +799,7 @@ class _ProfilePhotoCooldownCountdownState
               _RollingTimeValue(
                 value: days,
                 unit: 'days',
-                color: colors.warning,
+                numberColor: colors.warning,
                 unitColor: colors.textSecondary,
                 duration: animationDuration,
               ),
@@ -920,7 +815,7 @@ class _ProfilePhotoCooldownCountdownState
               _RollingTimeValue(
                 value: hours,
                 unit: 'hours',
-                color: colors.warning,
+                numberColor: colors.warning,
                 unitColor: colors.textSecondary,
                 duration: animationDuration,
               ),
@@ -936,14 +831,14 @@ class _RollingTimeValue extends StatelessWidget {
   const _RollingTimeValue({
     required this.value,
     required this.unit,
-    required this.color,
+    required this.numberColor,
     required this.unitColor,
     required this.duration,
   });
 
   final int value;
   final String unit;
-  final Color color;
+  final Color numberColor;
   final Color unitColor;
   final Duration duration;
 
@@ -952,7 +847,7 @@ class _RollingTimeValue extends StatelessWidget {
     final theme = Theme.of(context);
     final display = value.toString().padLeft(2, '0');
     final numberStyle = theme.textTheme.titleMedium?.copyWith(
-      color: color,
+      color: numberColor,
       fontWeight: FontWeight.w800,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
