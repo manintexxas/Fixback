@@ -6,7 +6,7 @@ import 'package:user/features/home/presentation/pages/home_page.dart';
 const _firstPostUsername = '@mayaputri';
 
 ValueKey<String> _postKey(String name) =>
-    ValueKey<String>(name + '-' + _firstPostUsername);
+    ValueKey<String>('$name-$_firstPostUsername');
 
 void _setPhoneViewport(WidgetTester tester) {
   tester.view.physicalSize = const Size(390, 844);
