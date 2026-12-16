@@ -59,9 +59,7 @@ class _HomePageState extends State<HomePage> {
     if (request == _lastComposerRequest) return;
     _lastComposerRequest = request;
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _showPhotoSourcePopover();
-    });
+    if (mounted) _showPhotoSourcePopover();
   }
 
   @override
