@@ -3,6 +3,7 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/app/shell/widgets/app_menu_header.dart';
 import 'package:user/app/shell/widgets/app_user_avatar.dart';
+import 'package:user/features/home/presentation/widgets/home_post_composer_card.dart';
 import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 
 class ProfilePage extends StatelessWidget {
@@ -400,57 +401,11 @@ class _EmptyPostHistory extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fixback = FixbackColors.of(context);
-
-    return Container(
+    return HomePostComposerCard(
       key: const ValueKey('profile-empty-post-history'),
-      width: double.infinity,
-      constraints: const BoxConstraints(minHeight: 164),
-      padding: const EdgeInsets.symmetric(
-        horizontal: FixbackSizes.space4,
-        vertical: FixbackSizes.space4,
-      ),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        border: Border.all(color: fixback.borderSubtle),
-        borderRadius: BorderRadius.circular(FixbackSizes.cardRadius),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'What do you want to share?',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: FixbackSizes.space4),
-          InkWell(
-            key: const ValueKey('profile-open-home-composer'),
-            onTap: onCreatePostTap,
-            customBorder: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(FixbackSizes.radiusLarge),
-            ),
-            child: Container(
-              width: 58,
-              height: 58,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: fixback.surfaceContainer,
-                borderRadius: BorderRadius.circular(FixbackSizes.radiusLarge),
-                border: Border.all(color: fixback.borderSubtle),
-              ),
-              child: Icon(
-                Icons.add_rounded,
-                size: 32,
-                color: theme.colorScheme.onSurface,
-              ),
-            ),
-          ),
-        ],
-      ),
+      addButtonKey: const ValueKey('profile-open-home-composer'),
+      onAddTap: onCreatePostTap,
+      isBusy: false,
     );
   }
 }
