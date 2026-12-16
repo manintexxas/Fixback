@@ -18,7 +18,7 @@ type experienceService interface {
 	FindSnapshot(context.Context, string) (domainExperience.Snapshot, error)
 	ListNotifications(context.Context, string, int) ([]domainExperience.Notification, error)
 	CreateFixtureRun(context.Context, string, string) (string, error)
-	SetLevelFixture(context.Context, string, string, int64) (domainExperience.LevelFixtureResult, error)
+	SetLevelFixture(context.Context, string, string, int64, int64) (domainExperience.LevelFixtureResult, error)
 	CleanupFixtureRun(context.Context, string, string) error
 	AwardPhotoPost(context.Context, string, string, bool, string, string) ([]domainExperience.RewardResult, error)
 	AwardConnectPoint(context.Context, string, string, bool, string, string) ([]domainExperience.RewardResult, error)
@@ -123,6 +123,7 @@ func (h *ExperienceHandler) fixtureMapContributor(c *gin.Context) {
 
 type setLevelFixtureRequest struct {
 	TargetLevel int64 `json:"target_level" binding:"required,min=1,max=100"`
+	ProgressEXP int64 `json:"progress_exp" binding:"gte=0"`
 }
 
 func (h *ExperienceHandler) setLevelFixture(c *gin.Context) {
@@ -132,7 +133,7 @@ func (h *ExperienceHandler) setLevelFixture(c *gin.Context) {
 	if err := c.ShouldBindJSON(&request); err != nil { c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"}); return }
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	defer cancel()
-	result, err := h.service.SetLevelFixture(ctx, c.Param("runID"), principal.UserID, request.TargetLevel)
+	result, err := h.service.SetLevelFixture(ctx, c.Param("runID"), principal.UserID, request.TargetLevel, request.ProgressEXP)
 	if err != nil { h.fail(c, ctx, "experience.fixture.set_level_failed", err); return }
 	c.JSON(http.StatusOK, gin.H{"data": result})
 }
