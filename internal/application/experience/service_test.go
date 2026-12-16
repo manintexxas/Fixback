@@ -63,16 +63,28 @@ func TestServiceFixturesNamespaceSyntheticSourceKeys(t *testing.T) {
 	if repo.fixtureOwnerID != "owner-id" { t.Fatalf("fixture owner = %q", repo.fixtureOwnerID) }
 }
 
-func TestServiceSetLevelFixtureUsesCumulativeThreshold(t *testing.T) {
+func TestServiceSetLevelFixtureSupportsProgressWithoutCrossingLevel(t *testing.T) {
 	repo := &repositoryStub{}
 	service, err := NewServiceWithClock(repo, time.Now)
 	if err != nil { t.Fatal(err) }
-	result, err := service.SetLevelFixture(context.Background(), "fixture-run", "owner", 100)
+
+	result, err := service.SetLevelFixture(context.Background(), "fixture-run", "owner", 100, 500)
 	if err != nil { t.Fatal(err) }
-	if result.Level != 100 || result.TotalEXP != 49500 || result.FixtureRunID != "fixture-run" {
-		t.Fatalf("fixture result = %+v, want Level 100 / 49,500 EXP", result)
+	if result.Level != 100 || result.TotalEXP != 50000 || result.ProgressEXP != 500 ||
+		result.RequiredEXP != 1000 || result.NextLevelTotalEXP != 50500 || result.FixtureRunID != "fixture-run" {
+		t.Fatalf("fixture result = %+v, want Level 100 / 50,000 EXP / 500 of 1,000 progress", result)
 	}
-	if _, err := service.SetLevelFixture(context.Background(), "fixture-run", "owner", 101); err != domainExperience.ErrInvalidLevel {
+
+	zeroProgress, err := service.SetLevelFixture(context.Background(), "fixture-run", "owner", 100, 0)
+	if err != nil { t.Fatal(err) }
+	if zeroProgress.TotalEXP != 49500 || zeroProgress.ProgressEXP != 0 {
+		t.Fatalf("default progress result = %+v, want exactly 49,500 EXP and zero progress", zeroProgress)
+	}
+
+	if _, err := service.SetLevelFixture(context.Background(), "fixture-run", "owner", 100, 1000); err != domainExperience.ErrInvalidLevel {
+		t.Fatalf("progress crossing next level error = %v, want ErrInvalidLevel", err)
+	}
+	if _, err := service.SetLevelFixture(context.Background(), "fixture-run", "owner", 101, 0); err != domainExperience.ErrInvalidLevel {
 		t.Fatalf("Level 101 error = %v, want ErrInvalidLevel", err)
 	}
 }
