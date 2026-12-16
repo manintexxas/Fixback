@@ -482,63 +482,15 @@ void main() {
     );
   });
 
-  testWidgets('Profile post history opens its post and Back restores profile', (
-    tester,
-  ) async {
-    _setPhoneViewport(tester);
-    final postDetailExpanded = ValueNotifier<bool>(false);
-    await _pumpHome(tester, postDetailExpanded: postDetailExpanded);
-
-    final username = find.text('mayaputri').first;
-    await tester.ensureVisible(username);
-    await tester.tap(username);
-    await tester.pumpAndSettle();
-
-    await tester.tap(
-      find.byKey(const ValueKey('home-profile-see-profile')),
-    );
-    await tester.pumpAndSettle();
-
-    final historyPost = find.text(
-      'Damaged pedestrian walkway near the market',
-    ).last;
-    await tester.ensureVisible(historyPost);
-    await tester.tap(historyPost);
-    await tester.pumpAndSettle();
-
-    expect(find.text('POST DETAIL'), findsOneWidget);
-    expect(postDetailExpanded.value, isTrue);
-    expect(
-      find.byKey(_postKey('home-post-detail-screen')),
-      findsOneWidget,
-    );
-
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-
-    expect(find.text('Post History'), findsOneWidget);
-    expect(find.text('See Profile'), findsNothing);
-    expect(postDetailExpanded.value, isTrue);
-
-    await tester.tap(
-      find.byKey(const ValueKey('home-profile-close')),
-    );
-    await tester.pumpAndSettle();
-    expect(postDetailExpanded.value, isFalse);
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    postDetailExpanded.dispose();
-  });
-
   testWidgets(
-    'Profile opened from a history post preserves Post Detail and comments',
+    'Profile history stays read-only and commenter profile keeps comments available',
     (tester) async {
       _setPhoneViewport(tester);
       await _pumpHome(tester);
 
-      final username = find.text('mayaputri').first;
-      await tester.ensureVisible(username);
-      await tester.tap(username);
+      final feedUsername = find.text('mayaputri').first;
+      await tester.ensureVisible(feedUsername);
+      await tester.tap(feedUsername);
       await tester.pumpAndSettle();
 
       await tester.tap(
@@ -546,125 +498,85 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final historyPost = find.text(
-        'Damaged pedestrian walkway near the market',
-      ).last;
-      await tester.ensureVisible(historyPost);
-      await tester.tap(historyPost);
-      await tester.pumpAndSettle();
-
-      expect(find.text('POST DETAIL'), findsOneWidget);
-
-      final historyAuthor = find.text('mayaputri').last;
-      await tester.tap(historyAuthor);
-      await tester.pumpAndSettle();
-
-      final authorProfile = find.byKey(
-        const ValueKey('home-profile-modal-mayaputri'),
-      );
-      expect(authorProfile, findsOneWidget);
-      expect(find.text('POST DETAIL'), findsOneWidget);
-
-      await tester.tap(
-        find.descendant(
-          of: authorProfile,
-          matching: find.byKey(const ValueKey('home-profile-close')),
+      final historyCard = find.byKey(
+        const ValueKey(
+          'home-profile-history-Damaged pedestrian walkway near the market',
         ),
       );
+      expect(historyCard, findsOneWidget);
+      expect(
+        find.descendant(of: historyCard, matching: find.byType(InkWell)),
+        findsNothing,
+      );
+
+      await tester.tap(historyCard);
+      await tester.pumpAndSettle();
+      expect(find.text('Post History'), findsOneWidget);
+      expect(find.text('POST DETAIL'), findsNothing);
+
+      await tester.tap(
+        find.byKey(const ValueKey('home-profile-close')),
+      );
       await tester.pumpAndSettle();
 
-      expect(authorProfile, findsNothing);
-      expect(find.text('POST DETAIL'), findsOneWidget);
+      final expandButton = find.byKey(_postKey('home-post-expand-button'));
+      await tester.ensureVisible(expandButton);
+      await tester.tap(expandButton);
+      await tester.pumpAndSettle();
 
-      final commentAuthor = find.byKey(
-        const ValueKey('home-comment-username-rinasari'),
-      );
-      await tester.ensureVisible(commentAuthor);
-      await tester.tap(commentAuthor);
+      final commenter = find.byKey(
+        _postKey('home-comment-username-rinasari'),
+      ).last;
+      await tester.ensureVisible(commenter);
+      await tester.tap(commenter);
       await tester.pumpAndSettle();
 
       final commenterProfile = find.byKey(
         const ValueKey('home-profile-modal-rinasari'),
       );
       expect(commenterProfile, findsOneWidget);
-      expect(find.text('POST DETAIL'), findsOneWidget);
-      expect(find.text('Comments'), findsOneWidget);
-
       await tester.tap(
-        find.descendant(
-          of: commenterProfile,
-          matching: find.byKey(const ValueKey('home-profile-close')),
-        ),
+        find.byKey(const ValueKey('home-profile-see-profile')),
       );
       await tester.pumpAndSettle();
 
-      expect(commenterProfile, findsNothing);
-      expect(find.text('POST DETAIL'), findsOneWidget);
-      expect(find.text('Comments'), findsOneWidget);
+      expect(find.text('Post History'), findsOneWidget);
+      final commenterHistory = find.byKey(
+        const ValueKey(
+          'home-profile-history-Loose paving blocks near the market entrance',
+        ),
+      );
+      expect(commenterHistory, findsOneWidget);
+      expect(
+        find.descendant(
+          of: commenterHistory,
+          matching: find.byType(InkWell),
+        ),
+        findsNothing,
+      );
 
+      await tester.tap(
+        find.byKey(const ValueKey('home-profile-close')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(_postKey('home-post-detail-screen')),
+        findsOneWidget,
+      );
       final commentInput = find.byKey(_postKey('home-post-comment-input'));
       await tester.ensureVisible(commentInput);
-      await tester.enterText(commentInput, 'Comment layer remains interactive');
+      await tester.enterText(commentInput, 'Comments are still interactive');
       await tester.tap(find.byKey(_postKey('home-post-send-comment')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Comment layer remains interactive'), findsOneWidget);
-      expect(find.text('POST DETAIL'), findsOneWidget);
-
-      await tester.tap(
-        find.byKey(
-          const ValueKey('home-post-detail-close-mayaputri'),
-        ),
+      expect(find.text('Comments are still interactive'), findsOneWidget);
+      expect(
+        find.byKey(_postKey('home-post-detail-screen')),
+        findsOneWidget,
       );
-      await tester.pumpAndSettle();
-
-      expect(find.text('POST DETAIL'), findsNothing);
     },
   );
-
-  testWidgets('Close from a history post exits exploration directly to Home', (
-    tester,
-  ) async {
-    _setPhoneViewport(tester);
-    await _pumpHome(tester);
-
-    final username = find.text('mayaputri').first;
-    await tester.ensureVisible(username);
-    await tester.tap(username);
-    await tester.pumpAndSettle();
-
-    await tester.tap(
-      find.byKey(const ValueKey('home-profile-see-profile')),
-    );
-    await tester.pumpAndSettle();
-
-    final historyPost = find.text(
-      'Damaged pedestrian walkway near the market',
-    ).last;
-    await tester.ensureVisible(historyPost);
-    await tester.tap(historyPost);
-    await tester.pumpAndSettle();
-
-    expect(find.text('POST DETAIL'), findsOneWidget);
-    await tester.tap(
-      find.byKey(
-        const ValueKey('home-post-detail-close-mayaputri'),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(
-      find.byKey(
-        const ValueKey('home-profile-modal-mayaputri'),
-      ),
-      findsNothing,
-    );
-    expect(
-      find.byKey(_postKey('home-post-card')),
-      findsOneWidget,
-    );
-    expect(find.text('Home'), findsOneWidget);
-  });
 
   testWidgets('Expanded profile X closes the modal instead of collapsing it', (
     tester,
@@ -728,150 +640,6 @@ void main() {
       find.byKey(const ValueKey('home-profile-close')),
     );
     await tester.pumpAndSettle();
-  });
-
-  testWidgets('Commenter history post opens and Back restores the origin post', (
-    tester,
-  ) async {
-    _setPhoneViewport(tester);
-    await _pumpHome(tester);
-
-    final expandButton = find.byKey(_postKey('home-post-expand-button'));
-    await tester.ensureVisible(expandButton);
-    await tester.tap(expandButton);
-    await tester.pumpAndSettle();
-
-    final seeAll = find.byKey(_postKey('home-see-all-comments'));
-    await tester.ensureVisible(seeAll);
-    await tester.tap(seeAll);
-    await tester.pumpAndSettle();
-
-    final commentUsername = find.descendant(
-      of: find.byKey(const ValueKey('home-comments-list')),
-      matching: find.byKey(
-        const ValueKey('home-comment-username-dimaspratama'),
-      ),
-    ).first;
-    await tester.ensureVisible(commentUsername);
-    await tester.tap(commentUsername);
-    await tester.pump(const Duration(milliseconds: 360));
-    await tester.pumpAndSettle();
-
-    await tester.tap(
-      find.byKey(const ValueKey('home-profile-see-profile')),
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Post History'), findsOneWidget);
-
-    final historyPost = find.text('Streetlight outage near the school').last;
-    await tester.ensureVisible(historyPost);
-    await tester.tap(historyPost);
-    await tester.pumpAndSettle();
-
-    expect(find.text('POST DETAIL'), findsOneWidget);
-    expect(
-      find.byKey(
-        const ValueKey('home-post-detail-screen-dimaspratama'),
-      ),
-      findsOneWidget,
-    );
-
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-
-    expect(find.text('Post History'), findsOneWidget);
-    expect(
-      find.byKey(
-        const ValueKey('home-post-detail-screen-mayaputri'),
-      ),
-      findsOneWidget,
-    );
-
-    await tester.tap(
-      find.byKey(const ValueKey('home-profile-close')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(
-      find.byKey(
-        const ValueKey('home-post-detail-screen-mayaputri'),
-      ),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('Close from commenter history post returns to Home', (
-    tester,
-  ) async {
-    _setPhoneViewport(tester);
-    final postDetailExpanded = ValueNotifier<bool>(false);
-    await _pumpHome(tester, postDetailExpanded: postDetailExpanded);
-
-    final expandButton = find.byKey(_postKey('home-post-expand-button'));
-    await tester.ensureVisible(expandButton);
-    await tester.tap(expandButton);
-    await tester.pumpAndSettle();
-    expect(postDetailExpanded.value, isTrue);
-
-    final seeAll = find.byKey(_postKey('home-see-all-comments'));
-    await tester.ensureVisible(seeAll);
-    await tester.tap(seeAll);
-    await tester.pumpAndSettle();
-
-    final commentUsername = find.descendant(
-      of: find.byKey(const ValueKey('home-comments-list')),
-      matching: find.byKey(
-        const ValueKey('home-comment-username-dimaspratama'),
-      ),
-    ).first;
-    await tester.ensureVisible(commentUsername);
-    await tester.tap(commentUsername);
-    await tester.pump(const Duration(milliseconds: 360));
-    await tester.pumpAndSettle();
-
-    await tester.tap(
-      find.byKey(const ValueKey('home-profile-see-profile')),
-    );
-    await tester.pumpAndSettle();
-
-    final historyPost = find.text('Streetlight outage near the school').last;
-    await tester.ensureVisible(historyPost);
-    await tester.tap(historyPost);
-    await tester.pumpAndSettle();
-
-    expect(find.text('POST DETAIL'), findsOneWidget);
-    expect(postDetailExpanded.value, isTrue);
-
-    await tester.tap(
-      find.byKey(
-        const ValueKey('home-post-detail-close-dimaspratama'),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(
-      find.byKey(
-        const ValueKey('home-profile-modal-dimaspratama'),
-      ),
-      findsNothing,
-    );
-    expect(
-      find.byKey(
-        const ValueKey('home-post-detail-screen-dimaspratama'),
-      ),
-      findsNothing,
-    );
-    expect(
-      find.byKey(
-        const ValueKey('home-post-detail-screen-mayaputri'),
-      ),
-      findsNothing,
-    );
-    expect(find.byKey(_postKey('home-post-card')), findsOneWidget);
-    expect(postDetailExpanded.value, isFalse);
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    postDetailExpanded.dispose();
   });
 
   testWidgets('Root profile overlay blocks taps on the navigation dock', (
