@@ -291,12 +291,21 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
       level,
       theme.brightness,
     );
+    final levelAccent = FixbackLevelBadgeTokens.accentColor(
+      level,
+      theme.brightness,
+    );
     final foreground = FixbackLevelBadgeTokens.foregroundColor(
       theme.brightness,
     );
     final colors = FixbackColors.of(context);
-    // The Level tier is carried by the panel fill, not a vivid outline.
-    final panelSurface = levelFill;
+    // Keep the panel surface subdued. Tier identity comes from the accent
+    // outline, text, and progress fill rather than a saturated panel fill.
+    final panelSurface = Color.lerp(
+      theme.colorScheme.surface,
+      levelFill,
+      theme.brightness == Brightness.dark ? 0.18 : 0.12,
+    )!;
 
     return Container(
       key: const ValueKey('profile-level-inner-border'),
@@ -310,10 +319,7 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
       decoration: BoxDecoration(
         color: panelSurface,
         borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
-        border: Border.all(
-          color: colors.borderSubtle.withValues(alpha: 0.64),
-          width: 0.7,
-        ),
+        border: Border.all(color: levelAccent, width: 0.9),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -323,7 +329,7 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
             'LEVEL',
             textAlign: TextAlign.center,
             style: theme.textTheme.labelSmall?.copyWith(
-              color: foreground.withValues(alpha: 0.72),
+              color: levelAccent,
               fontSize: widget.compact ? 7.5 : 8,
               fontWeight: FontWeight.w600,
               letterSpacing: 0.4,
@@ -335,7 +341,7 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
             key: const ValueKey('profile-level-number'),
             textAlign: TextAlign.center,
             style: theme.textTheme.headlineSmall?.copyWith(
-              color: foreground,
+              color: levelAccent,
               fontWeight: FontWeight.w700,
               fontSize: widget.showProgress ? 19 : 17,
               height: 1,
@@ -346,8 +352,12 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
             const SizedBox(height: FixbackSizes.space1),
             _buildProgressBar(
               context,
-              baseColor: Color.lerp(levelFill, foreground, 0.28)!,
-              rewardColor: Color.lerp(levelFill, foreground, 0.58)!,
+              baseColor: levelAccent,
+              rewardColor: Color.lerp(
+                levelAccent,
+                foreground,
+                theme.brightness == Brightness.light ? 0.24 : 0.22,
+              )!,
               emptyColor: colors.borderSubtle.withValues(alpha: 0.52),
             ),
             const SizedBox(height: FixbackSizes.space1),
@@ -358,7 +368,7 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
                 key: const ValueKey('profile-level-exp-total'),
                 maxLines: 1,
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.textSecondary,
+                  color: levelAccent.withValues(alpha: 0.9),
                   fontSize: 7.5,
                   fontWeight: FontWeight.w500,
                   fontFeatures: const [FontFeature.tabularFigures()],
