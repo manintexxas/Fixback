@@ -703,6 +703,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
         _CommentComposer(
           key: _commentInputKey,
           inputKey: ValueKey<String>('home-post-comment-input-' + widget.post.username),
+          sendButtonKey: ValueKey<String>('home-post-send-comment-' + widget.post.username),
           controller: _commentController,
           focusNode: _commentFocusNode,
           onSend: () => _addComment(_commentController.text),
@@ -897,12 +898,14 @@ class _CommentComposer extends StatelessWidget {
   const _CommentComposer({
     super.key,
     this.inputKey,
+    this.sendButtonKey,
     required this.controller,
     required this.focusNode,
     required this.onSend,
   });
 
   final Key? inputKey;
+  final Key? sendButtonKey;
   final TextEditingController controller;
   final FocusNode focusNode;
   final VoidCallback onSend;
@@ -970,6 +973,7 @@ class _CommentComposer extends StatelessWidget {
           width: 72,
           height: 44,
           child: FilledButton(
+            key: sendButtonKey,
             onPressed: onSend,
             style: FilledButton.styleFrom(
               padding: EdgeInsets.zero,
