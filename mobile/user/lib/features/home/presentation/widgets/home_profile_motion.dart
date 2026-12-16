@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/app/shell/widgets/app_user_avatar.dart';
 import 'package:user/features/home/presentation/models/home_profile_preview.dart';
-import 'package:user/features/profile/presentation/models/profile_statistics.dart';
+import 'package:user/features/profile/presentation/widgets/profile_statistics_row.dart';
 
 typedef HomeProfileHistoryOpenCallback = void Function(
   HomeProfileHistoryItem item,
@@ -290,7 +290,7 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
         final progress = Curves.easeInOutCubic.transform(
           _containerController.value,
         );
-        final heightFactor = lerpDouble(0.42, 0.50, progress)!;
+        final heightFactor = lerpDouble(0.42, 0.70, progress)!;
 
         return Material(
           key: const ValueKey('home-profile-sheet-surface'),
@@ -324,8 +324,8 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
                     behavior: HitTestBehavior.opaque,
                     onVerticalDragEnd: (details) {
                       final velocity = details.primaryVelocity ?? 0;
-                      if (velocity > 360) {
-                        _handleBack();
+                      if (velocity > 360 && _isExpanded) {
+                        _changeProfileExtent(expand: false);
                       } else if (velocity < -360 && !_isExpanded) {
                         _changeProfileExtent(expand: true);
                       }
@@ -352,7 +352,7 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
                     key: const ValueKey('home-profile-close'),
                     tooltip: 'Close profile',
                     padding: EdgeInsets.zero,
-                    onPressed: _handleBack,
+                    onPressed: widget.onBack,
                     icon: const Icon(Icons.close_rounded, size: 20),
                   ),
                 ),
@@ -378,8 +378,10 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
                   children: [
                     _ProfileIdentityStrip(profile: widget.profile),
                     const SizedBox(height: FixbackSizes.space3),
-                    _ProfileStatisticsStrip(
+                    ProfileStatisticsRow(
                       statistics: widget.profile.statistics,
+                      compact: true,
+                      listKey: const ValueKey('home-profile-statistics-list'),
                     ),
                     const SizedBox(height: FixbackSizes.space3),
                     Row(
@@ -553,152 +555,6 @@ class _ProfileIdentityStrip extends StatelessWidget {
   }
 }
 
-class _ProfileStatisticsStrip extends StatelessWidget {
-  const _ProfileStatisticsStrip({required this.statistics});
-
-  final ProfileStatistics statistics;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fixback = FixbackColors.of(context);
-    final metrics = <_ProfileMetricData>[
-      _ProfileMetricData(
-        label: 'Posts',
-        snapshot: statistics.posts,
-        icon: Icons.article_outlined,
-        color: theme.colorScheme.primary,
-      ),
-      _ProfileMetricData(
-        label: 'Contrib.',
-        snapshot: statistics.contributions,
-        icon: Icons.volunteer_activism_outlined,
-        color: fixback.success,
-      ),
-      _ProfileMetricData(
-        label: 'Connections',
-        snapshot: statistics.connections,
-        icon: Icons.groups_rounded,
-        color: theme.colorScheme.secondary,
-      ),
-      _ProfileMetricData(
-        label: 'Impact',
-        snapshot: statistics.impact,
-        icon: Icons.insights_rounded,
-        color: fixback.warning,
-      ),
-    ];
-
-    return Row(
-      children: [
-        for (var index = 0; index < metrics.length; index++) ...[
-          if (index > 0) const SizedBox(width: FixbackSizes.space1),
-          Expanded(
-            child: _ProfileMetricCard(data: metrics[index]),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _ProfileMetricData {
-  const _ProfileMetricData({
-    required this.label,
-    required this.snapshot,
-    required this.icon,
-    required this.color,
-  });
-
-  final String label;
-  final ProfileStatisticSnapshot snapshot;
-  final IconData icon;
-  final Color color;
-}
-
-class _ProfileMetricCard extends StatelessWidget {
-  const _ProfileMetricCard({required this.data});
-
-  final _ProfileMetricData data;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fixback = FixbackColors.of(context);
-    final trendColor = switch (data.snapshot.trend) {
-      ProfileStatisticTrend.up => fixback.success,
-      ProfileStatisticTrend.down => fixback.warning,
-      ProfileStatisticTrend.neutral => fixback.textSecondary,
-      ProfileStatisticTrend.newActivity => theme.colorScheme.primary,
-      ProfileStatisticTrend.unavailable => fixback.textSecondary,
-    };
-    return Container(
-      key: ValueKey<String>('home-profile-stat-${data.label.toLowerCase()}'),
-      height: 88,
-      padding: const EdgeInsets.all(FixbackSizes.space1),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
-        border: Border.all(color: fixback.borderSubtle),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 18,
-                height: 18,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: data.color.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(FixbackSizes.radiusSmall),
-                ),
-                child: Icon(data.icon, size: 14, color: data.color),
-              ),
-              const SizedBox(width: FixbackSizes.space1),
-              Expanded(
-                child: Text(
-                  data.snapshot.indicatorLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.end,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: trendColor,
-                    fontSize: 7,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const Spacer(),
-          Text(
-            data.snapshot.totalCount?.toString() ?? '—',
-            maxLines: 1,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-              height: 1,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            data.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: fixback.textSecondary,
-              fontSize: 8,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _HomeProfileHistoryPostCard extends StatefulWidget {
   const _HomeProfileHistoryPostCard({
     required this.item,
@@ -715,17 +571,12 @@ class _HomeProfileHistoryPostCard extends StatefulWidget {
 
 class _HomeProfileHistoryPostCardState
     extends State<_HomeProfileHistoryPostCard> {
-  bool _isLeaving = false;
-
-  Future<void> _handleTap() async {
-    if (_isLeaving) return;
+  void _handleTap() {
     final renderObject = context.findRenderObject();
     final sourceRect = renderObject is RenderBox && renderObject.hasSize
         ? renderObject.localToGlobal(Offset.zero) & renderObject.size
         : null;
-    setState(() => _isLeaving = true);
-    await Future<void>.delayed(const Duration(milliseconds: 240));
-    if (mounted) widget.onTap(sourceRect);
+    widget.onTap(sourceRect);
   }
 
   @override
@@ -745,12 +596,8 @@ class _HomeProfileHistoryPostCardState
           ),
           onTap: _handleTap,
           borderRadius: BorderRadius.circular(FixbackSizes.cardRadius),
-          child: AnimatedOpacity(
-            opacity: _isLeaving ? 0 : 1,
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeInCubic,
-            child: Padding(
-              padding: const EdgeInsets.all(FixbackSizes.cardPadding),
+          child: Padding(
+            padding: const EdgeInsets.all(FixbackSizes.cardPadding),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -808,7 +655,6 @@ class _HomeProfileHistoryPostCardState
                   ),
                 ],
               ),
-            ),
           ),
         ),
       ),

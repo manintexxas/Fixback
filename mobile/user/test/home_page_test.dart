@@ -406,7 +406,7 @@ void main() {
     expect(find.text('Show less'), findsOneWidget);
     final halfFullHeight = tester.getSize(profileSurface).height;
     expect(halfFullHeight, greaterThan(compactHeight));
-    expect(halfFullHeight, inInclusiveRange(390, 460));
+    expect(halfFullHeight, inInclusiveRange(560, 640));
 
     await tester.tap(
       find.byKey(const ValueKey('home-profile-collapse')),
@@ -561,4 +561,192 @@ void main() {
     );
     expect(find.text('Home'), findsOneWidget);
   });
+
+  testWidgets('Expanded profile X closes the modal instead of collapsing it', (
+    tester,
+  ) async {
+    _setPhoneViewport(tester);
+    await _pumpHome(tester);
+
+    final username = find.text('mayaputri').first;
+    await tester.ensureVisible(username);
+    await tester.tap(username);
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey('home-profile-see-profile')),
+    );
+    await tester.pumpAndSettle();
+
+    final profileSheet = find.byKey(
+      const ValueKey('home-profile-modal-mayaputri'),
+    );
+    expect(find.text('Post History'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('home-profile-close')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(profileSheet, findsNothing);
+  });
+
+  testWidgets('Drag down collapses expanded profile without dismissing it', (
+    tester,
+  ) async {
+    _setPhoneViewport(tester);
+    await _pumpHome(tester);
+
+    final username = find.text('mayaputri').first;
+    await tester.ensureVisible(username);
+    await tester.tap(username);
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey('home-profile-see-profile')),
+    );
+    await tester.pumpAndSettle();
+
+    final sheetRect = tester.getRect(
+      find.byKey(const ValueKey('home-profile-sheet-surface')),
+    );
+    await tester.dragFrom(
+      Offset(sheetRect.center.dx, sheetRect.top + 16),
+      const Offset(0, 180),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('See Profile'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('home-profile-modal-mayaputri')),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('home-profile-close')),
+    );
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('Commenter history post opens and Back restores the origin post', (
+    tester,
+  ) async {
+    _setPhoneViewport(tester);
+    await _pumpHome(tester);
+
+    final expandButton = find.byKey(_postKey('home-post-expand-button'));
+    await tester.ensureVisible(expandButton);
+    await tester.tap(expandButton);
+    await tester.pumpAndSettle();
+
+    final seeAll = find.byKey(_postKey('home-see-all-comments'));
+    await tester.ensureVisible(seeAll);
+    await tester.tap(seeAll);
+    await tester.pumpAndSettle();
+
+    final commentUsername = find.descendant(
+      of: find.byKey(const ValueKey('home-comments-list')),
+      matching: find.byKey(
+        const ValueKey('home-comment-username-dimaspratama'),
+      ),
+    ).first;
+    await tester.ensureVisible(commentUsername);
+    await tester.tap(commentUsername);
+    await tester.pump(const Duration(milliseconds: 360));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey('home-profile-see-profile')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Post History'), findsOneWidget);
+
+    final historyPost = find.text('Streetlight outage near the school').last;
+    await tester.ensureVisible(historyPost);
+    await tester.tap(historyPost);
+    await tester.pumpAndSettle();
+
+    expect(find.text('POST DETAIL'), findsOneWidget);
+    expect(
+      find.byKey(
+        const ValueKey('home-post-detail-screen-dimaspratama'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Post History'), findsOneWidget);
+    expect(
+      find.byKey(
+        const ValueKey('home-post-detail-screen-mayaputri'),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('home-profile-close')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(
+        const ValueKey('home-post-detail-screen-mayaputri'),
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Root profile overlay blocks taps on the navigation dock', (
+    tester,
+  ) async {
+    _setPhoneViewport(tester);
+    var dockTapCount = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixbackTheme.light,
+        home: Scaffold(
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              const HomePage(),
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 8,
+                height: 52,
+                child: Material(
+                  color: const Color(0xFF2463A6),
+                  borderRadius: BorderRadius.circular(16),
+                  child: InkWell(
+                    key: const ValueKey('test-navigation-dock'),
+                    onTap: () => dockTapCount++,
+                    child: const Center(child: Text('DOCK')),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final username = find.text('mayaputri').first;
+    await tester.ensureVisible(username);
+    await tester.tap(username);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('test-navigation-dock')));
+    await tester.pumpAndSettle();
+
+    expect(dockTapCount, 0);
+    expect(
+      find.byKey(const ValueKey('home-profile-modal-mayaputri')),
+      findsOneWidget,
+    );
+  });
+
 }

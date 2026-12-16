@@ -41,6 +41,7 @@ class _HomePageState extends State<HomePage>
   final _locationPermissionService = LocationPermissionService();
 
   OverlayEntry? _photoSourceOverlay;
+  OverlayEntry? _profileOverlayEntry;
   Uint8List? _selectedPhoto;
   bool _isPickingPhoto = false;
   int _lastComposerRequest = 0;
@@ -54,11 +55,13 @@ class _HomePageState extends State<HomePage>
   HomePreviewPostData? _activePost;
   HomeProfilePreviewData? _activeProfile;
   HomeProfilePreviewData? _profileCheckpoint;
+  HomePreviewPostData? _profileOriginPost;
   Rect? _postSourceRect;
   bool _isProfileClosing = false;
   bool _profileUnderPost = false;
   bool _profileCheckpointWasExpanded = false;
   bool _focusCommentsOnNextPostOpen = false;
+  bool _isHistoryPostTransitioning = false;
 
   @override
   void initState() {
@@ -98,6 +101,7 @@ class _HomePageState extends State<HomePage>
   void dispose() {
     widget.composerRequest?.removeListener(_handleComposerRequest);
     _removePhotoSourcePopover();
+    _removeProfileOverlay();
     _accountSearchController.dispose();
     _postTransitionController.dispose();
     _profileTransitionController.dispose();
@@ -239,12 +243,42 @@ class _HomePageState extends State<HomePage>
   }
 
   void _openProfile(HomeProfilePreviewData profile) {
-    if (_activeProfile == profile) return;
+    if (_activeProfile == profile || _activeProfile != null) return;
     setState(() {
       _activeProfile = profile;
       _profileUnderPost = false;
+      _profileCheckpoint = null;
+      _profileCheckpointWasExpanded = false;
+      _profileOriginPost = null;
     });
-    unawaited(_profileTransitionController.forward(from: 0));
+    _profileTransitionController.value = 0;
+    _insertProfileOverlay();
+    unawaited(_profileTransitionController.forward());
+  }
+
+  void _insertProfileOverlay() {
+    if (!mounted || _activeProfile == null || _profileOverlayEntry != null) {
+      return;
+    }
+
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final entry = OverlayEntry(
+      builder: (_) {
+        final profile = _activeProfile;
+        if (profile == null) return const SizedBox.shrink();
+        return _buildProfileOverlay(profile);
+      },
+    );
+    _profileOverlayEntry = entry;
+    overlay.insert(entry);
+  }
+
+  void _removeProfileOverlay() {
+    final entry = _profileOverlayEntry;
+    if (entry == null) return;
+    entry.remove();
+    entry.dispose();
+    _profileOverlayEntry = null;
   }
 
   void _openPostDetail(
@@ -258,6 +292,7 @@ class _HomePageState extends State<HomePage>
       _postSourceRect = sourceRect;
       _profileCheckpoint = null;
       _profileCheckpointWasExpanded = false;
+      _profileOriginPost = null;
       _profileUnderPost = false;
       _focusCommentsOnNextPostOpen = focusComments;
     });
@@ -269,42 +304,75 @@ class _HomePageState extends State<HomePage>
     Rect? sourceRect,
   ) async {
     final profile = _activeProfile;
-    if (profile == null || _activePost != null) return;
+    if (profile == null || _isHistoryPostTransitioning) return;
+    _isHistoryPostTransitioning = true;
 
     setState(() {
       _profileCheckpoint = profile;
       _profileCheckpointWasExpanded = true;
+      _profileOriginPost = _activePost;
       _profileUnderPost = true;
       _activePost = item.detailPost;
       _postSourceRect = sourceRect;
       _focusCommentsOnNextPostOpen = false;
     });
+
     _postTransitionController.value = 0;
-    await _postTransitionController.animateTo(
-      0.18,
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOutCubic,
-    );
+    await Future.wait<void>([
+      _profileTransitionController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 980),
+        curve: Curves.easeInOutCubic,
+      ),
+      _postTransitionController.forward(),
+    ]);
     if (!mounted) return;
 
-    setState(() => _activeProfile = null);
-    await _postTransitionController.forward();
+    _removeProfileOverlay();
+    setState(() {
+      _activeProfile = null;
+      _profileUnderPost = false;
+    });
+    _isHistoryPostTransitioning = false;
   }
 
   Future<void> _closeProfile() async {
     if (_isProfileClosing || _activeProfile == null) return;
     _isProfileClosing = true;
-    await _profileTransitionController.reverse();
-    if (!mounted) return;
-    setState(() {
-      _activeProfile = null;
-      _profileUnderPost = false;
-    });
-    _isProfileClosing = false;
+    try {
+      await _profileTransitionController.reverse();
+      if (!mounted) return;
+      _removeProfileOverlay();
+      setState(() {
+        _activeProfile = null;
+        _profileUnderPost = false;
+        _profileCheckpoint = null;
+        _profileCheckpointWasExpanded = false;
+        _profileOriginPost = null;
+      });
+    } finally {
+      _isProfileClosing = false;
+    }
   }
 
   Future<void> _closePostToHome() async {
     if (_activePost == null) return;
+
+    final originPost = _profileOriginPost;
+    if (_profileCheckpoint != null && originPost != null) {
+      setState(() {
+        _activePost = originPost;
+        _postSourceRect = null;
+        _profileCheckpoint = null;
+        _profileCheckpointWasExpanded = false;
+        _profileOriginPost = null;
+        _profileUnderPost = false;
+        _focusCommentsOnNextPostOpen = false;
+      });
+      _postTransitionController.value = 1;
+      return;
+    }
+
     await _postTransitionController.reverse();
     if (!mounted) return;
     setState(() {
@@ -312,6 +380,7 @@ class _HomePageState extends State<HomePage>
       _activeProfile = null;
       _profileCheckpoint = null;
       _profileCheckpointWasExpanded = false;
+      _profileOriginPost = null;
       _profileUnderPost = false;
       _postSourceRect = null;
       _focusCommentsOnNextPostOpen = false;
@@ -319,30 +388,44 @@ class _HomePageState extends State<HomePage>
   }
 
   Future<void> _handlePostBack() async {
-    if (_activePost == null) return;
+    if (_activePost == null || _isHistoryPostTransitioning) return;
     final checkpoint = _profileCheckpoint;
     if (checkpoint == null) {
       await _closePostToHome();
       return;
     }
 
+    _isHistoryPostTransitioning = true;
+    final originPost = _profileOriginPost;
     setState(() {
       _activeProfile = checkpoint;
       _profileUnderPost = true;
+      _profileCheckpointWasExpanded = true;
     });
-    if (_profileTransitionController.value < 1) {
-      unawaited(_profileTransitionController.forward(from: 0));
-    }
-    await _postTransitionController.reverse();
+    _profileTransitionController.value = 0;
+    _insertProfileOverlay();
+
+    await Future.wait<void>([
+      _profileTransitionController.animateTo(
+        1,
+        duration: const Duration(milliseconds: 980),
+        curve: Curves.easeInOutCubic,
+      ),
+      _postTransitionController.reverse(),
+    ]);
     if (!mounted) return;
+
     setState(() {
-      _activePost = null;
+      _activePost = originPost;
       _postSourceRect = null;
       _profileCheckpoint = null;
+      _profileOriginPost = null;
       _profileCheckpointWasExpanded = false;
       _profileUnderPost = false;
       _focusCommentsOnNextPostOpen = false;
     });
+    _postTransitionController.value = originPost == null ? 0 : 1;
+    _isHistoryPostTransitioning = false;
   }
 
   Rect _postSourceRectInHost(Size hostSize) {
@@ -406,23 +489,24 @@ class _HomePageState extends State<HomePage>
     );
   }
 
-  Widget _buildProfileOverlay() {
+  Widget _buildProfileOverlay(HomeProfilePreviewData profile) {
     final animation = CurvedAnimation(
       parent: _profileTransitionController,
       curve: Curves.easeOutCubic,
       reverseCurve: Curves.easeInCubic,
     );
     final theme = Theme.of(context);
-    final profile = _activeProfile!;
 
-    return Positioned.fill(
+    return Material(
+      color: Colors.transparent,
       child: Stack(
+        fit: StackFit.expand,
         children: [
           Positioned.fill(
             child: GestureDetector(
               key: const ValueKey('home-profile-host-backdrop'),
               behavior: HitTestBehavior.opaque,
-              onTap: _profileSheetController.handleBack,
+              onTap: _closeProfile,
               child: AnimatedBuilder(
                 animation: animation,
                 builder: (context, child) => ColoredBox(
@@ -441,7 +525,7 @@ class _HomePageState extends State<HomePage>
                 opacity: animation,
                 child: SlideTransition(
                   position: Tween<Offset>(
-                    begin: const Offset(0, 0.12),
+                    begin: const Offset(0, 1),
                     end: Offset.zero,
                   ).animate(animation),
                   child: HomeProfileBottomSheet(
@@ -555,12 +639,8 @@ class _HomePageState extends State<HomePage>
                       ),
                     ],
                   ),
-                  if (_activeProfile != null && _profileUnderPost)
-                    _buildProfileOverlay(),
                   if (_activePost != null)
                     _buildPostExpansionLayer(constraints.biggest),
-                  if (_activeProfile != null && !_profileUnderPost)
-                    _buildProfileOverlay(),
                 ],
               );
             },
