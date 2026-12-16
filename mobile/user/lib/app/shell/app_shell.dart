@@ -96,7 +96,10 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _selectTab(int index) {
-    if (index == _selectedIndex) return;
+    if (index == _selectedIndex) {
+      if (index == 4) unawaited(_loadExperienceSnapshot());
+      return;
+    }
     setState(() => _selectedIndex = index);
     if (index == 4) unawaited(_loadExperienceSnapshot());
   }
