@@ -190,6 +190,9 @@ func assertAuthPersistenceTestSchema(
 		"public.auth_email_otp_deliveries",
 		"public.auth_registration_grants",
 		"public.auth_account_recovery_grants",
+		"public.user_experience_fixture_runs",
+		"public.user_experience_rewards",
+		"public.user_experience_notifications",
 	}
 
 	for _, table := range requiredTables {

@@ -171,6 +171,17 @@ func run() error {
 	authModule.RegistrationHandler.RegisterRoutes(apiHandler)
 	authModule.ProfileHandler.RegisterRoutes(apiHandler)
 
+	experienceHandler, err := bootstrap.NewExperienceHandler(
+		pool,
+		cfg.Auth,
+		cfg.App.Environment,
+		appLogger,
+	)
+	if err != nil {
+		return fmt.Errorf("initialize EXP module: %w", err)
+	}
+	experienceHandler.RegisterRoutes(apiHandler)
+
 	var serverHandler http.Handler = apiHandler
 
 	if cfg.App.Environment == "development" {

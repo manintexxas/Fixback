@@ -76,6 +76,12 @@ jobs:
           go test ./internal/transport/http/handler -run "TestProfileCurrentAccount" -count=1
           go test ./internal/infrastructure/persistence/postgres -run "TestProfileRepositoryPostgreSQLIntegration" -count=1
 
+      - name: Verify EXP reward engine and PostgreSQL E2E
+        run: |
+          go test ./internal/domain/experience ./internal/application/experience -count=1
+          go test ./internal/transport/http/handler -run "TestExperience" -count=1
+          go test ./internal/infrastructure/persistence/postgres -run "^TestExperience" -count=1
+
       - name: Verify OTP worker and SMTP adapter
         run: |
           go test ./internal/application/auth -run "TestOTPDeliveryWorker" -count=1
@@ -87,11 +93,11 @@ jobs:
 
       - name: Run authentication-focused Go test suite
         run: |
-          go test ./internal/application/auth ./internal/infrastructure/email/smtp ./internal/infrastructure/persistence/postgres -count=1
+          go test ./internal/application/auth ./internal/application/experience ./internal/domain/experience ./internal/infrastructure/email/smtp ./internal/infrastructure/persistence/postgres -count=1
 
       - name: Run authentication-focused Go race detector
         run: |
-          go test -race ./internal/application/auth ./internal/infrastructure/email/smtp ./internal/infrastructure/persistence/postgres -count=1
+          go test -race ./internal/application/auth ./internal/application/experience ./internal/domain/experience ./internal/infrastructure/email/smtp ./internal/infrastructure/persistence/postgres -count=1
 
       - name: Run Go vet
         run: go vet ./...
