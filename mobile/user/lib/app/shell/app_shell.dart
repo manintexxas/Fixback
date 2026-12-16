@@ -30,6 +30,17 @@ class _AppShellState extends State<AppShell> {
   static const int _homeIndex = 0;
 
   int _selectedIndex = _homeIndex;
+  bool _hasUnreadActivity = activityPreviewNotifications.any(
+    (notification) => notification.isUnread,
+  );
+  bool _hasUnreadMessages = messagePreviewConversations.any(
+    (conversation) => conversation.hasUnreadMessages,
+  );
+
+  void _handleActivityUnreadChanged(bool hasUnread) {
+    if (_hasUnreadActivity == hasUnread) return;
+    setState(() => _hasUnreadActivity = hasUnread);
+  }
 
   void _selectTab(int index) {
     if (index == _selectedIndex) return;
@@ -51,7 +62,7 @@ class _AppShellState extends State<AppShell> {
               index: _selectedIndex,
               children: [
                 const HomePage(),
-                const ActivityPage(),
+                ActivityPage(onUnreadChanged: _handleActivityUnreadChanged),
                 const MapsPage(),
                 const MessagePage(),
                 ProfilePage(
@@ -67,6 +78,8 @@ class _AppShellState extends State<AppShell> {
             bottom: bottomInset + FixbackSizes.space3,
             child: FloatingNavigationDock(
               selectedIndex: _selectedIndex,
+              hasUnreadActivity: _hasUnreadActivity,
+              hasUnreadMessages: _hasUnreadMessages,
               onDestinationSelected: _selectTab,
             ),
           ),

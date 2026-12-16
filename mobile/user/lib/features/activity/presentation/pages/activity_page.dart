@@ -173,10 +173,12 @@ class ActivityPage extends StatefulWidget {
     this.onNotificationTap,
     this.onAcceptConnection,
     this.onDeclineConnection,
+    this.onUnreadChanged,
   });
 
   final List<ActivityNotification> notifications;
   final ValueChanged<ActivityNotification>? onNotificationTap;
+  final ValueChanged<bool>? onUnreadChanged;
   final ActivityConnectionHandler? onAcceptConnection;
   final ActivityConnectionHandler? onDeclineConnection;
 
@@ -394,6 +396,7 @@ class _ActivityPageState extends State<ActivityPage> {
     if (notification.isUnread &&
         !_readNotificationIds.contains(notification.id)) {
       setState(() => _readNotificationIds.add(notification.id));
+      _notifyUnreadChanged();
     }
 
     if (widget.onNotificationTap != null) {
@@ -435,6 +438,7 @@ class _ActivityPageState extends State<ActivityPage> {
               accept ? 'Accepted' : 'Declined';
           _readNotificationIds.add(notification.id);
         });
+        _notifyUnreadChanged();
       } else {
         _showFeedback('Unable to update the connection request. Try again.');
       }
@@ -447,6 +451,10 @@ class _ActivityPageState extends State<ActivityPage> {
         setState(() => _processingConnectionActions.remove(notification.id));
       }
     }
+  }
+
+  void _notifyUnreadChanged() {
+    widget.onUnreadChanged?.call(_unreadCount > 0);
   }
 
   void _showFeedback(String message) {

@@ -143,6 +143,35 @@ void main() {
     expect(find.text('4'), findsOneWidget);
   });
 
+  testWidgets('unread callback updates after the notifications are opened', (
+    tester,
+  ) async {
+    bool? latestUnreadState;
+    await pumpActivityPage(
+      tester,
+      page: ActivityPage(
+        onUnreadChanged: (hasUnread) => latestUnreadState = hasUnread,
+      ),
+    );
+
+    const unreadIds = [
+      'connection-accepted-01',
+      'post-like-01',
+      'post-comment-01',
+      'connection-request-01',
+      'post-upload-failed-01',
+    ];
+
+    for (final id in unreadIds) {
+      final row = find.byKey(ValueKey('activity-notification-$id'));
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+    }
+
+    expect(latestUnreadState, isFalse);
+  });
+
   testWidgets('failed connection action keeps both action buttons available', (
     tester,
   ) async {

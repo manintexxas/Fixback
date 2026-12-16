@@ -69,6 +69,55 @@ void main() {
       findsOneWidget,
     );
   });
+  testWidgets('unread dots are independently controlled for Activity and Message', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixbackTheme.light,
+        home: const Scaffold(
+          body: FloatingNavigationDock(
+            selectedIndex: 0,
+            onDestinationSelected: _ignoreSelection,
+            hasUnreadActivity: true,
+            hasUnreadMessages: false,
+          ),
+        ),
+      ),
+    );
+
+    expect(
+      find.byKey(const ValueKey('floating-navigation-unread-activity')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('floating-navigation-unread-message')),
+      findsNothing,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixbackTheme.light,
+        home: const Scaffold(
+          body: FloatingNavigationDock(
+            selectedIndex: 0,
+            onDestinationSelected: _ignoreSelection,
+            hasUnreadActivity: false,
+            hasUnreadMessages: true,
+          ),
+        ),
+      ),
+    );
+
+    expect(
+      find.byKey(const ValueKey('floating-navigation-unread-activity')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('floating-navigation-unread-message')),
+      findsOneWidget,
+    );
+  });
 }
 
 void _ignoreSelection(int index) {}

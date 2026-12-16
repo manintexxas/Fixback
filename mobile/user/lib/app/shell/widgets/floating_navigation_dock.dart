@@ -6,11 +6,15 @@ class FloatingNavigationDock extends StatelessWidget {
   const FloatingNavigationDock({
     required this.selectedIndex,
     required this.onDestinationSelected,
+    this.hasUnreadActivity = false,
+    this.hasUnreadMessages = false,
     super.key,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
+  final bool hasUnreadActivity;
+  final bool hasUnreadMessages;
 
   static const double height = 64;
 
@@ -126,6 +130,9 @@ class FloatingNavigationDock extends StatelessWidget {
                                 destination: _destinations[i],
                                 selected: selectedIndex == i,
                                 reduceMotion: reduceMotion,
+                                showUnreadIndicator:
+                                    (i == 1 && hasUnreadActivity) ||
+                                    (i == 3 && hasUnreadMessages),
                                 onTap: () => onDestinationSelected(i),
                               ),
                             ),
@@ -162,12 +169,14 @@ class _DockItem extends StatelessWidget {
     required this.destination,
     required this.selected,
     required this.reduceMotion,
+    required this.showUnreadIndicator,
     required this.onTap,
   });
 
   final _Destination destination;
   final bool selected;
   final bool reduceMotion;
+  final bool showUnreadIndicator;
   final VoidCallback onTap;
 
   @override
@@ -196,7 +205,9 @@ class _DockItem extends StatelessWidget {
     return Tooltip(
       message: destination.label,
       child: Semantics(
-        label: destination.label,
+        label: showUnreadIndicator
+            ? '${destination.label}, unread'
+            : destination.label,
         button: true,
         selected: selected,
         child: SizedBox(
@@ -217,20 +228,47 @@ class _DockItem extends StatelessWidget {
                 child: InkWell(
                   customBorder: shape,
                   onTap: onTap,
-                  child: Center(
-                    child: AnimatedSwitcher(
-                      duration: reduceMotion
-                          ? Duration.zero
-                          : const Duration(milliseconds: 140),
-                      child: Icon(
-                        selected
-                            ? destination.selectedIcon
-                            : destination.icon,
-                        key: ValueKey<bool>(selected),
-                        size: FixbackSizes.iconLarge,
-                        color: foreground,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned.fill(
+                        child: Center(
+                          child: AnimatedSwitcher(
+                            duration: reduceMotion
+                                ? Duration.zero
+                                : const Duration(milliseconds: 140),
+                            child: Icon(
+                              selected
+                                  ? destination.selectedIcon
+                                  : destination.icon,
+                              key: ValueKey<bool>(selected),
+                              size: FixbackSizes.iconLarge,
+                              color: foreground,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      if (showUnreadIndicator)
+                        Positioned(
+                          top: 7,
+                          right: 7,
+                          child: Container(
+                            key: ValueKey(
+                              'floating-navigation-unread-${destination.label.toLowerCase()}',
+                            ),
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.primary,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: theme.colorScheme.surface,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
