@@ -1,6 +1,8 @@
 package postgres
 
 import (
+	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -126,6 +128,12 @@ WHERE user_id = $1::uuid
 			profile.PhotoCooldown,
 		)
 	}
+	if !profile.LocationCooldown.CanChange || profile.LocationCooldown.LastChangedAt != nil {
+		t.Fatalf(
+			"new account location cooldown = %+v, want change allowed and no previous timestamp",
+			profile.LocationCooldown,
+		)
+	}
 
 	changed, err := repository.ChangeProfilePhoto(ctx, userID)
 	if err != nil {
@@ -144,6 +152,58 @@ WHERE user_id = $1::uuid
 	}
 	if blocked.CanChange || blocked.NextAvailableAt == nil {
 		t.Fatalf("blocked cooldown state = %+v, want active cooldown deadline", blocked)
+	}
+
+	location, err := repository.UpdateProfileLocation(ctx, userID, "  Jakarta Timur  ")
+	if err != nil {
+		t.Fatalf("set initial profile location: %v", err)
+	}
+	if location.LocationLabel != "Jakarta Timur" ||
+		location.LocationCooldown.CanChange ||
+		location.LocationCooldown.LastChangedAt == nil ||
+		location.LocationCooldown.NextAvailableAt == nil {
+		t.Fatalf("location update state = %+v, want saved label and active cooldown", location)
+	}
+	if wantNext := location.LocationCooldown.LastChangedAt.Add(domainprofile.ProfileLocationCooldownDuration); !location.LocationCooldown.NextAvailableAt.Equal(wantNext) {
+		t.Fatalf("location next available at = %v, want %v", location.LocationCooldown.NextAvailableAt, wantNext)
+	}
+
+	blockedLocation, err := repository.UpdateProfileLocation(ctx, userID, "Bandung")
+	if !errors.Is(err, domainprofile.ErrProfileLocationCooldownActive) {
+		t.Fatalf("second location change error = %v, want cooldown active", err)
+	}
+	if blockedLocation.LocationLabel != "Jakarta Timur" ||
+		blockedLocation.LocationCooldown.CanChange ||
+		blockedLocation.LocationCooldown.NextAvailableAt == nil {
+		t.Fatalf("blocked location state = %+v, want unchanged label and deadline", blockedLocation)
+	}
+
+	// Re-submitting the current value is an idempotent no-op and must not
+	// extend the cooldown or fail while a different value is restricted.
+	unchanged, err := repository.UpdateProfileLocation(ctx, userID, "Jakarta Timur")
+	if err != nil {
+		t.Fatalf("re-submit unchanged profile location: %v", err)
+	}
+	if unchanged.LocationCooldown.LastChangedAt == nil ||
+		!unchanged.LocationCooldown.LastChangedAt.Equal(*location.LocationCooldown.LastChangedAt) {
+		t.Fatalf("no-op changed the cooldown timestamp: before=%+v after=%+v", location, unchanged)
+	}
+
+	// Once 336 elapsed hours have passed according to PostgreSQL, a new
+	// location label is accepted.
+	if _, err := pool.Exec(ctx, `
+UPDATE public.users
+SET profile_location_changed_at = clock_timestamp() - INTERVAL '336 hours'
+WHERE id = $1::uuid
+`, userID); err != nil {
+		t.Fatalf("age profile location timestamp for expiry test: %v", err)
+	}
+	expired, err := repository.UpdateProfileLocation(ctx, userID, "Bandung")
+	if err != nil {
+		t.Fatalf("change profile location after cooldown expiry: %v", err)
+	}
+	if expired.LocationLabel != "Bandung" || expired.LocationCooldown.CanChange {
+		t.Fatalf("expired location update state = %+v, want changed label and renewed cooldown", expired)
 	}
 }
 
@@ -226,6 +286,78 @@ WHERE id = $1::uuid
 	}
 	if changedAt.IsZero() {
 		t.Fatal("concurrent requests did not persist a profile photo timestamp")
+	}
+}
+
+func TestProfileRepositoryLocationCooldownConcurrentRequests(t *testing.T) {
+	fixture := newAuthPersistenceIntegrationFixture(t)
+	pool := fixture.pool
+	ctx := fixture.ctx
+	userID, _, _ := fixture.createRegisteredUser(t)
+
+	repository := NewProfileRepository(pool)
+	const requestCount = 8
+
+	type result struct {
+		label string
+		state domainprofile.ProfileLocationUpdate
+		err   error
+	}
+
+	start := make(chan struct{})
+	results := make(chan result, requestCount)
+	for index := 0; index < requestCount; index++ {
+		label := fmt.Sprintf("Location %d", index)
+		go func(requestedLabel string) {
+			<-start
+			state, err := repository.UpdateProfileLocation(ctx, userID, requestedLabel)
+			results <- result{label: requestedLabel, state: state, err: err}
+		}(label)
+	}
+	close(start)
+
+	successCount := 0
+	blockedCount := 0
+	for index := 0; index < requestCount; index++ {
+		outcome := <-results
+		switch {
+		case outcome.err == nil:
+			successCount++
+			if outcome.state.LocationLabel != outcome.label ||
+				outcome.state.LocationCooldown.CanChange ||
+				outcome.state.LocationCooldown.NextAvailableAt == nil {
+				t.Fatalf("successful concurrent location update returned invalid state: %+v", outcome.state)
+			}
+		case errors.Is(outcome.err, domainprofile.ErrProfileLocationCooldownActive):
+			blockedCount++
+			if outcome.state.LocationCooldown.CanChange ||
+				outcome.state.LocationCooldown.NextAvailableAt == nil {
+				t.Fatalf("blocked concurrent location update returned invalid state: %+v", outcome.state)
+			}
+		default:
+			t.Fatalf("unexpected concurrent location update error: %v", outcome.err)
+		}
+	}
+
+	if successCount != 1 || blockedCount != requestCount-1 {
+		t.Fatalf(
+			"concurrent location outcomes = %d success, %d blocked; want 1 success and %d blocked",
+			successCount,
+			blockedCount,
+			requestCount-1,
+		)
+	}
+
+	var changedAt time.Time
+	if err := pool.QueryRow(
+		ctx,
+		`SELECT profile_location_changed_at FROM public.users WHERE id = $1::uuid`,
+		userID,
+	).Scan(&changedAt); err != nil {
+		t.Fatalf("read final profile location timestamp: %v", err)
+	}
+	if changedAt.IsZero() {
+		t.Fatal("concurrent requests did not persist a profile location timestamp")
 	}
 }
 

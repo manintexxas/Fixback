@@ -45,6 +45,12 @@ SELECT
         u.profile_photo_changed_at IS NULL
         OR u.profile_photo_changed_at <= CURRENT_TIMESTAMP - INTERVAL '336 hours'
     ),
+    u.profile_location_changed_at,
+    u.profile_location_changed_at + INTERVAL '336 hours',
+    (
+        u.profile_location_changed_at IS NULL
+        OR u.profile_location_changed_at <= CURRENT_TIMESTAMP - INTERVAL '336 hours'
+    ),
     EXTRACT(DAY FROM CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta') >= 8,
     COALESCE(lifetime.posts_count, 0),
     COALESCE(season.posts_actual, 0),
@@ -75,6 +81,8 @@ WHERE u.id = $1::uuid
 		serverNow time.Time
 		photoChangedAt, photoNextAvailableAt pgtype.Timestamptz
 		photoCanChange bool
+		locationChangedAt, locationNextAvailableAt pgtype.Timestamptz
+		locationCanChange bool
 		postsBaseline, contributionsBaseline pgtype.Float8
 		connectionsBaseline, impactBaseline pgtype.Float8
 	)
@@ -87,6 +95,9 @@ WHERE u.id = $1::uuid
 		&photoChangedAt,
 		&photoNextAvailableAt,
 		&photoCanChange,
+		&locationChangedAt,
+		&locationNextAvailableAt,
+		&locationCanChange,
 		&account.Statistics.SeasonComparisonVisible,
 		&account.Statistics.Posts.DisplayCount,
 		&account.Statistics.Posts.SeasonActual,
@@ -114,6 +125,12 @@ WHERE u.id = $1::uuid
 		NextAvailableAt: timestamptzValue(photoNextAvailableAt),
 		CanChange:       photoCanChange,
 	}
+	account.LocationCooldown = domainprofile.ProfileLocationCooldown{
+		ServerNow:       serverNow,
+		LastChangedAt:   timestamptzValue(locationChangedAt),
+		NextAvailableAt: timestamptzValue(locationNextAvailableAt),
+		CanChange:       locationCanChange,
+	}
 
 	account.Statistics.Posts.SeasonBaseline = float8Value(postsBaseline)
 	account.Statistics.Contributions.SeasonBaseline = float8Value(contributionsBaseline)
@@ -123,46 +140,129 @@ WHERE u.id = $1::uuid
 	return account, nil
 }
 
-// UpdateProfileLocation stores a user-selected display label. An empty
-// normalized value clears the label. The query is scoped to the authenticated
-// active account and never accepts or stores device coordinates.
+// UpdateProfileLocation stores a user-selected display label and consumes a
+// server-authoritative 336-hour cooldown only when the label actually changes.
+// The user row is locked before checking the database clock, so concurrent
+// requests cannot both pass the cooldown. Device coordinates are never stored.
 func (r *ProfileRepository) UpdateProfileLocation(
 	ctx context.Context,
 	userID string,
 	locationLabel string,
-) (string, error) {
+) (domainprofile.ProfileLocationUpdate, error) {
 	if r == nil || r.pool == nil {
-		return "", errors.New("profile repository database pool is nil")
+		return domainprofile.ProfileLocationUpdate{}, errors.New("profile repository database pool is nil")
 	}
 
 	normalizedLocation, err := domainprofile.NormalizeProfileLocation(locationLabel)
 	if err != nil {
-		return "", err
+		return domainprofile.ProfileLocationUpdate{}, err
 	}
 
-	const query = `
-UPDATE public.users
-SET profile_location = NULLIF($2, ''),
-    updated_at = CASE
-        WHEN profile_location IS DISTINCT FROM NULLIF($2, '')
-            THEN CURRENT_TIMESTAMP
-        ELSE updated_at
-    END
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return domainprofile.ProfileLocationUpdate{}, fmt.Errorf("begin profile location update: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var (
+		currentLocation string
+		changedAt       pgtype.Timestamptz
+		serverNow       time.Time
+	)
+	const lockQuery = `
+SELECT
+    COALESCE(profile_location, ''),
+    profile_location_changed_at,
+    clock_timestamp()
+FROM public.users
 WHERE id = $1::uuid
   AND deleted_at IS NULL
   AND status = 'ACTIVE'
-RETURNING COALESCE(profile_location, '')
+FOR UPDATE
 `
-
-	var updatedLocation string
-	if err := r.pool.QueryRow(ctx, query, userID, normalizedLocation).Scan(&updatedLocation); err != nil {
+	if err := tx.QueryRow(ctx, lockQuery, userID).Scan(
+		&currentLocation,
+		&changedAt,
+		&serverNow,
+	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return "", identity.ErrUserNotFound
+			return domainprofile.ProfileLocationUpdate{}, identity.ErrUserNotFound
 		}
-		return "", fmt.Errorf("update profile location: %w", err)
+		return domainprofile.ProfileLocationUpdate{}, fmt.Errorf("lock profile location account: %w", err)
 	}
 
-	return updatedLocation, nil
+	cooldown := domainprofile.ProfileLocationCooldown{
+		ServerNow:     serverNow.UTC(),
+		LastChangedAt: timestamptzValue(changedAt),
+		CanChange:     true,
+	}
+	if cooldown.LastChangedAt != nil {
+		nextAvailableAt := cooldown.LastChangedAt.Add(domainprofile.ProfileLocationCooldownDuration)
+		cooldown.NextAvailableAt = &nextAvailableAt
+		cooldown.CanChange = !serverNow.Before(nextAvailableAt)
+	}
+	current := domainprofile.ProfileLocationUpdate{
+		LocationLabel:    currentLocation,
+		LocationCooldown: cooldown,
+	}
+
+	// Re-submitting the current label is an idempotent no-op. It neither
+	// consumes nor extends the cooldown, even while a prior change is active.
+	if currentLocation == normalizedLocation {
+		return current, nil
+	}
+	if !cooldown.CanChange {
+		return current, domainprofile.ErrProfileLocationCooldownActive
+	}
+
+	const updateQuery = `
+UPDATE public.users
+SET profile_location = NULLIF($2, ''),
+    profile_location_changed_at = clock_timestamp(),
+    updated_at = clock_timestamp()
+WHERE id = $1::uuid
+  AND deleted_at IS NULL
+  AND status = 'ACTIVE'
+RETURNING
+    COALESCE(profile_location, ''),
+    profile_location_changed_at,
+    clock_timestamp()
+`
+	var (
+		updatedLocation  string
+		updatedAt        time.Time
+		updatedServerNow time.Time
+	)
+	if err := tx.QueryRow(ctx, updateQuery, userID, normalizedLocation).Scan(
+		&updatedLocation,
+		&updatedAt,
+		&updatedServerNow,
+	); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domainprofile.ProfileLocationUpdate{}, identity.ErrUserNotFound
+		}
+		return domainprofile.ProfileLocationUpdate{}, fmt.Errorf("update profile location: %w", err)
+	}
+
+	nextAvailableAt := updatedAt.Add(domainprofile.ProfileLocationCooldownDuration)
+	result := domainprofile.ProfileLocationUpdate{
+		LocationLabel: updatedLocation,
+		LocationCooldown: domainprofile.ProfileLocationCooldown{
+			ServerNow:       updatedServerNow.UTC(),
+			LastChangedAt:   timePointerUTC(updatedAt),
+			NextAvailableAt: timePointerUTC(nextAvailableAt),
+			CanChange:       false,
+		},
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return domainprofile.ProfileLocationUpdate{}, fmt.Errorf("commit profile location update: %w", err)
+	}
+	return result, nil
+}
+
+func timePointerUTC(value time.Time) *time.Time {
+	result := value.UTC()
+	return &result
 }
 
 // ChangeProfilePhoto atomically consumes the account's 14-day photo-change

@@ -23,9 +23,12 @@ const profileTestUserID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 type profileReaderStub struct {
 	account    domainprofile.CurrentProfile
 	err        error
-	photoState domainprofile.ProfilePhotoCooldown
-	photoErr   error
-	userID     string
+	photoState    domainprofile.ProfilePhotoCooldown
+	photoErr      error
+	locationState domainprofile.ProfileLocationUpdate
+	locationErr   error
+	locationLabel string
+	userID        string
 }
 
 func (s *profileReaderStub) ChangeProfilePhoto(
@@ -34,6 +37,16 @@ func (s *profileReaderStub) ChangeProfilePhoto(
 ) (domainprofile.ProfilePhotoCooldown, error) {
 	s.userID = userID
 	return s.photoState, s.photoErr
+}
+
+func (s *profileReaderStub) UpdateProfileLocation(
+	_ context.Context,
+	userID string,
+	locationLabel string,
+) (domainprofile.ProfileLocationUpdate, error) {
+	s.userID = userID
+	s.locationLabel = locationLabel
+	return s.locationState, s.locationErr
 }
 
 func (s *profileReaderStub) FindActiveProfileByID(_ context.Context, userID string) (domainprofile.CurrentProfile, error) {
@@ -259,5 +272,114 @@ func TestProfilePhotoChangeReturnsCooldownStateWhenStillRestricted(t *testing.T)
 	}
 	if len(payload["data"]) == 0 {
 		t.Fatal("cooldown response must include server timestamps")
+	}
+}
+
+func TestSetProfileLocationUpdatesAuthenticatedAccount(t *testing.T) {
+	now := time.Date(2026, 12, 17, 4, 0, 0, 0, time.UTC)
+	next := now.Add(14 * 24 * time.Hour)
+	reader := &profileReaderStub{
+		locationState: domainprofile.ProfileLocationUpdate{
+			LocationLabel: "Jakarta Timur",
+			LocationCooldown: domainprofile.ProfileLocationCooldown{
+				ServerNow:       now,
+				LastChangedAt:   &now,
+				NextAvailableAt: &next,
+				CanChange:       false,
+			},
+		},
+	}
+	verifier := profileTokenVerifierStub{
+		claims: token.Claims{
+			Subject:         profileTestUserID,
+			SessionFamilyID: "test-session-family",
+		},
+	}
+	router := newProfileTestRouter(t, reader, verifier)
+
+	request := httptest.NewRequest(
+		http.MethodPatch,
+		"/v1/profile/location",
+		strings.NewReader(`{"location_label":"  Jakarta Timur  "}`),
+	)
+	request.Header.Set("Authorization", "Bearer valid-access-token")
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body=%s", response.Code, http.StatusOK, response.Body.String())
+	}
+	if reader.userID != profileTestUserID {
+		t.Fatalf("repository user ID = %q, want authenticated user %q", reader.userID, profileTestUserID)
+	}
+	if reader.locationLabel != "Jakarta Timur" {
+		t.Fatalf("repository location label = %q, want normalized label", reader.locationLabel)
+	}
+
+	var payload profileLocationResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode location response: %v", err)
+	}
+	if payload.Data.LocationLabel != "Jakarta Timur" {
+		t.Fatalf("location label = %q, want Jakarta Timur", payload.Data.LocationLabel)
+	}
+	if payload.Data.LocationCooldown.NextAvailableAt == nil ||
+		!payload.Data.LocationCooldown.NextAvailableAt.Equal(next) {
+		t.Fatalf("next available at = %v, want %v",
+			payload.Data.LocationCooldown.NextAvailableAt, next)
+	}
+}
+
+func TestSetProfileLocationReturnsCooldownStateWhenRestricted(t *testing.T) {
+	now := time.Date(2026, 12, 17, 4, 0, 0, 0, time.UTC)
+	next := now.Add(3 * 24 * time.Hour)
+	changedAt := now.Add(-11 * 24 * time.Hour)
+	reader := &profileReaderStub{
+		locationState: domainprofile.ProfileLocationUpdate{
+			LocationLabel: "Jakarta Timur",
+			LocationCooldown: domainprofile.ProfileLocationCooldown{
+				ServerNow:       now,
+				LastChangedAt:   &changedAt,
+				NextAvailableAt: &next,
+				CanChange:       false,
+			},
+		},
+		locationErr: domainprofile.ErrProfileLocationCooldownActive,
+	}
+	verifier := profileTokenVerifierStub{
+		claims: token.Claims{
+			Subject:         profileTestUserID,
+			SessionFamilyID: "test-session-family",
+		},
+	}
+	router := newProfileTestRouter(t, reader, verifier)
+
+	request := httptest.NewRequest(
+		http.MethodPatch,
+		"/v1/profile/location",
+		strings.NewReader(`{"location_label":"Bandung"}`),
+	)
+	request.Header.Set("Authorization", "Bearer valid-access-token")
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusTooManyRequests {
+		t.Fatalf("status = %d, want %d; body=%s", response.Code, http.StatusTooManyRequests, response.Body.String())
+	}
+	var payload struct {
+		Error string `json:"error"`
+		Data  domainprofile.ProfileLocationUpdate `json:"data"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode cooldown response: %v", err)
+	}
+	if payload.Error != "profile_location_cooldown_active" {
+		t.Fatalf("error = %q, want profile_location_cooldown_active", payload.Error)
+	}
+	if payload.Data.LocationLabel != "Jakarta Timur" ||
+		payload.Data.LocationCooldown.NextAvailableAt == nil {
+		t.Fatalf("cooldown response data = %+v, want current label and deadline", payload.Data)
 	}
 }

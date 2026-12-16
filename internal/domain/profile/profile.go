@@ -9,11 +9,15 @@ import (
 )
 
 var (
-	ErrProfilePhotoCooldownActive = errors.New("profile photo cooldown is active")
-	ErrInvalidProfileLocation     = errors.New("profile location is invalid")
+	ErrProfilePhotoCooldownActive    = errors.New("profile photo cooldown is active")
+	ErrProfileLocationCooldownActive = errors.New("profile location cooldown is active")
+	ErrInvalidProfileLocation        = errors.New("profile location is invalid")
 )
 
-const MaxProfileLocationRunes = 80
+const (
+	MaxProfileLocationRunes          = 80
+	ProfileLocationCooldownDuration = 336 * time.Hour
+)
 
 // NormalizeProfileLocation trims a user-selected profile label, permits an
 // empty value to clear it, and rejects oversized or control-character input.
@@ -40,6 +44,22 @@ type ProfilePhotoCooldown struct {
 	CanChange       bool       `json:"can_change"`
 }
 
+// ProfileLocationCooldown is the server-authoritative 336-hour restriction
+// for changing the user-selected location label shown on Profile.
+type ProfileLocationCooldown struct {
+	ServerNow       time.Time  `json:"server_now"`
+	LastChangedAt   *time.Time `json:"last_changed_at"`
+	NextAvailableAt *time.Time `json:"next_available_at"`
+	CanChange       bool       `json:"can_change"`
+}
+
+// ProfileLocationUpdate is returned after a location update or cooldown
+// rejection. It never contains coordinates or device permission state.
+type ProfileLocationUpdate struct {
+	LocationLabel    string                  `json:"location_label"`
+	LocationCooldown ProfileLocationCooldown `json:"location_cooldown"`
+}
+
 // StatisticSnapshot separates the cumulative Profile number displayed to
 // users from the current Season values used by the hidden NET calculation.
 type StatisticSnapshot struct {
@@ -61,7 +81,8 @@ type Statistics struct {
 type CurrentProfile struct {
 	UserID        string               `json:"user_id"`
 	Username      string               `json:"username"`
-	LocationLabel string               `json:"location_label"`
-	Statistics    Statistics           `json:"statistics"`
+	LocationLabel    string                  `json:"location_label"`
+	LocationCooldown ProfileLocationCooldown `json:"location_cooldown"`
+	Statistics       Statistics               `json:"statistics"`
 	PhotoCooldown ProfilePhotoCooldown `json:"photo_cooldown"`
 }

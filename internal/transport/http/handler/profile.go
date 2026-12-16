@@ -32,7 +32,7 @@ type currentProfileReader interface {
 		ctx context.Context,
 		userID string,
 		locationLabel string,
-	) (string, error)
+	) (domainprofile.ProfileLocationUpdate, error)
 }
 
 const maxProfileLocationRequestBytes = 4 * 1024
@@ -42,11 +42,7 @@ type setProfileLocationRequest struct {
 }
 
 type profileLocationResponse struct {
-	Data profileLocationData `json:"data"`
-}
-
-type profileLocationData struct {
-	LocationLabel string `json:"location_label"`
+	Data domainprofile.ProfileLocationUpdate `json:"data"`
 }
 
 type ProfileHandler struct {
@@ -147,8 +143,9 @@ func (h *ProfileHandler) CurrentAccount(c *gin.Context) {
 }
 
 // SetProfileLocation updates only the display label of the authenticated
-// account. An empty label clears it. No coordinates or client-supplied user ID
-// are accepted.
+// account. An empty label clears it. The repository enforces the 14-day
+// cooldown using the database clock; coordinates and client timestamps are
+// never accepted.
 func (h *ProfileHandler) SetProfileLocation(c *gin.Context) {
 	principal, ok := httpmiddleware.PrincipalFromContext(c)
 	if !ok {
@@ -187,6 +184,12 @@ func (h *ProfileHandler) SetProfileLocation(c *gin.Context) {
 		case errors.Is(err, context.DeadlineExceeded):
 			c.JSON(http.StatusGatewayTimeout, gin.H{"error": "request_timeout"})
 			return
+		case errors.Is(err, domainprofile.ErrProfileLocationCooldownActive):
+			c.JSON(http.StatusTooManyRequests, gin.H{
+				"error": "profile_location_cooldown_active",
+				"data":  updatedLocation,
+			})
+			return
 		case errors.Is(err, domainprofile.ErrInvalidProfileLocation):
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_profile_location"})
 			return
@@ -205,9 +208,7 @@ func (h *ProfileHandler) SetProfileLocation(c *gin.Context) {
 		}
 	}
 
-	c.JSON(http.StatusOK, profileLocationResponse{
-		Data: profileLocationData{LocationLabel: updatedLocation},
-	})
+	c.JSON(http.StatusOK, profileLocationResponse{Data: updatedLocation})
 }
 
 func decodeProfileLocationJSON(
