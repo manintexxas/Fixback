@@ -325,7 +325,6 @@ class _ProfileStatisticCard extends StatelessWidget {
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
             children: [
               Container(
                 width: 25,
