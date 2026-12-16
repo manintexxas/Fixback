@@ -469,11 +469,6 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final historyCard = find.byKey(
-      const ValueKey(
-        'home-profile-history-home-post-container-mayaputri-',
-      ),
-    );
     final historyPost = find.text(
       'Damaged pedestrian walkway near the market',
     ).last;
@@ -498,5 +493,4 @@ void main() {
     );
     await tester.pumpAndSettle();
   });
-}});
 }
