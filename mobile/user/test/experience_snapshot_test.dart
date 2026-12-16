@@ -8,7 +8,7 @@ void main() {
         'level': 3,
         'recent_reward': {
           'activity_type': 'PHOTO_POST',
-          'reward_exp': 10,
+          'reward_exp': 5,
           'created_at': '2026-12-17T03:30:00Z',
         },
       },
@@ -66,7 +66,7 @@ void main() {
 
     expect(
       reward.indicatorLabel,
-      '+10 EXP · 2 menit yang lalu',
+      '+5 EXP · 2 menit yang lalu',
     );
   });
 }
