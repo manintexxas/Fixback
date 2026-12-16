@@ -148,14 +148,113 @@ func run() error {
 		fmt.Printf("Username : %s\n", username)
 		fmt.Println("Status   : ACTIVE")
 
-		return nil
-
 	case errors.Is(err, pgx.ErrNoRows):
-		return reportExistingAccount(ctx, pool, username)
+		if err := reportExistingAccount(ctx, pool, username); err != nil {
+			return err
+		}
 
 	default:
 		return fmt.Errorf("insert development user seed: %w", err)
 	}
+
+	if err := seedDevelopmentProfileStatistics(ctx, pool, username); err != nil {
+		return fmt.Errorf("seed development Profile statistics: %w", err)
+	}
+
+	fmt.Println("Development Profile statistics seed applied (dummy values).")
+	return nil
+}
+
+
+func seedDevelopmentProfileStatistics(
+	ctx context.Context,
+	pool *pgxpool.Pool,
+	username string,
+) error {
+	const userQuery = `
+SELECT id::text
+FROM public.users
+WHERE LOWER(username COLLATE "C") = LOWER($1::text COLLATE "C")
+  AND deleted_at IS NULL
+  AND status = 'ACTIVE'
+`
+
+	var userID string
+	if err := pool.QueryRow(ctx, userQuery, username).Scan(&userID); err != nil {
+		return fmt.Errorf("find active development member: %w", err)
+	}
+
+	const lifetimeQuery = `
+INSERT INTO public.user_profile_statistics (
+    user_id,
+    posts_count,
+    contributions_count,
+    connections_count,
+    impact_count
+)
+VALUES ($1::uuid, 12, 8, 17, 31)
+ON CONFLICT (user_id) DO UPDATE
+SET
+    posts_count = EXCLUDED.posts_count,
+    contributions_count = EXCLUDED.contributions_count,
+    connections_count = EXCLUDED.connections_count,
+    impact_count = EXCLUDED.impact_count,
+    updated_at = CURRENT_TIMESTAMP
+WHERE public.user_profile_statistics.posts_count = 0
+  AND public.user_profile_statistics.contributions_count = 0
+  AND public.user_profile_statistics.connections_count = 0
+  AND public.user_profile_statistics.impact_count = 0
+`
+	if _, err := pool.Exec(ctx, lifetimeQuery, userID); err != nil {
+		return fmt.Errorf("seed cumulative counters: %w", err)
+	}
+
+	location, err := time.LoadLocation("Asia/Jakarta")
+	if err != nil {
+		return fmt.Errorf("load Season timezone: %w", err)
+	}
+	now := time.Now().In(location)
+	seasonStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, location)
+
+	const seasonQuery = `
+INSERT INTO public.user_profile_season_statistics (
+    user_id,
+    season_start,
+    posts_actual,
+    posts_baseline,
+    contributions_actual,
+    contributions_baseline,
+    connections_actual,
+    connections_baseline,
+    impact_actual,
+    impact_baseline
+)
+VALUES ($1::uuid, $2::date, 12, 10, 8, 9, 17, 17, 31, 25)
+ON CONFLICT (user_id, season_start) DO UPDATE
+SET
+    posts_actual = EXCLUDED.posts_actual,
+    posts_baseline = EXCLUDED.posts_baseline,
+    contributions_actual = EXCLUDED.contributions_actual,
+    contributions_baseline = EXCLUDED.contributions_baseline,
+    connections_actual = EXCLUDED.connections_actual,
+    connections_baseline = EXCLUDED.connections_baseline,
+    impact_actual = EXCLUDED.impact_actual,
+    impact_baseline = EXCLUDED.impact_baseline,
+    updated_at = CURRENT_TIMESTAMP
+WHERE public.user_profile_season_statistics.posts_actual = 0
+  AND public.user_profile_season_statistics.contributions_actual = 0
+  AND public.user_profile_season_statistics.connections_actual = 0
+  AND public.user_profile_season_statistics.impact_actual = 0
+  AND public.user_profile_season_statistics.posts_baseline IS NULL
+  AND public.user_profile_season_statistics.contributions_baseline IS NULL
+  AND public.user_profile_season_statistics.connections_baseline IS NULL
+  AND public.user_profile_season_statistics.impact_baseline IS NULL
+`
+	if _, err := pool.Exec(ctx, seasonQuery, userID, seasonStart.Format("2006-01-02")); err != nil {
+		return fmt.Errorf("seed Season counters: %w", err)
+	}
+
+	return nil
 }
 
 func reportExistingAccount(
