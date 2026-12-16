@@ -12,11 +12,15 @@ class AppEntryPoint extends StatefulWidget {
   const AppEntryPoint({
     required this.controller,
     this.profilePhotoApi,
+    this.themeMode = ThemeMode.system,
+    this.onThemeModeChanged,
     super.key,
   });
 
   final AuthController controller;
   final ProfilePhotoApi? profilePhotoApi;
+  final ThemeMode themeMode;
+  final Future<void> Function(ThemeMode mode)? onThemeModeChanged;
 
   @override
   State<AppEntryPoint> createState() => _AppEntryPointState();
@@ -90,6 +94,8 @@ class _AppEntryPointState extends State<AppEntryPoint> {
         return AppShell(
           key: const ValueKey('auth-authenticated'),
           onLogoutTap: _confirmAndLogout,
+          themeMode: widget.themeMode,
+          onThemeModeChanged: widget.onThemeModeChanged,
           loadCurrentAccount: widget.controller.loadCurrentAccount,
           loadExperienceSnapshot: widget.controller.loadExperienceSnapshot,
           changeProfilePhoto: widget.profilePhotoApi?.changePhoto,
