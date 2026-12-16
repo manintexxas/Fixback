@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart';
@@ -12,7 +11,6 @@ import 'package:image_picker/image_picker.dart';
 import 'package:user/core/location/location_access_dialog.dart';
 import 'package:user/core/location/location_permission_service.dart';
 import 'package:user/features/home/presentation/data/home_preview_posts.dart';
-import 'package:user/features/home/presentation/data/home_profile_previews.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
 import 'package:user/features/home/presentation/models/home_profile_preview.dart';
 import 'package:user/features/home/presentation/widgets/home_post_composer_card.dart';
