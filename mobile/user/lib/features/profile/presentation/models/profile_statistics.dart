@@ -115,13 +115,18 @@ class ProfileStatistics {
     required this.contributions,
     required this.connections,
     required this.impact,
+    this.isSeasonComparisonVisible = true,
   });
 
   const ProfileStatistics.unavailable()
     : posts = const ProfileStatisticSnapshot.unavailable(),
       contributions = const ProfileStatisticSnapshot.unavailable(),
       connections = const ProfileStatisticSnapshot.unavailable(),
-      impact = const ProfileStatisticSnapshot.unavailable();
+      impact = const ProfileStatisticSnapshot.unavailable(),
+      isSeasonComparisonVisible = false;
+
+  /// Backend-authoritative visibility: NET is hidden on Jakarta calendar days 1–7.
+  final bool isSeasonComparisonVisible;
 
   final ProfileStatisticSnapshot posts;
   final ProfileStatisticSnapshot contributions;
@@ -129,6 +134,11 @@ class ProfileStatistics {
   final ProfileStatisticSnapshot impact;
 
   factory ProfileStatistics.fromJson(Map<String, dynamic> json) {
+    final seasonComparisonVisible = json['season_comparison_visible'];
+    if (seasonComparisonVisible is! bool) {
+      throw const FormatException('Missing Season comparison visibility.');
+    }
+
     ProfileStatisticSnapshot read(String key) {
       final value = json[key];
       if (value is! Map) {
@@ -144,6 +154,7 @@ class ProfileStatistics {
       contributions: read('contributions'),
       connections: read('connections'),
       impact: read('impact'),
+      isSeasonComparisonVisible: seasonComparisonVisible,
     );
   }
 }
