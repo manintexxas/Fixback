@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
+
+import 'package:user/app/shell/widgets/app_menu_header.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:user/core/location/location_access_dialog.dart';
@@ -292,19 +294,8 @@ class _HomeHeader extends StatelessWidget {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
 
-    return Container(
+    return AppMenuHeader(
       key: const ValueKey('home-header'),
-      width: double.infinity,
-      height: 64,
-      padding: const EdgeInsets.symmetric(
-        horizontal: FixbackSizes.pagePadding,
-      ),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        border: Border(
-          bottom: BorderSide(color: fixback.borderSubtle, width: 1),
-        ),
-      ),
       child: Row(
         children: [
           Text(
