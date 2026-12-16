@@ -379,26 +379,16 @@ FOR UPDATE
 
 	var (
 		challengeStatus string
-		challengeGen    int64
+		purpose string
+		email string
+		challengeGen int64
 		challengeDigest []byte
 	)
-
-	err = tx.QueryRow(
-		ctx,
-		`
-SELECT
-	status,
-	code_generation,
-	code_digest
+	err = tx.QueryRow(ctx, `
+SELECT status, purpose, email, code_generation, code_digest
 FROM public.auth_email_otp_challenges
 WHERE id = $1::uuid
-`,
-		challengeID,
-	).Scan(
-		&challengeStatus,
-		&challengeGen,
-		&challengeDigest,
-	)
+`, challengeID).Scan(&challengeStatus, &purpose, &email, &challengeGen, &challengeDigest)
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domainotp.ErrChallengeNotFound
@@ -577,10 +567,22 @@ WHERE id = $1::uuid
 		return domainotp.ErrDeliveryLeaseConflict
 	}
 
+	_, err = tx.Exec(ctx, `
+INSERT INTO public.auth_email_otp_limits (purpose, email, last_sent_at, updated_at)
+VALUES ($1, $2, $3, $3)
+ON CONFLICT (purpose, email) DO UPDATE
+SET last_sent_at = GREATEST(
+	COALESCE(auth_email_otp_limits.last_sent_at, EXCLUDED.last_sent_at),
+	EXCLUDED.last_sent_at
+), updated_at = EXCLUDED.updated_at
+`, purpose, email, sentAt)
+	if err != nil {
+		return mapOTPDeliveryPostgresError(fmt.Errorf("persist OTP resend cooldown: %w", err))
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit OTP delivery completion: %w", err)
 	}
-
 	return nil
 }
 

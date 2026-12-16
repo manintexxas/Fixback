@@ -99,6 +99,32 @@ func (e *ChallengeLockedError) RetryAfterSeconds() int {
 	return seconds
 }
 
+type ResendRateLimitedError struct {
+	RetryAfter time.Duration
+}
+
+func (e *ResendRateLimitedError) Error() string { return ErrResendRateLimited.Error() }
+func (e *ResendRateLimitedError) Unwrap() error { return ErrResendRateLimited }
+
+func NewResendRateLimitedError(retryAfter time.Duration) error {
+	if retryAfter <= 0 {
+		return ErrResendRateLimited
+	}
+	return &ResendRateLimitedError{RetryAfter: retryAfter}
+}
+
+func (e *ResendRateLimitedError) RetryAfterSeconds() int {
+	if e == nil || e.RetryAfter <= 0 {
+		return 0
+	}
+	seconds := int(e.RetryAfter / time.Second)
+	if e.RetryAfter%time.Second != 0 {
+		seconds++
+	}
+	return seconds
+}
+
+
 var (
 	ErrInvalidChallengeRequest  = errors.New("invalid OTP challenge request")
 	ErrChallengeNotFound        = errors.New("OTP challenge not found")
@@ -118,6 +144,7 @@ var (
 	ErrResendCooldown       = errors.New("OTP resend cooldown active")
 	ErrDeliveryRetryCooldown = errors.New("OTP delivery retry cooldown active")
 	ErrResendLimit           = errors.New("OTP resend limit reached")
+	ErrResendRateLimited    = errors.New("OTP resend rate limit active")
 
 	ErrEmailAlreadyRegistered = errors.New("email is already registered")
 	ErrRecoveryBindingInvalid = errors.New("recovery account binding is invalid")

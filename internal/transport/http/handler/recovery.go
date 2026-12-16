@@ -218,6 +218,14 @@ func (h *RecoveryHandler) writeError(c *gin.Context, err error, operation string
 		c.JSON(http.StatusConflict, gin.H{"error": "otp_resend_cooldown", "message": "The resend cooldown is still active."})
 	case errors.Is(err, domainotp.ErrResendLimit):
 		c.JSON(http.StatusConflict, gin.H{"error": "otp_resend_limit_reached", "message": "The resend limit for this verification code has been reached."})
+	case errors.Is(err, domainotp.ErrResendRateLimited):
+		var resendLimitError *domainotp.ResendRateLimitedError
+		if errors.As(err, &resendLimitError) && resendLimitError.RetryAfterSeconds() > 0 {
+			c.JSON(http.StatusTooManyRequests, gin.H{"error": "otp_resend_rate_limited", "retry_after_seconds": resendLimitError.RetryAfterSeconds()})
+		} else {
+			c.JSON(http.StatusTooManyRequests, gin.H{"error": "otp_resend_rate_limited", "retry_after_seconds": 1})
+		}
+		return
 	case errors.Is(err, domainotp.ErrChallengeLocked):
 		var lockError *domainotp.ChallengeLockedError
 		if errors.As(err, &lockError) && lockError.RetryAfterSeconds() > 0 {
@@ -225,7 +233,7 @@ func (h *RecoveryHandler) writeError(c *gin.Context, err error, operation string
 			return
 		}
 		c.JSON(http.StatusConflict, gin.H{"error": "otp_challenge_locked", "message": "This verification challenge is locked."})
-	case errors.Is(err, domainotp.ErrChallengeDeliveryPending), errors.Is(err, domainotp.ErrDeliveryAlreadyPending):
+case errors.Is(err, domainotp.ErrChallengeDeliveryPending), errors.Is(err, domainotp.ErrDeliveryAlreadyPending):
 		c.JSON(http.StatusConflict, gin.H{"error": "otp_delivery_pending", "message": "The verification code is still being delivered."})
 	case errors.Is(err, domainotp.ErrDeliveryRetryCooldown):
 		c.JSON(http.StatusConflict, gin.H{"error": "otp_delivery_retry_cooldown", "message": "Email delivery is temporarily waiting before retry."})
