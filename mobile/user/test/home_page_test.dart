@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/features/home/presentation/pages/home_page.dart';
 
-const _firstPostUsername = '@mayaputri';
+const _firstPostUsername = 'mayaputri';
 
 ValueKey<String> _postKey(String name) =>
     ValueKey<String>('$name-$_firstPostUsername');
@@ -74,11 +74,16 @@ void main() {
     final detailScroll = find.byKey(_postKey('home-post-detail-scroll'));
     expect(detailScreen, findsOneWidget);
     expect(find.text('POST DETAIL'), findsNothing);
+    final detailClose = find.byKey(_postKey('home-post-detail-close'));
+    expect(detailClose, findsOneWidget);
     expect(
-      find.byKey(_postKey('home-post-detail-close')),
+      find.descendant(
+        of: detailClose,
+        matching: find.byIcon(Icons.close_rounded),
+      ),
       findsOneWidget,
     );
-    expect(find.text('Comments (24)'), findsOneWidget);
+    expect(find.text('Comments'), findsOneWidget);
     expect(
       find.byKey(_postKey('home-post-comment-input')),
       findsOneWidget,
@@ -102,6 +107,13 @@ void main() {
       find.descendant(of: detailScroll, matching: find.byTooltip('Share')),
       findsOneWidget,
     );
+    final commentAction = find.byKey(_postKey('home-post-comment-button'));
+    final shareAction = find.byKey(_postKey('home-post-share-button'));
+    expect(
+      find.descendant(of: commentAction, matching: find.text('24')),
+      findsOneWidget,
+    );
+    expect(find.descendant(of: shareAction, matching: find.text('6')), findsOneWidget);
 
     final closeButton = find.byKey(_postKey('home-post-detail-close'));
     await tester.ensureVisible(closeButton);
@@ -138,14 +150,14 @@ void main() {
     await tester.pumpAndSettle();
 
     final nextPostCard = find.byKey(
-      const ValueKey('home-post-card-@dimaspratama'),
+      const ValueKey('home-post-card-dimaspratama'),
     );
     await tester.ensureVisible(nextPostCard);
     await tester.pumpAndSettle();
 
     expect(nextPostCard, findsOneWidget);
-    expect(find.text('Dimas Pratama'), findsOneWidget);
-    expect(find.text('Alya Nabila'), findsOneWidget);
+    expect(find.text('dimaspratama'), findsOneWidget);
+    expect(find.text('alyanabila'), findsOneWidget);
   });
 
   testWidgets('Comment action expands and focuses the comment input', (
@@ -171,11 +183,11 @@ void main() {
       tester.getSize(
         find.byKey(_postKey('home-post-comment-input')),
       ).height,
-      44,
+      48,
     );
     expect(
       tester.getSize(find.byKey(_postKey('home-post-send-comment'))).height,
-      44,
+      48,
     );
   });
 
@@ -195,7 +207,7 @@ void main() {
     await tester.tap(seeAll);
     await tester.pumpAndSettle();
 
-    expect(find.text('Comments (24)'), findsNWidgets(2));
+    expect(find.text('Comments'), findsNWidgets(2));
     expect(find.byKey(const ValueKey('home-comments-list')), findsOneWidget);
     expect(find.byKey(const ValueKey('home-comments-input')), findsOneWidget);
 
@@ -272,6 +284,12 @@ void main() {
     final image = find.byKey(_postKey('home-post-image'));
     expect(image, findsOneWidget);
     expect(
+      tester.widget<AspectRatio>(
+        find.descendant(of: image, matching: find.byType(AspectRatio)),
+      ).aspectRatio,
+      4 / 3,
+    );
+    expect(
       find.descendant(
         of: image,
         matching: find.byType(Text),
@@ -290,13 +308,14 @@ void main() {
     _setPhoneViewport(tester);
     await _pumpHome(tester);
 
-    final displayName = find.text('Maya Putri').first;
-    await tester.ensureVisible(displayName);
-    await tester.tap(displayName);
+    final username = find.text('mayaputri').first;
+    await tester.ensureVisible(username);
+    await tester.tap(username);
     await tester.pumpAndSettle();
 
-    expect(find.text('Maya Putri'), findsOneWidget);
-    expect(find.text('@mayaputri'), findsNWidgets(2));
+    expect(find.text('mayaputri'), findsNWidgets(2));
+    expect(find.text('Maya Putri'), findsNothing);
+    expect(find.text('@mayaputri'), findsNothing);
     expect(find.text('Connect'), findsNWidgets(2));
     expect(find.text('Level 1'), findsOneWidget);
     expect(find.text('Posts'), findsOneWidget);

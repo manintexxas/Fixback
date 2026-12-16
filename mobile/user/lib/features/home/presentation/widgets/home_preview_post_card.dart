@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
+import 'package:user/app/shell/widgets/app_icon_action_button.dart';
 import 'package:share_plus/share_plus.dart';
 
 class HomePreviewPostData {
   const HomePreviewPostData({
     required this.username,
-    required this.displayName,
     required this.authorInitials,
     required this.freshnessLabel,
     required this.locationLabel,
@@ -15,12 +15,12 @@ class HomePreviewPostData {
     required this.contextColor,
     required this.freshnessAge,
     required this.likeCount,
+    required this.shareCount,
     required this.postCount,
     required this.locationCount,
   });
 
   final String username;
-  final String displayName;
   final String authorInitials;
   final String freshnessLabel;
   final String locationLabel;
@@ -30,6 +30,7 @@ class HomePreviewPostData {
   final Color contextColor;
   final Duration freshnessAge;
   final int likeCount;
+  final int shareCount;
 
   double get freshnessStrength {
     final ageFraction = freshnessAge.inMinutes / (12 * 60);
@@ -64,12 +65,12 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     24,
     (index) {
       const authors = [
-        ('Rina S.', 'RS'),
-        ('Dimas P.', 'DP'),
-        ('Alya N.', 'AN'),
-        ('John M.', 'JM'),
-        ('Sarah K.', 'SK'),
-        ('Kevin R.', 'KR'),
+        ('rinasari', 'RS'),
+        ('dimaspratama', 'DP'),
+        ('alyanabila', 'AN'),
+        ('johnm', 'JM'),
+        ('sarahk', 'SK'),
+        ('kevinr', 'KR'),
       ];
       const messages = [
         'Thanks for sharing this. I have noticed the same issue.',
@@ -158,25 +159,21 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
                 FixbackSizes.pagePadding,
                 FixbackSizes.space2,
                 FixbackSizes.pagePadding,
-                FixbackSizes.space1,
+                FixbackSizes.space2,
               ),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  key: ValueKey<String>(
-                    'home-post-detail-close-${widget.post.username}',
-                  ),
-                  onPressed: () => Navigator.of(detailContext).pop(),
-                  icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                  label: const Text('Close'),
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: FixbackSizes.space2,
-                      vertical: FixbackSizes.space2,
+              child: Row(
+                children: [
+                  const Spacer(),
+                  AppIconActionButton(
+                    key: ValueKey<String>(
+                      'home-post-detail-close-${widget.post.username}',
                     ),
+                    icon: Icons.close_rounded,
+                    tooltip: 'Close',
+                    semanticLabel: 'Close post detail',
+                    onPressed: () => Navigator.of(detailContext).pop(),
                   ),
-                ),
+                ],
               ),
             ),
             Expanded(
@@ -214,18 +211,18 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildAuthorHeader(context, theme, fixback),
-        const SizedBox(height: FixbackSizes.space3),
+        const SizedBox(height: FixbackSizes.space4),
         _buildPhoto(context, theme, fixback, isDetail: isDetail),
-        const SizedBox(height: FixbackSizes.space3),
+        const SizedBox(height: FixbackSizes.space4),
         _buildPostCopy(context, theme, fixback),
-        const SizedBox(height: FixbackSizes.space3),
+        const SizedBox(height: FixbackSizes.space4),
         Divider(color: fixback.borderSubtle, height: 1),
-        const SizedBox(height: FixbackSizes.space2),
+        const SizedBox(height: FixbackSizes.space3),
         _buildActions(isDetail: isDetail),
         if (isDetail) ...[
-          const SizedBox(height: FixbackSizes.space3),
+          const SizedBox(height: FixbackSizes.space4),
           Divider(color: fixback.borderSubtle, height: 1),
-          const SizedBox(height: FixbackSizes.space3),
+          const SizedBox(height: FixbackSizes.space4),
           _buildComments(context, theme, fixback),
         ],
       ],
@@ -237,7 +234,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     if (trimmed.isEmpty) return;
 
     final comment = _PreviewComment(
-      author: 'You',
+      author: 'you',
       initials: 'YO',
       message: trimmed,
       timeLabel: 'Now',
@@ -340,6 +337,19 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: AppIconActionButton(
+                    key: ValueKey<String>(
+                      'home-profile-close-${widget.post.username}',
+                    ),
+                    icon: Icons.close_rounded,
+                    tooltip: 'Close',
+                    semanticLabel: 'Close profile preview',
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                  ),
+                ),
+                const SizedBox(height: FixbackSizes.space2),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
@@ -517,15 +527,6 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    widget.post.displayName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 1),
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -534,8 +535,8 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
                           widget.post.username,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: fixback.textSecondary,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
@@ -604,7 +605,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
       key: ValueKey<String>('home-post-image-${widget.post.username}'),
       borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
       child: AspectRatio(
-        aspectRatio: isDetail ? 16 / 9 : 4 / 5,
+        aspectRatio: isDetail ? 16 / 9 : 4 / 3,
         child: DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -666,6 +667,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     final commentAction = _PostIconAction(
       key: ValueKey<String>('home-post-comment-button-${widget.post.username}'),
       tooltip: 'Comment',
+      count: _comments.length,
       icon: Icons.mode_comment_outlined,
       onTap: isDetail
           ? _focusCommentInput
@@ -674,6 +676,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     final shareAction = _PostIconAction(
       key: ValueKey<String>('home-post-share-button-${widget.post.username}'),
       tooltip: 'Share',
+      count: widget.post.shareCount,
       icon: Icons.ios_share_outlined,
       onTap: _sharePost,
     );
@@ -736,7 +739,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Comments (${_comments.length})',
+          'Comments',
           style: theme.textTheme.titleSmall?.copyWith(
             fontWeight: FontWeight.w700,
           ),
@@ -758,13 +761,9 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
         if (_comments.length > 3)
           Align(
             alignment: Alignment.center,
-            child: TextButton.icon(
+            child: TextButton(
               key: ValueKey<String>('home-see-all-comments-${widget.post.username}'),
               onPressed: _openCommentsViewer,
-              icon: const Icon(Icons.forum_outlined, size: 17),
-              label: Text(
-                'See all ${_comments.length} comments',
-              ),
               style: TextButton.styleFrom(
                 visualDensity: VisualDensity.compact,
                 shape: RoundedRectangleBorder(
@@ -773,6 +772,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
                   ),
                 ),
               ),
+              child: const Text('See all comments'),
             ),
           ),
       ],
@@ -841,30 +841,56 @@ class _PostIconAction extends StatelessWidget {
   const _PostIconAction({
     super.key,
     required this.tooltip,
+    required this.count,
     required this.icon,
     required this.onTap,
   });
 
   final String tooltip;
+  final int count;
   final IconData icon;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
-    return IconButton(
-      tooltip: tooltip,
-      onPressed: onTap,
-      visualDensity: VisualDensity.compact,
-      constraints: const BoxConstraints(
-        minWidth: 40,
-        minHeight: 40,
-      ),
-      padding: const EdgeInsets.all(FixbackSizes.space2),
-      icon: Icon(
-        icon,
-        size: 19,
-        color: fixback.textSecondary,
+
+    return Tooltip(
+      message: tooltip,
+      child: Semantics(
+        button: true,
+        label: '$tooltip, $count',
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+          child: SizedBox(
+            height: 40,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: FixbackSizes.space2,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: 19,
+                    color: fixback.textSecondary,
+                  ),
+                  const SizedBox(width: FixbackSizes.space1),
+                  Text(
+                    count.toString(),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: fixback.textSecondary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -950,13 +976,17 @@ class _CommentComposer extends StatelessWidget {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
     final radius = BorderRadius.circular(FixbackSizes.radiusLarge);
+    final fieldBorder = OutlineInputBorder(
+      borderRadius: radius,
+      borderSide: BorderSide(color: fixback.borderSubtle, width: 1.2),
+    );
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
           child: SizedBox(
-            height: 44,
+            height: 48,
             child: TextField(
               key: inputKey,
               controller: controller,
@@ -966,32 +996,26 @@ class _CommentComposer extends StatelessWidget {
               textAlignVertical: TextAlignVertical.center,
               textInputAction: TextInputAction.send,
               onSubmitted: (_) => onSend(),
-              style: theme.textTheme.bodySmall,
+              style: theme.textTheme.bodyMedium,
               decoration: InputDecoration(
                 hintText: 'Write a comment...',
-                hintStyle: theme.textTheme.bodySmall?.copyWith(
+                hintStyle: theme.textTheme.bodyMedium?.copyWith(
                   color: fixback.textSecondary,
                 ),
                 filled: true,
                 fillColor: fixback.surfaceContainer,
-                isDense: true,
+                constraints: const BoxConstraints(minHeight: 48, maxHeight: 48),
+                isDense: false,
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: FixbackSizes.space3,
-                  vertical: 0,
+                  vertical: FixbackSizes.space2,
                 ),
-                border: OutlineInputBorder(
-                  borderRadius: radius,
-                  borderSide: BorderSide(color: fixback.borderSubtle),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: radius,
-                  borderSide: BorderSide(color: fixback.borderSubtle),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: radius,
+                border: fieldBorder,
+                enabledBorder: fieldBorder,
+                focusedBorder: fieldBorder.copyWith(
                   borderSide: BorderSide(
                     color: theme.colorScheme.primary,
-                    width: 1.2,
+                    width: 1.5,
                   ),
                 ),
               ),
@@ -1001,15 +1025,13 @@ class _CommentComposer extends StatelessWidget {
         const SizedBox(width: FixbackSizes.space2),
         SizedBox(
           width: 72,
-          height: 44,
+          height: 48,
           child: FilledButton(
             key: sendButtonKey,
             onPressed: onSend,
             style: FilledButton.styleFrom(
               padding: EdgeInsets.zero,
-              shape: RoundedRectangleBorder(
-                borderRadius: radius,
-              ),
+              shape: RoundedRectangleBorder(borderRadius: radius),
             ),
             child: const Text('Send'),
           ),
@@ -1244,7 +1266,7 @@ class _CommentsViewerSheetState extends State<_CommentsViewerSheet> {
     if (text.isEmpty) return;
 
     final comment = _PreviewComment(
-      author: 'You',
+      author: 'you',
       initials: 'YO',
       message: text,
       timeLabel: 'Now',
@@ -1279,17 +1301,18 @@ class _CommentsViewerSheetState extends State<_CommentsViewerSheet> {
             children: [
               Expanded(
                 child: Text(
-                  'Comments (${_comments.length})',
+                  'Comments',
                   style: theme.textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
-              IconButton(
+              AppIconActionButton(
                 key: const ValueKey('home-comments-close'),
+                icon: Icons.close_rounded,
                 tooltip: 'Close',
+                semanticLabel: 'Close comments',
                 onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close_rounded),
               ),
             ],
           ),
