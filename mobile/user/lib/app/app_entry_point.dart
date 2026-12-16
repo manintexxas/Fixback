@@ -85,7 +85,6 @@ class _AppEntryPointState extends State<AppEntryPoint> {
         return AppShell(
           key: const ValueKey('auth-authenticated'),
           onLogoutTap: _confirmAndLogout,
-          isLoggingOut: _isLoggingOut,
         );
 
       case AuthStatus.unavailable:
