@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:user/features/profile/presentation/widgets/profile_photo_crop_dialog.dart';
 
@@ -47,6 +48,7 @@ void main() {
       final source = await _createPng(640, 320);
       await tester.pumpWidget(
         MaterialApp(
+          theme: FixbackTheme.light,
           home: Scaffold(
             body: ProfilePhotoCropDialog(photoBytes: source),
           ),
