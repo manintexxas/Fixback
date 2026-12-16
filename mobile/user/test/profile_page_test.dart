@@ -5,7 +5,7 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/features/profile/presentation/pages/profile_page.dart';
 
 void main() {
-  testWidgets('Profile keeps readable statistic cards in one horizontal row', (
+  testWidgets('Profile fits all four readable statistics without scrolling', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -39,43 +39,41 @@ void main() {
     );
     expect((header.decoration as BoxDecoration).border, isNotNull);
 
-    final statisticsScroller = tester.widget<SingleChildScrollView>(
-      find.byKey(const ValueKey('profile-statistics-list')),
+    final statisticsRow = find.byKey(
+      const ValueKey('profile-statistics-list'),
     );
-    expect(statisticsScroller.scrollDirection, Axis.horizontal);
-
-    final postsCard = find.byKey(const ValueKey('profile-stat-posts'));
-    final contributionsCard = find.byKey(
-      const ValueKey('profile-stat-contributions'),
-    );
-    final connectionsCard = find.byKey(
-      const ValueKey('profile-stat-connections'),
-    );
-    final impactCard = find.byKey(const ValueKey('profile-stat-impact'));
-
-    expect(postsCard, findsOneWidget);
-    expect(contributionsCard, findsOneWidget);
-    expect(connectionsCard, findsOneWidget);
-    expect(impactCard, findsOneWidget);
-
-    final postsSize = tester.getSize(postsCard);
-    expect(postsSize.width, greaterThan(160));
-    expect(postsSize.width, lessThan(190));
-    expect(postsSize.height, 136);
-
-    final postsRect = tester.getRect(postsCard);
-    final contributionsRect = tester.getRect(contributionsCard);
-    final connectionsRect = tester.getRect(connectionsCard);
-    final impactRect = tester.getRect(impactCard);
-
+    expect(statisticsRow, findsOneWidget);
     expect(
-      contributionsRect.left - postsRect.right,
-      FixbackSizes.space3,
+      find.descendant(
+        of: statisticsRow,
+        matching: find.byType(SingleChildScrollView),
+      ),
+      findsNothing,
     );
-    expect(connectionsRect.top, postsRect.top);
-    expect(impactRect.top, postsRect.top);
-    expect(connectionsRect.left, greaterThan(contributionsRect.left));
-    expect(impactRect.left, greaterThan(connectionsRect.left));
+
+    final cardKeys = [
+      'profile-stat-posts',
+      'profile-stat-contrib.',
+      'profile-stat-connections',
+      'profile-stat-impact',
+    ];
+    final cards = cardKeys.map(
+      (key) => find.byKey(ValueKey<String>(key)),
+    ).toList();
+
+    for (final card in cards) {
+      expect(card, findsOneWidget);
+      expect(tester.getSize(card).width, greaterThan(70));
+      expect(tester.getSize(card).width, lessThan(100));
+      expect(tester.getSize(card).height, 112);
+    }
+
+    final firstRect = tester.getRect(cards[0]);
+    for (var index = 1; index < cards.length; index++) {
+      final currentRect = tester.getRect(cards[index]);
+      expect(currentRect.top, firstRect.top);
+      expect(currentRect.left, greaterThan(tester.getRect(cards[index - 1]).left));
+    }
 
     expect(find.text('20%'), findsOneWidget);
     expect(find.text('11%'), findsOneWidget);
@@ -84,7 +82,7 @@ void main() {
     expect(find.byIcon(Icons.trending_up_rounded), findsNWidgets(2));
     expect(find.byIcon(Icons.trending_down_rounded), findsOneWidget);
     expect(find.byIcon(Icons.trending_flat_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.groups_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.groups_rounded), findsOneWidget);
   });
 
   testWidgets('Profile location defaults to Unset', (tester) async {
