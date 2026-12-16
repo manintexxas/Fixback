@@ -525,8 +525,8 @@ void main() {
       await tester.pumpAndSettle();
 
       final commenter = find.byKey(
-        _postKey('home-comment-username-rinasari'),
-      ).last;
+        const ValueKey('home-comment-username-rinasari'),
+      );
       await tester.ensureVisible(commenter);
       await tester.tap(commenter);
       await tester.pumpAndSettle();
