@@ -393,7 +393,7 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
                   children: [
                     ProfileIdentityHeader(
                       avatar: AppUserAvatar(
-                        size: 48,
+                        size: 84,
                         backgroundColor: fixback.surfaceContainer,
                         child: Text(
                           widget.profile.initials,
