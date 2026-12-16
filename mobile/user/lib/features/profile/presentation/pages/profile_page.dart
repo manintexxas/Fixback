@@ -4,6 +4,7 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/app/shell/widgets/app_menu_header.dart';
 import 'package:user/app/shell/widgets/app_user_avatar.dart';
 import 'package:user/features/profile/presentation/models/profile_statistics.dart';
+import 'package:user/features/profile/presentation/models/profile_post.dart';
 
 class ProfilePage extends StatelessWidget {
   const ProfilePage({
@@ -476,22 +477,6 @@ class _EmptyPostHistory extends StatelessWidget {
       ),
     );
   }
-}
-
-class ProfilePost {
-  const ProfilePost({
-    required this.title,
-    required this.description,
-    required this.dateLabel,
-    this.locationLabel,
-    this.statusLabel,
-  });
-
-  final String title;
-  final String description;
-  final String dateLabel;
-  final String? locationLabel;
-  final String? statusLabel;
 }
 
 class _ProfilePostCard extends StatelessWidget {

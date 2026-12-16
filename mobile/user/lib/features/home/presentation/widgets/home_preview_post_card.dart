@@ -4,23 +4,58 @@ import 'package:user/app/shell/widgets/app_icon_action_button.dart';
 import 'package:user/app/shell/widgets/app_user_avatar.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'package:user/features/home/presentation/data/home_profile_previews.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
+import 'package:user/features/home/presentation/models/home_profile_preview.dart';
 import 'package:user/features/home/presentation/widgets/home_profile_motion.dart';
+
+typedef HomePostExpandCallback = void Function(
+  HomePreviewPostData post, {
+  bool focusComments,
+  Rect? sourceRect,
+});
 
 
 class HomePreviewPostCard extends StatefulWidget {
   const HomePreviewPostCard({
     required this.post,
+    this.onOpenProfile,
+    this.onExpandPost,
+    this.cardContentOpacity = 1,
     super.key,
-  }) : _isDetailRoute = false;
+  }) : onBackDetail = null,
+       onCloseDetail = null,
+       focusCommentsOnOpen = false,
+       animateContainerTransform = false,
+       _isDetailRoute = false,
+       _animateContainerTransform = false,
+       _focusCommentsOnOpen = false;
 
   const HomePreviewPostCard.detail({
     required this.post,
+    this.onOpenProfile,
+    this.onBackDetail,
+    this.onCloseDetail,
+    this.focusCommentsOnOpen = false,
+    this.animateContainerTransform = false,
     super.key,
-  }) : _isDetailRoute = true;
+  }) : _isDetailRoute = true,
+       _animateContainerTransform = animateContainerTransform,
+       _focusCommentsOnOpen = focusCommentsOnOpen,
+       cardContentOpacity = 1,
+       onExpandPost = null;
 
   final HomePreviewPostData post;
+  final ValueChanged<HomeProfilePreviewData>? onOpenProfile;
+  final HomePostExpandCallback? onExpandPost;
+  final VoidCallback? onBackDetail;
+  final VoidCallback? onCloseDetail;
+  final bool focusCommentsOnOpen;
+  final bool animateContainerTransform;
+  final double cardContentOpacity;
   final bool _isDetailRoute;
+  final bool _animateContainerTransform;
+  final bool _focusCommentsOnOpen;
 
   @override
   State<HomePreviewPostCard> createState() => _HomePreviewPostCardState();
@@ -33,6 +68,9 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
   final _commentInputKey = GlobalKey();
 
   bool _isLiked = false;
+  bool _isCardContentHidden = false;
+  bool _isDetailContentHidden = false;
+  bool _didFocusInitialComments = false;
   late int _likeCount;
 
   final List<_PreviewComment> _comments = List<_PreviewComment>.generate(
@@ -71,6 +109,20 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget._isDetailRoute ||
+        !widget._focusCommentsOnOpen ||
+        _didFocusInitialComments) {
+      return;
+    }
+    _didFocusInitialComments = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusCommentInput();
+    });
+  }
+
+  @override
   void dispose() {
     _commentController.dispose();
     _commentFocusNode.dispose();
@@ -84,28 +136,84 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     });
   }
 
-  String get _containerTransformTag =>
-      'home-post-container-${widget.post.username}';
+  String get _containerTransformTag => widget.post.transitionTag;
 
   Future<void> _openPostDetail({bool focusComments = false}) async {
     _commentFocusNode.unfocus();
+    final onExpandPost = widget.onExpandPost;
 
-    if (focusComments) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _focusCommentInput();
-      });
+    if (onExpandPost != null && !widget._isDetailRoute) {
+      final renderObject = context.findRenderObject();
+      final sourceRect = renderObject is RenderBox && renderObject.hasSize
+          ? renderObject.localToGlobal(Offset.zero) & renderObject.size
+          : null;
+      onExpandPost(
+        widget.post,
+        focusComments: focusComments,
+        sourceRect: sourceRect,
+      );
+      return;
     }
 
-    await Navigator.of(context).push<void>(
-      ContainerTransformPageRoute<void>(
+    await Navigator.of(context, rootNavigator: true).push<void>(
+      HomePostContainerTransformRoute<void>(
         settings: RouteSettings(
           name: '/home/post/${widget.post.username}',
         ),
-        builder: _buildPostDetailPage,
+        builder: (_) => HomePreviewPostCard.detail(
+          post: widget.post,
+          animateContainerTransform: true,
+          focusCommentsOnOpen: focusComments,
+        ),
       ),
     );
 
     if (mounted) _commentFocusNode.unfocus();
+  }
+
+  Future<void> _openProfile(HomeProfilePreviewData profile) async {
+    final callback = widget.onOpenProfile;
+    if (callback != null) {
+      callback(profile);
+      return;
+    }
+    await showHomeUserProfileBottomSheet(context: context, profile: profile);
+  }
+
+  void _showAuthorProfile() {
+    _openProfile(
+      homeProfilePreviewForUsername(
+        widget.post.username,
+        fallbackInitials: widget.post.authorInitials,
+      ),
+    );
+  }
+
+  void _showCommentProfile(_PreviewComment comment) {
+    _openProfile(
+      homeProfilePreviewForUsername(
+        comment.author,
+        fallbackInitials: comment.initials,
+      ),
+    );
+  }
+
+  void _handleDetailBack() {
+    final callback = widget.onBackDetail;
+    if (callback != null) {
+      callback();
+    } else {
+      Navigator.of(context, rootNavigator: true).maybePop();
+    }
+  }
+
+  void _handleDetailClose() {
+    final callback = widget.onCloseDetail;
+    if (callback != null) {
+      callback();
+    } else {
+      Navigator.of(context, rootNavigator: true).maybePop();
+    }
   }
 
   void _focusCommentInput() {
@@ -125,14 +233,27 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
   Widget _buildPostDetailPage(BuildContext detailContext) {
     final theme = Theme.of(detailContext);
     final fixback = FixbackColors.of(detailContext);
+    final routeAnimation = ModalRoute.of(detailContext)?.animation;
+    final Animation<double> detailContentOpacity;
 
-    return ContainerTransformSurface(
-      key: ValueKey<String>(
-        'home-post-detail-screen-${widget.post.username}',
-      ),
-      tag: _containerTransformTag,
-      expanded: true,
+    if (widget._animateContainerTransform && routeAnimation != null) {
+      detailContentOpacity = CurvedAnimation(
+        parent: routeAnimation,
+        curve: const Interval(0.72, 1, curve: Curves.easeOutCubic),
+        reverseCurve: const Interval(0.72, 1, curve: Curves.easeInCubic),
+      );
+    } else {
+      detailContentOpacity = const AlwaysStoppedAnimation<double>(1);
+    }
+
+    Widget page = AnimatedOpacity(
+      opacity: _isDetailContentHidden ? 0 : 1,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeInCubic,
       child: Scaffold(
+        key: ValueKey<String>(
+          'home-post-detail-screen-${widget.post.username}',
+        ),
         backgroundColor: Colors.transparent,
         body: SafeArea(
           child: Column(
@@ -162,7 +283,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
                       icon: Icons.close_rounded,
                       tooltip: 'Close',
                       semanticLabel: 'Close post detail',
-                      onPressed: () => Navigator.of(detailContext).pop(),
+                      onPressed: _handleDetailClose,
                     ),
                   ],
                 ),
@@ -191,6 +312,32 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
         ),
       ),
     );
+
+    if (widget._animateContainerTransform) {
+      page = ContainerTransformSurface(
+        key: ValueKey<String>(
+          'home-post-detail-screen-${widget.post.username}',
+        ),
+        tag: _containerTransformTag,
+        expanded: true,
+        child: FadeTransition(
+          opacity: detailContentOpacity,
+          child: page,
+        ),
+      );
+    }
+
+    if (widget.onBackDetail == null) {
+      page = PopScope<Object?>(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, result) {
+          if (!didPop) _handleDetailBack();
+        },
+        child: page,
+      );
+    }
+
+    return page;
   }
 
   Widget _buildPostBody(
@@ -264,6 +411,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
               if (!mounted) return;
               setState(() => _comments.insert(0, comment));
             },
+            onOpenProfile: _openProfile,
           ),
         );
       },
@@ -304,13 +452,6 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     );
   }
 
-  void _showAuthorProfile() {
-    showHomeUserProfileBottomSheet(
-      context: context,
-      post: widget.post,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     if (widget._isDetailRoute) {
@@ -326,13 +467,21 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
         key: ValueKey<String>('home-post-card-${widget.post.username}'),
         tag: _containerTransformTag,
         expanded: false,
-        child: Padding(
-          padding: const EdgeInsets.all(FixbackSizes.cardPadding),
-          child: _buildPostBody(
-            context,
-            theme,
-            fixback,
-            isDetail: false,
+        child: Opacity(
+          opacity: widget.cardContentOpacity,
+          child: AnimatedOpacity(
+            opacity: _isCardContentHidden ? 0 : 1,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeInCubic,
+            child: Padding(
+              padding: const EdgeInsets.all(FixbackSizes.cardPadding),
+              child: _buildPostBody(
+                context,
+                theme,
+                fixback,
+                isDetail: false,
+              ),
+            ),
           ),
         ),
       ),
@@ -434,14 +583,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
           ),
         ),
         const SizedBox(width: FixbackSizes.space2),
-        _PostContextColorField(
-          postUsername: widget.post.username,
-          color: widget.post.contextColorRole.resolve(
-            theme.colorScheme,
-            fixback,
-          ),
-          freshness: widget.post.freshnessStrength,
-        ),
+        _PostContextColorField(post: widget.post),
       ],
     );
   }
@@ -606,7 +748,10 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
         ),
         const SizedBox(height: FixbackSizes.space3),
         for (final comment in previewComments) ...[
-          _CommentCard(comment: comment),
+          _CommentCard(
+            comment: comment,
+            onProfileTap: () => _showCommentProfile(comment),
+          ),
           const SizedBox(height: FixbackSizes.space2),
         ],
         if (_comments.length > 3)
@@ -848,9 +993,13 @@ class _CommentComposer extends StatelessWidget {
 }
 
 class _CommentCard extends StatelessWidget {
-  const _CommentCard({required this.comment});
+  const _CommentCard({
+    required this.comment,
+    this.onProfileTap,
+  });
 
   final _PreviewComment comment;
+  final VoidCallback? onProfileTap;
 
   @override
   Widget build(BuildContext context) {
@@ -868,13 +1017,21 @@ class _CommentCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppUserAvatar(
-            size: 32,
-            backgroundColor: fixback.surfaceContainer,
-            child: Text(
-              comment.initials,
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.w700,
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              key: ValueKey<String>('home-comment-avatar-${comment.author}'),
+              onTap: onProfileTap,
+              borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+              child: AppUserAvatar(
+                size: 32,
+                backgroundColor: fixback.surfaceContainer,
+                child: Text(
+                  comment.initials,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
             ),
           ),
@@ -886,10 +1043,28 @@ class _CommentCard extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        comment.author,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w700,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: InkWell(
+                          key: ValueKey<String>(
+                            'home-comment-username-${comment.author}',
+                          ),
+                          onTap: onProfileTap,
+                          borderRadius: BorderRadius.circular(
+                            FixbackSizes.radiusSmall,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 1,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              comment.author,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -919,25 +1094,32 @@ class _CommentCard extends StatelessWidget {
 }
 
 class _PostContextColorField extends StatelessWidget {
-  const _PostContextColorField({
-    required this.postUsername,
-    required this.color,
-    required this.freshness,
-  });
+  const _PostContextColorField({required this.post});
 
-  final String postUsername;
-  final Color color;
-  final double freshness;
+  final HomePreviewPostData post;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
-    final visibleColor = Color.lerp(
-      fixback.surfaceContainer,
-      color,
-      freshness,
-    )!;
+    final categoryColor = post.contextColorRole.resolve(
+      theme.colorScheme,
+      fixback,
+    );
+    final baseHsl = HSLColor.fromColor(categoryColor);
+    final iconColor = baseHsl
+        .withSaturation(baseHsl.saturation * post.freshnessSaturation)
+        .toColor();
+    final isFixed = post.status == HomePostStatus.fixed;
+    final isConfirmed = post.status == HomePostStatus.confirmed;
+    final borderColor = isFixed
+        ? fixback.success
+        : isConfirmed
+        ? fixback.warning
+        : fixback.borderSubtle;
+    final statusLabel = post.status.label;
 
+<<<<<<< HEAD
     return Semantics(
       label: 'Post context and freshness indicator',
       child: Container(
@@ -951,6 +1133,113 @@ class _PostContextColorField extends StatelessWidget {
           borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
           border: Border.all(
             color: visibleColor.withValues(alpha: 0.34),
+=======
+    return Tooltip(
+      message: '${post.categoryLabel} · $statusLabel',
+      child: Semantics(
+        label: '${post.categoryLabel}, $statusLabel',
+        child: SizedBox(
+          key: ValueKey<String>(
+            'home-post-context-indicator-${post.username}',
+          ),
+          width: 38,
+          height: 38,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: Material(
+                  color: categoryColor.withValues(
+                    alpha: 0.10 * post.freshnessSaturation + 0.03,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(
+                      FixbackSizes.radiusMedium,
+                    ),
+                    side: BorderSide(
+                      color: borderColor,
+                      width: isFixed || isConfirmed ? 1.6 : 1,
+                    ),
+                  ),
+                  child: Center(
+                    child: Icon(
+                      post.markerIcon,
+                      size: 21,
+                      color: post.status == HomePostStatus.archived
+                          ? fixback.textSecondary
+                          : iconColor,
+                    ),
+                  ),
+                ),
+              ),
+              if (isFixed)
+                Positioned(
+                  top: -3,
+                  right: -3,
+                  child: Container(
+                    width: 15,
+                    height: 15,
+                    decoration: BoxDecoration(
+                      color: fixback.success,
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(
+                        color: theme.colorScheme.surface,
+                        width: 1.2,
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.check_rounded,
+                      size: 10,
+                      color: theme.colorScheme.surface,
+                    ),
+                  ),
+                ),
+              if (isConfirmed)
+                Positioned(
+                  top: -2,
+                  right: -2,
+                  child: Container(
+                    width: 9,
+                    height: 9,
+                    decoration: BoxDecoration(
+                      color: fixback.warning,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: theme.colorScheme.surface,
+                        width: 1,
+                      ),
+                    ),
+                  ),
+                ),
+              if (post.status == HomePostStatus.cycle)
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: theme.colorScheme.surface,
+                        width: 1,
+                      ),
+                    ),
+                  ),
+                ),
+              if (post.status == HomePostStatus.archived)
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: Icon(
+                    Icons.archive_rounded,
+                    size: 11,
+                    color: fixback.textSecondary,
+                  ),
+                ),
+            ],
+>>>>>>> f662b4409cd04c1de3624dff0b64e0373075a7a0
           ),
         ),
       ),
@@ -963,11 +1252,13 @@ class _CommentsViewerSheet extends StatefulWidget {
     required this.initialComments,
     required this.postTitle,
     required this.onCommentAdded,
+    required this.onOpenProfile,
   });
 
   final List<_PreviewComment> initialComments;
   final String postTitle;
   final ValueChanged<_PreviewComment> onCommentAdded;
+  final ValueChanged<HomeProfilePreviewData> onOpenProfile;
 
   @override
   State<_CommentsViewerSheet> createState() => _CommentsViewerSheetState();
@@ -1023,6 +1314,19 @@ class _CommentsViewerSheetState extends State<_CommentsViewerSheet> {
           : requestedCount;
       _isLoadingMore = false;
     });
+  }
+
+  void _openCommentProfile(_PreviewComment comment) {
+    final profile = homeProfilePreviewForUsername(
+      comment.author,
+      fallbackInitials: comment.initials,
+    );
+    final onOpenProfile = widget.onOpenProfile;
+    Navigator.of(context).pop();
+    Future<void>.delayed(
+      const Duration(milliseconds: 320),
+      () => onOpenProfile(profile),
+    );
   }
 
   void _sendComment() {
@@ -1116,7 +1420,10 @@ class _CommentsViewerSheetState extends State<_CommentsViewerSheet> {
                   padding: const EdgeInsets.only(
                     bottom: FixbackSizes.space2,
                   ),
-                  child: _CommentCard(comment: _comments[index]),
+                  child: _CommentCard(
+                    comment: _comments[index],
+                    onProfileTap: () => _openCommentProfile(_comments[index]),
+                  ),
                 );
               },
             ),
