@@ -5,7 +5,7 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/features/profile/presentation/pages/profile_page.dart';
 
 void main() {
-  testWidgets('Profile fills the statistics area with readable trend cards', (
+  testWidgets('Profile keeps readable statistic cards in one horizontal row', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -39,6 +39,11 @@ void main() {
     );
     expect((header.decoration as BoxDecoration).border, isNotNull);
 
+    final statisticsScroller = tester.widget<SingleChildScrollView>(
+      find.byKey(const ValueKey('profile-statistics-list')),
+    );
+    expect(statisticsScroller.scrollDirection, Axis.horizontal);
+
     final postsCard = find.byKey(const ValueKey('profile-stat-posts'));
     final contributionsCard = find.byKey(
       const ValueKey('profile-stat-contributions'),
@@ -56,7 +61,7 @@ void main() {
     final postsSize = tester.getSize(postsCard);
     expect(postsSize.width, greaterThan(160));
     expect(postsSize.width, lessThan(190));
-    expect(postsSize.height, 108);
+    expect(postsSize.height, 136);
 
     final postsRect = tester.getRect(postsCard);
     final contributionsRect = tester.getRect(contributionsCard);
@@ -67,8 +72,10 @@ void main() {
       contributionsRect.left - postsRect.right,
       FixbackSizes.space3,
     );
-    expect(connectionsRect.top - postsRect.bottom, FixbackSizes.space3);
-    expect(impactRect.top - contributionsRect.bottom, FixbackSizes.space3);
+    expect(connectionsRect.top, postsRect.top);
+    expect(impactRect.top, postsRect.top);
+    expect(connectionsRect.left, greaterThan(contributionsRect.left));
+    expect(impactRect.left, greaterThan(connectionsRect.left));
 
     expect(find.text('20%'), findsOneWidget);
     expect(find.text('11%'), findsOneWidget);
