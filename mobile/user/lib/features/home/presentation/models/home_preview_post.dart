@@ -72,8 +72,8 @@ class HomePreviewPostData {
 
   /// Mirrors the Map marker's bright / normal / dim category saturation.
   double get freshnessSaturation {
-    if (freshnessAge <= const Duration(hours: 12)) return 1;
-    if (freshnessAge <= const Duration(hours: 24)) return 0.62;
+    if (freshnessAge < const Duration(hours: 12)) return 1;
+    if (freshnessAge < const Duration(hours: 24)) return 0.62;
     return 0.24;
   }
 }
