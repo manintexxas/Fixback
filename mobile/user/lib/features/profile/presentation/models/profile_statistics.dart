@@ -71,10 +71,10 @@ class ProfileStatisticSnapshot {
       case ProfileStatisticTrend.unavailable:
         return '—';
       case ProfileStatisticTrend.newActivity:
-        return 'NEW +\${changeCount ?? 0}';
+        return 'NEW +${changeCount ?? 0}';
       case ProfileStatisticTrend.up:
       case ProfileStatisticTrend.down:
-        return '\${percentageChange!.abs()}%';
+        return '${percentageChange!.abs()}%';
       case ProfileStatisticTrend.neutral:
         return '0%';
     }
