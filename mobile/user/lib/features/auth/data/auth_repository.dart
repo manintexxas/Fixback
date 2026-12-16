@@ -2,6 +2,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
+import 'auth_account.dart';
 import 'auth_session.dart';
 import 'recovery_models.dart';
 import 'registration_models.dart';
@@ -279,6 +280,19 @@ class AuthRepository {
     final refreshedSession = await refresh();
 
     return refreshedSession.accessToken;
+  }
+
+  Future<AuthAccount> loadCurrentAccount() async {
+    final accessToken = await currentAccessToken();
+    if (accessToken == null || accessToken.isEmpty) {
+      throw const ApiException(code: 'unauthorized', statusCode: 401);
+    }
+
+    final response = await _apiClient.getJson(
+      'v1/profile/me',
+      bearerToken: accessToken,
+    );
+    return AuthAccount.fromApiResponse(response);
   }
 
   Future<void> logout() async {
