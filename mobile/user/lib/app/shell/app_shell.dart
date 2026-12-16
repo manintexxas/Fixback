@@ -15,7 +15,6 @@ import 'package:user/features/maps/presentation/pages/maps_page.dart';
 import 'package:user/features/message/presentation/pages/message_page.dart';
 import 'package:user/features/profile/presentation/models/profile_location_cooldown.dart';
 import 'package:user/features/profile/presentation/models/profile_photo_cooldown.dart';
-import 'package:user/features/auth/presentation/coordinator/auth_coordinator.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_floating_notification.dart';
 import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 import 'package:user/features/profile/presentation/pages/profile_page.dart';
@@ -125,20 +124,6 @@ class _AppShellState extends State<AppShell> {
       }
     }
     return result;
-  }
-
-  void _openAccountRecovery() {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => AuthCoordinator(
-          startWithForgotAccount: true,
-          closeWhenRecoveryEnds: true,
-          onRecoveryCompleted: () {
-            unawaited(_loadCurrentAccount());
-          },
-        ),
-      ),
-    );
   }
 
   Future<void> _loadExperienceSnapshot() async {
@@ -301,14 +286,13 @@ class _AppShellState extends State<AppShell> {
               _requestDevicePermission(Permission.camera, 'Camera'),
           onManagePhotosPermission: () =>
               _requestDevicePermission(Permission.photos, 'Photos'),
+          currentUsername: _currentAccount?.username ?? '',
           currentLocation: _currentAccount?.locationLabel ?? '',
           locationCooldown: _currentAccount?.locationCooldown ??
               ProfileLocationCooldown.initial(),
           onSetLocation: widget.updateProfileLocation == null
               ? null
               : _updateProfileLocation,
-          onChangeUsername: _openAccountRecovery,
-          onChangePassword: _openAccountRecovery,
         ),
       ),
     );
