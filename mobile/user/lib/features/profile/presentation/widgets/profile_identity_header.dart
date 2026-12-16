@@ -310,6 +310,7 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
     return Container(
       key: const ValueKey('profile-level-inner-border'),
       width: widget.compact ? 56 : 92,
+      height: widget.compact ? 64 : null,
       padding: EdgeInsets.symmetric(
         horizontal: widget.compact
             ? FixbackSizes.space1
@@ -323,6 +324,7 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
@@ -358,7 +360,13 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
                 foreground,
                 theme.brightness == Brightness.light ? 0.24 : 0.22,
               )!,
-              emptyColor: colors.borderSubtle.withValues(alpha: 0.52),
+              // Keep the unfilled rail visibly tied to the account tier.
+              // The filled segments use the stronger tier accent below.
+              emptyColor: Color.lerp(
+                levelAccent,
+                colors.borderSubtle,
+                theme.brightness == Brightness.light ? 0.78 : 0.72,
+              )!,
             ),
             const SizedBox(height: FixbackSizes.space1),
             FittedBox(
@@ -414,7 +422,8 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
           child: ClipRRect(
             borderRadius: BorderRadius.circular(FixbackSizes.radiusPill),
             child: SizedBox(
-              height: 5,
+              key: const ValueKey('profile-level-progress-bar'),
+              height: 6,
               width: double.infinity,
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -422,7 +431,10 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
                   return Stack(
                     fit: StackFit.expand,
                     children: [
-                      ColoredBox(color: emptyColor),
+                      ColoredBox(
+                        key: const ValueKey('profile-level-progress-track'),
+                        color: emptyColor,
+                      ),
                       if (baseFraction > 0)
                         Positioned(
                           left: 0,
