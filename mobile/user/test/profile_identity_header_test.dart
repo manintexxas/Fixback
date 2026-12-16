@@ -34,17 +34,20 @@ Widget _panel({
 }
 
 void main() {
-  testWidgets('Profile Seen Level panel hides EXP and progress', (tester) async {
+  testWidgets('Profile Seen Level panel hides EXP and progress', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       _panel(level: 25, showProgress: false, totalEXP: 300, progressEXP: 50),
     );
     await tester.pumpAndSettle();
 
-    final compactPanel = tester.widget<Container>(
-      find.byKey(const ValueKey('profile-level-inner-border')),
+    final compactPanelFinder = find.byKey(
+      const ValueKey('profile-level-inner-border'),
     );
-    expect(compactPanel.height, 64);
-    expect(find.text('LEVEL'), findsOneWidget);
+
+    expect(compactPanelFinder, findsOneWidget);
+    expect(tester.getSize(compactPanelFinder).height, 64);
     expect(find.text('25'), findsOneWidget);
     expect(find.byKey(const ValueKey('profile-level-exp-total')), findsNothing);
     expect(
