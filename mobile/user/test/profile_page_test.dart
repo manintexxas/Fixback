@@ -8,24 +8,20 @@ import 'package:user/features/profile/presentation/pages/profile_page.dart';
 void main() {
   const statistics = ProfileStatistics(
     posts: ProfileStatisticSnapshot(
-      totalCount: 25,
-      currentMonthCount: 15,
-      previousMonthCount: 10,
+      totalCount: 15,
+      baselineCount: 10,
     ),
     contributions: ProfileStatisticSnapshot(
-      totalCount: 12,
-      currentMonthCount: 8,
-      previousMonthCount: 8,
+      totalCount: 8,
+      baselineCount: 8,
     ),
     connections: ProfileStatisticSnapshot(
-      totalCount: 30,
-      currentMonthCount: 5,
-      previousMonthCount: 10,
+      totalCount: 5,
+      baselineCount: 10,
     ),
     impact: ProfileStatisticSnapshot(
-      totalCount: 4,
-      currentMonthCount: 2,
-      previousMonthCount: 0,
+      totalCount: 2,
+      baselineCount: 0,
     ),
   );
 
