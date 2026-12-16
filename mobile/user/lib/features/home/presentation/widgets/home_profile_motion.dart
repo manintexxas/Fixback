@@ -308,7 +308,7 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
         final progress = Curves.easeInOutCubic.transform(
           _containerController.value,
         );
-        final heightFactor = lerpDouble(0.42, 0.70, progress)!;
+        final heightFactor = lerpDouble(0.45, 0.70, progress)!;
 
         return Material(
           key: const ValueKey('home-profile-sheet-surface'),
