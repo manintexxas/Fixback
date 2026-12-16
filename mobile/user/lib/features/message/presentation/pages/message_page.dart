@@ -110,9 +110,12 @@ class _MessagePageState extends State<MessagePage> {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
 
-    return Column(
-      children: [
-        _buildHeader(context, theme, fixback),
+    return ColoredBox(
+      key: const ValueKey('message-page-background'),
+      color: fixback.canvas,
+      child: Column(
+        children: [
+          _buildHeader(context, theme, fixback),
         Padding(
           padding: const EdgeInsets.fromLTRB(
             FixbackSizes.pagePadding,
@@ -136,7 +139,8 @@ class _MessagePageState extends State<MessagePage> {
             child: _buildConversationList(context, theme, fixback),
           ),
         ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -148,6 +152,7 @@ class _MessagePageState extends State<MessagePage> {
   ) {
     return AppMenuHeader(
       key: const ValueKey('message-header'),
+      backgroundColor: fixback.canvas,
       padding: const EdgeInsets.fromLTRB(
         FixbackSizes.pagePadding,
         0,
@@ -165,14 +170,15 @@ class _MessagePageState extends State<MessagePage> {
                 horizontal: FixbackSizes.space2,
               ),
               alignment: Alignment.center,
+              key: const ValueKey('message-unread-total'),
               decoration: BoxDecoration(
-                color: fixback.accentLilac.withValues(alpha: 0.15),
+                color: fixback.accentLilac,
                 shape: BoxShape.circle,
               ),
               child: Text(
                 _unreadTotal.toString(),
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: fixback.accentLilac,
+                  color: theme.colorScheme.onTertiary,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -180,10 +186,16 @@ class _MessagePageState extends State<MessagePage> {
           ],
           const Spacer(),
           IconButton(
+            key: const ValueKey('message-compose-action'),
             tooltip: 'Buat pesan',
             onPressed:
                 widget.onComposeTap ??
                 () => _showNotConnected(context, 'Buat pesan'),
+            style: IconButton.styleFrom(
+              foregroundColor: fixback.accentLilac,
+              backgroundColor: fixback.accentLilac.withValues(alpha: 0.12),
+              shape: const CircleBorder(),
+            ),
             icon: const Icon(Icons.edit_outlined),
           ),
         ],
@@ -198,6 +210,7 @@ class _MessagePageState extends State<MessagePage> {
     FixbackColors fixback,
   ) {
     return Container(
+      key: const ValueKey('message-search-field'),
       decoration: BoxDecoration(
         color: fixback.surfaceContainer,
         border: Border.all(color: fixback.borderSubtle),
@@ -243,6 +256,7 @@ class _MessagePageState extends State<MessagePage> {
 
     if (conversations.isEmpty) {
       return Container(
+        key: const ValueKey('message-empty-state'),
         width: double.infinity,
         padding: const EdgeInsets.symmetric(
           horizontal: FixbackSizes.space5,
@@ -282,8 +296,9 @@ class _MessagePageState extends State<MessagePage> {
     }
 
     return Container(
+      key: const ValueKey('message-conversation-list'),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
+        color: fixback.surfaceContainer,
         border: Border.all(color: fixback.borderSubtle),
         borderRadius: BorderRadius.circular(FixbackSizes.cardRadius),
       ),
@@ -343,8 +358,9 @@ class _ConversationRow extends StatelessWidget {
         : fixback.textSecondary;
 
     return Material(
+      key: ValueKey('message-conversation-${conversation.initials}'),
       color: isUnread
-          ? fixback.accentLilac.withValues(alpha: 0.055)
+          ? fixback.accentLilac.withValues(alpha: 0.12)
           : theme.colorScheme.surface,
       child: InkWell(
         onTap: onTap,
