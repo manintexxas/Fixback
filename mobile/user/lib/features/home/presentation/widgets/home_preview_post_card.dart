@@ -21,7 +21,7 @@ class HomePreviewPostCard extends StatefulWidget {
     required this.post,
     this.onOpenProfile,
     this.onExpandPost,
-    this.hideCardContent = false,
+    this.cardContentOpacity = 1,
     super.key,
   }) : _isDetailRoute = false,
        _animateContainerTransform = false,
@@ -47,7 +47,7 @@ class HomePreviewPostCard extends StatefulWidget {
   final VoidCallback? onCloseDetail;
   final bool focusCommentsOnOpen;
   final bool animateContainerTransform;
-  final bool hideCardContent;
+  final double cardContentOpacity;
   final bool _isDetailRoute;
   final bool _animateContainerTransform;
   final bool _focusCommentsOnOpen;
@@ -459,17 +459,20 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
         key: ValueKey<String>('home-post-card-${widget.post.username}'),
         tag: _containerTransformTag,
         expanded: false,
-        child: AnimatedOpacity(
-          opacity: _isCardContentHidden || widget.hideCardContent ? 0 : 1,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeInCubic,
-          child: Padding(
-            padding: const EdgeInsets.all(FixbackSizes.cardPadding),
-            child: _buildPostBody(
-              context,
-              theme,
-              fixback,
-              isDetail: false,
+        child: Opacity(
+          opacity: widget.cardContentOpacity,
+          child: AnimatedOpacity(
+            opacity: _isCardContentHidden ? 0 : 1,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeInCubic,
+            child: Padding(
+              padding: const EdgeInsets.all(FixbackSizes.cardPadding),
+              child: _buildPostBody(
+                context,
+                theme,
+                fixback,
+                isDetail: false,
+              ),
             ),
           ),
         ),
