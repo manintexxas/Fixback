@@ -25,6 +25,7 @@ type AuthModule struct {
  Handler *authhandler.AuthHandler
  RecoveryHandler *authhandler.RecoveryHandler
  RegistrationHandler *authhandler.RegistrationHandler
+ ProfileHandler *authhandler.ProfileHandler
  Metrics *observability.AuthRequestMetrics
 }
 
@@ -143,10 +144,20 @@ func NewAuthModule(
  )
  if err != nil { return nil, fmt.Errorf("initialize registration handler: %w", err) }
 
+ profileHandler, err := authhandler.NewProfileHandler(
+  postgres.NewProfileRepository(pool),
+  accessTokens,
+  logger,
+ )
+ if err != nil {
+  return nil, fmt.Errorf("initialize profile handler: %w", err)
+ }
+
  return &AuthModule{
   Handler: authHandler,
   RecoveryHandler: recoveryHandler,
   RegistrationHandler: registrationHandler,
+  ProfileHandler: profileHandler,
   Metrics: requestMetrics,
  }, nil
 }
