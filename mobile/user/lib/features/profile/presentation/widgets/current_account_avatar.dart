@@ -45,7 +45,7 @@ class CurrentAccountAvatar extends StatefulWidget {
 }
 
 class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
-  static const double _avatarSize = 76;
+  static const double _avatarSize = 84;
 
   final GlobalKey _avatarAnchorKey = GlobalKey();
   final ImagePicker _imagePicker = ImagePicker();
