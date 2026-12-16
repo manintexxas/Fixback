@@ -155,12 +155,15 @@ void main() {
     tester,
   ) async {
     var logoutTapCount = 0;
+    final logoutStatus = ValueNotifier<bool>(false);
+    addTearDown(logoutStatus.dispose);
 
     await tester.pumpWidget(
       MaterialApp(
         theme: FixbackTheme.light,
         home: SettingsPage(
           onLogoutTap: () => logoutTapCount++,
+          logoutStatus: logoutStatus,
         ),
       ),
     );
@@ -177,15 +180,8 @@ void main() {
 
     expect(logoutTapCount, 1);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: FixbackTheme.light,
-        home: SettingsPage(
-          onLogoutTap: () => logoutTapCount++,
-          isLoggingOut: true,
-        ),
-      ),
-    );
+    logoutStatus.value = true;
+    await tester.pump();
 
     expect(find.text('LOGGING OUT'), findsOneWidget);
     expect(tester.widget<OutlinedButton>(logoutButton).onPressed, isNull);
