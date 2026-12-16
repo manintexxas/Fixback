@@ -1107,7 +1107,7 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
     }
 
     // Active resend limit stays tappable: the handler opens its modal locally.
-    if (resendLimitRemaining > 0 && !(_deliveryFailed && retryRemaining <= 0)) {
+    if (resendLimitRemaining > 0 && !_deliveryFailed) {
       return TextButton(
         key: const ValueKey('forgot-account-resend-code'),
         onPressed: _handleResend,

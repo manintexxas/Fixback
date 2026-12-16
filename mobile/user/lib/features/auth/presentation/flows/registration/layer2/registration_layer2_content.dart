@@ -1083,7 +1083,7 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     }
 
     // Active resend limit stays tappable: the handler opens its modal locally.
-    if (resendLimitRemaining > 0 && !(_deliveryFailed && retryRemaining <= 0)) {
+    if (resendLimitRemaining > 0 && !_deliveryFailed) {
       return TextButton(
         key: const ValueKey('registration-resend-code'),
         onPressed: _handleResend,
