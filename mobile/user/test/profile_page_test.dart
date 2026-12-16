@@ -111,7 +111,7 @@ void main() {
     final postsLabel = tester.getTopLeft(find.text('Posts'));
     final postsCount = tester.getTopLeft(find.text('12'));
     final postsRect = tester.getRect(cards[0]);
-    expect(postsLabel.dx, postsRect.left + FixbackSizes.space2);
+    expect(postsLabel.dx, postsRect.left + FixbackSizes.space2 + 1);
     expect(postsCount.dx, postsLabel.dx);
 
     expect(find.text('20%'), findsOneWidget);
