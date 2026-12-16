@@ -14,6 +14,7 @@ class HomeProfilePreviewData {
     required this.locationLabel,
     required this.levelLabel,
     required this.statistics,
+    this.isConnected = false,
     this.postHistory = const [],
   });
 
@@ -22,5 +23,6 @@ class HomeProfilePreviewData {
   final String locationLabel;
   final String levelLabel;
   final ProfileStatistics statistics;
+  final bool isConnected;
   final List<HomeProfileHistoryItem> postHistory;
 }
