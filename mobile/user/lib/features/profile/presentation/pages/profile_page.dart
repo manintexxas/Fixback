@@ -209,8 +209,9 @@ class ProfilePage extends StatelessWidget {
                     horizontal: FixbackSizes.space3,
                     vertical: FixbackSizes.space1,
                   ),
+                  key: const ValueKey('profile-level-badge'),
                   decoration: BoxDecoration(
-                    color: fixback.accentLilac.withValues(alpha: 0.13),
+                    color: theme.colorScheme.primaryContainer,
                     borderRadius: BorderRadius.circular(
                       FixbackSizes.radiusPill,
                     ),
@@ -218,7 +219,7 @@ class ProfilePage extends StatelessWidget {
                   child: Text(
                     levelLabel!,
                     style: theme.textTheme.labelMedium?.copyWith(
-                      color: fixback.accentLilac,
+                      color: theme.colorScheme.onPrimaryContainer,
                       fontWeight: FontWeight.w700,
                     ),
                   ),

@@ -103,13 +103,13 @@ class FloatingNavigationDock extends StatelessWidget {
                             'floating-navigation-gliding-follower',
                           ),
                           decoration: BoxDecoration(
-                            color: fixback.accentLilac.withValues(alpha: 0.09),
+                            color: theme.colorScheme.primaryContainer,
                             borderRadius: BorderRadius.circular(
                               FixbackSizes.radiusLarge,
                             ),
                             border: Border.all(
-                              color: fixback.accentLilac.withValues(
-                                alpha: 0.14,
+                              color: theme.colorScheme.primary.withValues(
+                                alpha: 0.24,
                               ),
                             ),
                             boxShadow: [

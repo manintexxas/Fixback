@@ -375,13 +375,13 @@ class _ActivityPageState extends State<ActivityPage> {
               ),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: fixback.accentLilac.withValues(alpha: 0.15),
+                color: theme.colorScheme.primaryContainer,
                 shape: BoxShape.circle,
               ),
               child: Text(
                 _unreadCount > 99 ? '99+' : _unreadCount.toString(),
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: fixback.accentLilac,
+                  color: theme.colorScheme.onPrimaryContainer,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -510,7 +510,7 @@ class _ActivityFilterSelector extends StatelessWidget {
                         FixbackSizes.radiusMedium,
                       ),
                       border: Border.all(
-                        color: fixback.accentLilac.withValues(alpha: 0.22),
+                        color: theme.colorScheme.primary.withValues(alpha: 0.22),
                       ),
                       boxShadow: [
                         BoxShadow(
@@ -625,7 +625,7 @@ class _ActivityNotificationRow extends StatelessWidget {
 
     return Material(
       color: isUnread
-          ? fixback.accentLilac.withValues(alpha: 0.055)
+          ? theme.colorScheme.primaryContainer
           : theme.colorScheme.surface,
       child: InkWell(
         onTap: onTap,
