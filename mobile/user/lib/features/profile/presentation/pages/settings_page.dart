@@ -9,8 +9,6 @@ import 'package:user/core/network/api_exception.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_anchored_dialog.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_floating_notification.dart';
 import 'package:user/features/profile/presentation/models/profile_location_cooldown.dart';
-import 'package:user/features/profile/presentation/models/profile_location_cooldown.dart'
-    show ProfileLocationUpdateResult;
 import '../widgets/settings_field.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -55,7 +53,6 @@ class _SettingsPageState extends State<SettingsPage> {
   OverlayEntry? _notificationEntry;
   Timer? _notificationDismissTimer;
   Timer? _notificationRemoveTimer;
-  AuthNotificationData? _notification;
   bool _notificationVisible = false;
 
   ProfileLocationCooldown get _locationCooldown =>
@@ -135,7 +132,6 @@ class _SettingsPageState extends State<SettingsPage> {
     _notificationRemoveTimer?.cancel();
     _notificationEntry?.remove();
 
-    _notification = notification;
     _notificationVisible = true;
 
     _notificationEntry = OverlayEntry(
@@ -178,8 +174,7 @@ class _SettingsPageState extends State<SettingsPage> {
       () {
         _notificationEntry?.remove();
         _notificationEntry = null;
-        _notification = null;
-      },
+              },
     );
   }
 
@@ -188,6 +183,7 @@ class _SettingsPageState extends State<SettingsPage> {
     if (onSave == null) return;
 
     final controller = TextEditingController(text: widget.currentLocation);
+    var isSaving = false;
     final result = await showAuthAnchoredDialog<ProfileLocationUpdateResult>(
       context: context,
       builder: (dialogContext) {
@@ -283,7 +279,9 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
               headerAction: IconButton(
                 tooltip: 'Close dialog',
-                onPressed: () => Navigator.of(dialogContext).pop(),
+                onPressed: isSaving
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(),
                 icon: const Icon(Icons.close_rounded),
               ),
               actions: isRestricted
@@ -304,10 +302,10 @@ class _SettingsPageState extends State<SettingsPage> {
                         const SizedBox(width: FixbackSizes.space2),
                         FilledButton(
                           key: const ValueKey('settings-location-save'),
-                          onPressed: !hasChanged
+                          onPressed: !hasChanged || isSaving
                               ? null
                               : () async {
-                                  setDialogState(() {});
+                                  setDialogState(() => isSaving = true);
                                   try {
                                     final updated = await onSave(trimmedValue);
                                     if (!dialogContext.mounted) return;
@@ -319,6 +317,10 @@ class _SettingsPageState extends State<SettingsPage> {
                                       _showFloatingNotification(
                                         _locationUpdateFailure(error),
                                       );
+                                    }
+                                  } finally {
+                                    if (dialogContext.mounted) {
+                                      setDialogState(() => isSaving = false);
                                     }
                                   }
                                 },

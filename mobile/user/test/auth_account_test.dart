@@ -7,6 +7,13 @@ void main() {
       'data': {
         'user_id': 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
         'username': 'endruw',
+        'location_label': 'Jakarta Timur',
+        'location_cooldown': {
+          'server_now': '2026-12-17T02:00:00Z',
+          'last_changed_at': '2026-12-03T02:00:00Z',
+          'next_available_at': '2026-12-17T02:00:00Z',
+          'can_change': true,
+        },
         'statistics': {
           'season_comparison_visible': true,
           'posts': {
@@ -35,6 +42,12 @@ void main() {
 
     expect(account.userID, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
     expect(account.username, 'endruw');
+    expect(account.locationLabel, 'Jakarta Timur');
+    expect(account.locationCooldown.canChange, isTrue);
+    expect(
+      account.locationCooldown.nextAvailableAt,
+      DateTime.utc(2026, 12, 17, 2),
+    );
     expect(account.statistics.isSeasonComparisonVisible, isTrue);
     expect(account.statistics.posts.displayCount, 12);
     expect(account.statistics.posts.seasonActual, 12);
