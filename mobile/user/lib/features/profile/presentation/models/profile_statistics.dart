@@ -123,30 +123,6 @@ class ProfileStatistics {
       connections = const ProfileStatisticSnapshot.unavailable(),
       impact = const ProfileStatisticSnapshot.unavailable();
 
-  /// Development-only preview values inserted by cmd/dev into PostgreSQL.
-  /// Production Profile data is always loaded from the authenticated API.
-  const ProfileStatistics.baselinePreview()
-    : posts = const ProfileStatisticSnapshot(
-        displayCount: 12,
-        seasonActual: 12,
-        seasonBaseline: 10,
-      ),
-      contributions = const ProfileStatisticSnapshot(
-        displayCount: 8,
-        seasonActual: 8,
-        seasonBaseline: 9,
-      ),
-      connections = const ProfileStatisticSnapshot(
-        displayCount: 17,
-        seasonActual: 17,
-        seasonBaseline: 17,
-      ),
-      impact = const ProfileStatisticSnapshot(
-        displayCount: 31,
-        seasonActual: 31,
-        seasonBaseline: 25,
-      );
-
   final ProfileStatisticSnapshot posts;
   final ProfileStatisticSnapshot contributions;
   final ProfileStatisticSnapshot connections;
