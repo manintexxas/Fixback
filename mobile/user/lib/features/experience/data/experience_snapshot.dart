@@ -53,7 +53,7 @@ class RecentExperienceReward {
   final DateTime createdAt;
 
   factory RecentExperienceReward.fromJson(Map<String, dynamic> json) {
-    final activity = json['activity'];
+    final activity = json['activity_type'];
     final rewardExp = json['reward_exp'];
     final createdAtRaw = json['created_at'];
 
