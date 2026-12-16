@@ -112,7 +112,7 @@ class _MessagePageState extends State<MessagePage> {
 
     return ColoredBox(
       key: const ValueKey('message-page-background'),
-      color: fixback.canvas,
+      color: theme.colorScheme.surface,
       child: Column(
         children: [
           _buildHeader(context, theme, fixback),
@@ -152,7 +152,7 @@ class _MessagePageState extends State<MessagePage> {
   ) {
     return AppMenuHeader(
       key: const ValueKey('message-header'),
-      backgroundColor: fixback.canvas,
+      backgroundColor: theme.colorScheme.surface,
       padding: const EdgeInsets.fromLTRB(
         FixbackSizes.pagePadding,
         0,
@@ -172,13 +172,13 @@ class _MessagePageState extends State<MessagePage> {
               alignment: Alignment.center,
               key: const ValueKey('message-unread-total'),
               decoration: BoxDecoration(
-                color: fixback.accentLilac,
+                color: theme.colorScheme.primaryContainer,
                 shape: BoxShape.circle,
               ),
               child: Text(
                 _unreadTotal.toString(),
                 style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.onTertiary,
+                  color: theme.colorScheme.onPrimaryContainer,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -192,8 +192,8 @@ class _MessagePageState extends State<MessagePage> {
                 widget.onComposeTap ??
                 () => _showNotConnected(context, 'Buat pesan'),
             style: IconButton.styleFrom(
-              foregroundColor: fixback.accentLilac,
-              backgroundColor: fixback.accentLilac.withValues(alpha: 0.12),
+              foregroundColor: theme.colorScheme.primary,
+              backgroundColor: theme.colorScheme.primaryContainer,
               shape: const CircleBorder(),
             ),
             icon: const Icon(Icons.edit_outlined),
@@ -351,16 +351,16 @@ class _ConversationRow extends StatelessWidget {
     final isUnread = conversation.isUnread || conversation.unreadCount > 0;
 
     final avatarBackground = isUnread
-        ? fixback.accentLilac
+        ? theme.colorScheme.primary
         : fixback.surfaceContainer;
     final avatarForeground = isUnread
-        ? theme.colorScheme.onTertiary
+        ? theme.colorScheme.onPrimary
         : fixback.textSecondary;
 
     return Material(
       key: ValueKey('message-conversation-${conversation.initials}'),
       color: isUnread
-          ? fixback.accentLilac.withValues(alpha: 0.12)
+          ? theme.colorScheme.primaryContainer
           : theme.colorScheme.surface,
       child: InkWell(
         onTap: onTap,
@@ -438,13 +438,13 @@ class _ConversationRow extends StatelessWidget {
                       ),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: fixback.accentLilac,
+                        color: theme.colorScheme.primary,
                         shape: BoxShape.circle,
                       ),
                       child: Text(
                         conversation.unreadCount.toString(),
                         style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onTertiary,
+                          color: theme.colorScheme.onPrimary,
                           fontWeight: FontWeight.w700,
                         ),
                       ),

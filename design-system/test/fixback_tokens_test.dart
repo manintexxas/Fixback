@@ -38,6 +38,40 @@ void main() {
     });
   });
 
+  group('Semantic color roles', () {
+    test('all roles resolve from the active light and dark palettes', () {
+      for (final theme in [FixbackTheme.light, FixbackTheme.dark]) {
+        final scheme = theme.colorScheme;
+        final colors = theme.extension<FixbackColors>()!;
+
+        expect(
+          FixbackSemanticColorRole.primary.resolve(scheme, colors),
+          scheme.primary,
+        );
+        expect(
+          FixbackSemanticColorRole.secondary.resolve(scheme, colors),
+          scheme.secondary,
+        );
+        expect(
+          FixbackSemanticColorRole.info.resolve(scheme, colors),
+          colors.info,
+        );
+        expect(
+          FixbackSemanticColorRole.warning.resolve(scheme, colors),
+          colors.warning,
+        );
+        expect(
+          FixbackSemanticColorRole.success.resolve(scheme, colors),
+          colors.success,
+        );
+        expect(
+          FixbackSemanticColorRole.error.resolve(scheme, colors),
+          scheme.error,
+        );
+      }
+    });
+  });
+
   group('Core color contrast', () {
     test('light primary content meets WCAG AA normal-text contrast', () {
       final scheme = FixbackTheme.light.colorScheme;

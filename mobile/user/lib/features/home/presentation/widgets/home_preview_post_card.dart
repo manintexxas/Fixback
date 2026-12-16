@@ -575,7 +575,10 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
         const SizedBox(width: FixbackSizes.space2),
         _PostContextColorField(
           postUsername: widget.post.username,
-          color: widget.post.contextColor,
+          color: widget.post.contextColorRole.resolve(
+            theme.colorScheme,
+            fixback,
+          ),
           freshness: widget.post.freshnessStrength,
         ),
       ],

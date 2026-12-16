@@ -1,7 +1,7 @@
 # FIXBACK Universal Design Tokens
 
 **Version:** 0.2.0  
-**Design identity:** Minimalist Slate & Soft Lilac  
+**Design identity:** Minimalist Slate & FIXBACK Blue  
 **Appearance modes:** Light and Dark  
 **Package:** `fixback_tokens`
 
@@ -44,12 +44,18 @@ final onSurface = scheme.onSurface;
 Use `FixbackColors` for FIXBACK-specific semantic roles. Focus and disabled colors resolve from the active Flutter theme with `FixbackColors.focusOf(context)` and `FixbackColors.disabledOf(context)`:
 
 ```dart
+final scheme = Theme.of(context).colorScheme;
 final fixback = FixbackColors.of(context);
 final canvas = fixback.canvas;
 final secondaryText = fixback.textSecondary;
-final lilacAccent = fixback.accentLilac;
+final primaryContainer = scheme.primaryContainer;
+final warning = fixback.warning;
 final focus = FixbackColors.focusOf(context);
 final success = fixback.success;
+final reportAccent = FixbackSemanticColorRole.warning.resolve(
+  scheme,
+  fixback,
+);
 ```
 
 `FixbackColors` is a `ThemeExtension`; it changes with the active theme and participates in theme interpolation.
@@ -69,7 +75,11 @@ final badgeForeground = FixbackStatusBadgeTokens.resolvedForeground(semantic);
 ## Design direction
 
 - Preserve FIXBACK's blue primary identity.
-- Use Slate and Soft Lilac as supporting identity colors.
+- Use Slate neutrals and FIXBACK Blue for the core interface.
+- Resolve interactive accents through Material semantic roles such as
+  `primary`, `primaryContainer`, and their matching foreground roles.
+- Keep the retained `accentLilac` token out of current navigation, unread,
+  action, and status components.
 - Use Soft White for Light Mode canvas and Soft Black for Dark Mode canvas.
 - Avoid pure white and pure black as dominant page backgrounds.
 - Keep functional status colors distinct while using softened foreground tones.
@@ -94,6 +104,10 @@ The following proposed palette values were accepted as the reconstruction baseli
 | Warning | `#94612A` | `#E5C080` |
 | Error | `#A34B56` | `#E7A0A7` |
 | Information | `#4968B1` | `#AAB9E8` |
+
+The Soft Lilac token remains exposed for compatibility with existing design
+assets, but current application surfaces and interactive states use the
+semantic blue/slate roles above.
 
 Existing Light Mode status-container tints and shadow values were retained because replacements were not part of the approved palette comparison. Dark Mode status containers use the neutral surface container; status meaning is carried by foreground color and text/icon rather than a saturated container fill.
 

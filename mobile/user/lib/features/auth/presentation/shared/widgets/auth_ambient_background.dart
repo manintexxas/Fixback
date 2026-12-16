@@ -67,7 +67,7 @@ class _AuthAmbientBackgroundState extends State<AuthAmbientBackground>
                 Positioned(
                   bottom: -175 - (progress * 20),
                   left: -155 + (progress * 22),
-                  child: _AmbientGlow(color: colors.accentLilac, size: 400),
+                  child: _AmbientGlow(color: scheme.secondary, size: 400),
                 ),
               ],
             );

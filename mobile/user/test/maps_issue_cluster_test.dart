@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/features/home/presentation/data/home_preview_posts.dart';
 import 'package:user/features/maps/presentation/data/map_issue_cluster_previews.dart';
@@ -17,7 +18,7 @@ MapIssueCluster _clusterWithAge(
     title: 'Freshness test report',
     categoryLabel: 'Road condition',
     categoryIcon: Icons.report_outlined,
-    categoryColor: const Color(0xFF78909C),
+    categoryColorRole: FixbackSemanticColorRole.primary,
     latitude: -6.2,
     longitude: 106.8,
     relatedPosts: [homePreviewPosts.first],

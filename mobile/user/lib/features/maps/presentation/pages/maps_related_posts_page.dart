@@ -234,6 +234,10 @@ class _RelatedPostImagePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
+    final contextColor = post.contextColorRole.resolve(
+      theme.colorScheme,
+      fixback,
+    );
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
@@ -245,7 +249,7 @@ class _RelatedPostImagePreview extends StatelessWidget {
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                post.contextColor.withValues(alpha: 0.14),
+                contextColor.withValues(alpha: 0.14),
                 fixback.surfaceContainer,
                 theme.colorScheme.primary.withValues(alpha: 0.06),
               ],

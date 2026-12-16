@@ -74,7 +74,10 @@ class _DummyBrandMark extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [theme.colorScheme.primary, colors.accentLilac],
+              colors: [
+                theme.colorScheme.primary,
+                theme.colorScheme.primary.withValues(alpha: 0.78),
+              ],
             ),
           ),
           child: Icon(

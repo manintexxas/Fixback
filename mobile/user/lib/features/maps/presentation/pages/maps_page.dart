@@ -385,7 +385,7 @@ class _MapLayersButton extends StatelessWidget {
     final color = switch (selectedFilter) {
       MapIssueFilter.all => theme.colorScheme.onSurfaceVariant,
       MapIssueFilter.cycle => theme.colorScheme.primary,
-      MapIssueFilter.confirmed => const Color(0xFFD39A3A),
+      MapIssueFilter.confirmed => fixback.warning,
       MapIssueFilter.fix => fixback.success,
       MapIssueFilter.archive => fixback.textSecondary,
     };
@@ -577,14 +577,18 @@ class _IssueClusterMarker extends StatelessWidget {
         (lifecycle == MapIssueLifecycle.archived &&
             cluster.effectiveArchiveReason == MapIssueArchiveReason.fixed);
     final isConfirmed = lifecycle == MapIssueLifecycle.confirmed;
+    final categoryColor = cluster.categoryColorRole.resolve(
+      theme.colorScheme,
+      fixback,
+    );
     final statusBorder = isFixed
         ? fixback.success
         : isConfirmed
-            ? const Color(0xFFD39A3A)
+            ? fixback.warning
             : fixback.borderSubtle;
-    final iconColor = HSLColor.fromColor(cluster.categoryColor)
+    final iconColor = HSLColor.fromColor(categoryColor)
         .withSaturation(
-          HSLColor.fromColor(cluster.categoryColor).saturation *
+          HSLColor.fromColor(categoryColor).saturation *
               freshnessSaturation,
         )
         .toColor();
@@ -647,7 +651,7 @@ class _IssueClusterMarker extends StatelessWidget {
                   child: const Icon(
                     Icons.check_rounded,
                     size: 12,
-                    color: Colors.white,
+                    color: theme.colorScheme.surface,
                   ),
                 ),
               ),
@@ -725,7 +729,10 @@ class _IssueClusterSheet extends StatelessWidget {
                   Icon(
                     cluster.categoryIcon,
                     size: FixbackSizes.iconSmall,
-                    color: cluster.categoryColor,
+                    color: cluster.categoryColorRole.resolve(
+                      theme.colorScheme,
+                      fixback,
+                    ),
                   ),
                   const SizedBox(width: FixbackSizes.space1),
                   Expanded(
@@ -967,7 +974,7 @@ class _IssueProgressIndicator extends StatelessWidget {
       MapIssueConfirmationStage.initialConfirmation =>
         theme.colorScheme.primary,
       MapIssueConfirmationStage.independentVerification =>
-        const Color(0xFFD39A3A),
+        fixback.warning,
       MapIssueConfirmationStage.completed => fixback.success,
     };
     final label = switch (stage) {

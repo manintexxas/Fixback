@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
 
@@ -39,7 +40,7 @@ class MapIssueCluster {
     required this.title,
     required this.categoryLabel,
     required this.categoryIcon,
-    required this.categoryColor,
+    required this.categoryColorRole,
     required this.latitude,
     required this.longitude,
     required this.relatedPosts,
@@ -71,7 +72,7 @@ class MapIssueCluster {
   final String title;
   final String categoryLabel;
   final IconData categoryIcon;
-  final Color categoryColor;
+  final FixbackSemanticColorRole categoryColorRole;
   final double latitude;
   final double longitude;
   final List<HomePreviewPostData> relatedPosts;
@@ -216,7 +217,7 @@ class MapIssueCluster {
       title: title,
       categoryLabel: categoryLabel,
       categoryIcon: categoryIcon,
-      categoryColor: categoryColor,
+      categoryColorRole: categoryColorRole,
       latitude: latitude,
       longitude: longitude,
       relatedPosts: relatedPosts,

@@ -32,7 +32,9 @@ Future<T?> showAuthAnchoredDialog<T>({
     PageRouteBuilder<T>(
       opaque: false,
       barrierDismissible: false,
-      barrierColor: Colors.black.withValues(alpha: 0.12),
+      barrierColor: Theme.of(context).colorScheme.scrim.withValues(
+        alpha: 0.12,
+      ),
       barrierLabel: 'Authentication dialog',
       transitionDuration: const Duration(milliseconds: 280),
       reverseTransitionDuration: const Duration(milliseconds: 220),

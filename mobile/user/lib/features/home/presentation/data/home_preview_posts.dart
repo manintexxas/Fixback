@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
 
 /// Presentation-only examples shared by Home and Maps until the API is connected.
@@ -14,7 +15,7 @@ const homePreviewPosts = <HomePreviewPostData>[
         'Several paving blocks are loose and the path is difficult to use. '
         'Please take care when passing this area.',
     contributionLevel: 'Level 1',
-    contextColor: Color(0xFFE58A35),
+    contextColorRole: FixbackSemanticColorRole.primary,
     freshnessAge: Duration(hours: 2),
     likeCount: 18,
     shareCount: 6,
@@ -34,7 +35,7 @@ const homePreviewPosts = <HomePreviewPostData>[
         'The streetlight along the pedestrian route is not working after '
         'sunset. The area becomes difficult to see.',
     contributionLevel: 'Level 2',
-    contextColor: Color(0xFFD6AE43),
+    contextColorRole: FixbackSemanticColorRole.warning,
     freshnessAge: Duration(hours: 4),
     likeCount: 32,
     shareCount: 9,
@@ -54,7 +55,7 @@ const homePreviewPosts = <HomePreviewPostData>[
         'Water is collecting near the crossing because the drainage looks '
         'blocked. Pedestrians are moving into the road to pass.',
     contributionLevel: 'Level 1',
-    contextColor: Color(0xFF4B9BAD),
+    contextColorRole: FixbackSemanticColorRole.secondary,
     freshnessAge: Duration(hours: 6),
     likeCount: 9,
     shareCount: 2,

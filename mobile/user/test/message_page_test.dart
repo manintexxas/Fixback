@@ -34,12 +34,12 @@ void main() {
       final pageBackground = tester.widget<ColoredBox>(
         find.byKey(const ValueKey('message-page-background')),
       );
-      expect(pageBackground.color, fixback.canvas);
+      expect(pageBackground.color, theme.colorScheme.surface);
 
       final header = tester.widget<Container>(
         find.byKey(const ValueKey('message-header')),
       );
-      expect((header.decoration as BoxDecoration).color, fixback.canvas);
+      expect((header.decoration as BoxDecoration).color, theme.colorScheme.surface);
 
       final search = tester.widget<Container>(
         find.byKey(const ValueKey('message-search-field')),
@@ -54,7 +54,7 @@ void main() {
       );
       expect(
         (conversationList.decoration as BoxDecoration).color,
-        fixback.surfaceContainer,
+        theme.colorScheme.surface,
       );
 
       final unreadRow = tester.widget<Material>(
@@ -62,7 +62,7 @@ void main() {
       );
       expect(
         unreadRow.color,
-        fixback.accentLilac.withValues(alpha: 0.12),
+        theme.colorScheme.primaryContainer,
       );
 
       final readRow = tester.widget<Material>(
@@ -75,7 +75,7 @@ void main() {
       );
       expect(
         (unreadBadge.decoration as BoxDecoration).color,
-        fixback.accentLilac,
+        theme.colorScheme.primaryContainer,
       );
 
       final composeButton = tester.widget<IconButton>(
@@ -83,7 +83,7 @@ void main() {
       );
       expect(
         composeButton.style?.foregroundColor?.resolve({}),
-        fixback.accentLilac,
+        theme.colorScheme.primary,
       );
     });
   }

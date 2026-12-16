@@ -30,7 +30,7 @@ void main() {
       title: 'Post without map location',
       description: 'This post should not create a marker.',
       contributionLevel: 'Level 1',
-      contextColor: Color(0xFF78909C),
+      contextColorRole: FixbackSemanticColorRole.primary,
       freshnessAge: Duration.zero,
       likeCount: 0,
       shareCount: 0,
