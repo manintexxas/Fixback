@@ -77,9 +77,7 @@ class _AppShellState extends State<AppShell> {
       if (!mounted) return;
       setState(() => _experienceSnapshot = snapshot);
     } catch (_) {
-      // Profile identity and statistics remain usable when EXP is unavailable.
-      if (!mounted) return;
-      setState(() => _experienceSnapshot = null);
+      // Keep the last known reward indicator during transient API failures.
     }
   }
 
