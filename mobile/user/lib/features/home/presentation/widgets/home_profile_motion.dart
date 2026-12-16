@@ -8,10 +8,10 @@ import 'package:user/features/home/presentation/models/home_preview_post.dart';
 Future<void> showHomeUserProfileBottomSheet({
   required BuildContext context,
   required HomePreviewPostData post,
-}) {
+}) async {
   final theme = Theme.of(context);
 
-  return showModalBottomSheet<void>(
+  await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -40,7 +40,7 @@ class _HomeUserProfileSheet extends StatefulWidget {
 }
 
 class _HomeUserProfileSheetState extends State<_HomeUserProfileSheet> {
-  static const double _previewExtent = 0.62;
+  static const double _previewExtent = 0.48;
   static const Duration _expandDuration = Duration(milliseconds: 420);
   static const Duration _collapseDuration = Duration(milliseconds: 360);
 
@@ -133,7 +133,7 @@ class _HomeUserProfileSheetState extends State<_HomeUserProfileSheet> {
       key: ValueKey<String>('home-profile-sheet-${widget.post.username}'),
       controller: _sheetController,
       initialChildSize: _previewExtent,
-      minChildSize: 0.46,
+      minChildSize: 0.40,
       maxChildSize: 1,
       snap: true,
       snapSizes: const [_previewExtent, 1],
