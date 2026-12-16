@@ -259,7 +259,7 @@ class _ProfileStatisticsRow extends StatelessWidget {
               child: _ProfileStatisticCard(definition: items[index]),
             ),
             if (index < items.length - 1)
-              const SizedBox(width: FixbackSizes.space1),
+              const SizedBox(width: FixbackSizes.space2),
           ],
         ],
       ),
@@ -311,7 +311,7 @@ class _ProfileStatisticCard extends StatelessWidget {
         'profile-stat-' + definition.label.toLowerCase(),
       ),
       padding: const EdgeInsets.symmetric(
-        horizontal: FixbackSizes.space1,
+        horizontal: FixbackSizes.space2,
         vertical: FixbackSizes.space2,
       ),
       decoration: BoxDecoration(
@@ -320,15 +320,13 @@ class _ProfileStatisticCard extends StatelessWidget {
         border: Border.all(color: fixback.borderSubtle),
       ),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                width: 25,
-                height: 25,
+                width: 24,
+                height: 24,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: definition.color.withValues(alpha: 0.16),
@@ -338,19 +336,20 @@ class _ProfileStatisticCard extends StatelessWidget {
                 ),
                 child: Icon(
                   definition.icon,
-                  size: 18,
+                  size: 17,
                   color: definition.color,
                 ),
               ),
               const SizedBox(width: FixbackSizes.space1),
               Flexible(
                 child: FittedBox(
+                  alignment: Alignment.centerRight,
                   fit: BoxFit.scaleDown,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(trendIcon, size: 11, color: trendColor),
-                      const SizedBox(width: 1),
+                      const SizedBox(width: 2),
                       Text(
                         definition.snapshot.indicatorLabel,
                         maxLines: 1,
@@ -366,30 +365,26 @@ class _ProfileStatisticCard extends StatelessWidget {
               ),
             ],
           ),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              definition.snapshot.totalCount?.toString() ?? '—',
-              maxLines: 1,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-                height: 1,
-              ),
+          const Spacer(),
+          Text(
+            definition.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.start,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: fixback.textSecondary,
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
             ),
           ),
-          SizedBox(
-            width: double.infinity,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                definition.label,
-                maxLines: 1,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: fixback.textSecondary,
-                  fontSize: 9,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+          const SizedBox(height: 2),
+          Text(
+            definition.snapshot.totalCount?.toString() ?? '—',
+            maxLines: 1,
+            textAlign: TextAlign.start,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              height: 1,
             ),
           ),
         ],
