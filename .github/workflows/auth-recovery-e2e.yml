@@ -72,58 +72,17 @@ jobs:
 
       - name: Verify Profile account and statistics persistence
         run: |
-          go test ./internal/transport/http/handler -run '^TestProfileCurrentAccount' -count=1
-          go test ./internal/infrastructure/persistence/postgres -run '^TestProfileRepositoryPostgreSQLIntegration
-      - name: Verify PostgreSQL persistence and HTTP recovery E2E
-        run: |
-          go test ./internal/infrastructure/persistence/postgres -run 'TestAuthPersistenceIntegration|TestAccountRecoveryHTTPWorkerE2E|TestRegistrationHTTPWorkerE2E' -count=1
-
-      - name: Run authentication-focused Go test suite
-        run: |
-          go test ./internal/application/auth ./internal/infrastructure/email/smtp ./internal/infrastructure/persistence/postgres -count=1
-
-      - name: Run authentication-focused Go race detector
-        run: |
-          go test -race ./internal/application/auth ./internal/infrastructure/email/smtp ./internal/infrastructure/persistence/postgres -count=1
-
-      - name: Run Go vet
-        run: go vet ./...
-
-  flutter:
-    name: Flutter recovery API integration
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-          cache-key: user-${{ runner.os }}-${{ hashFiles('mobile/user/pubspec.yaml') }}
-
-      - name: Resolve Flutter dependencies
-        working-directory: mobile/user
-        run: flutter pub get
-
-      - name: Analyze Flutter application
-        working-directory: mobile/user
-        run: flutter analyze --no-fatal-infos
-
-      - name: Run Flutter tests
-        working-directory: mobile/user
-        run: flutter test
- -count=1
+          go test ./internal/transport/http/handler -run "TestProfileCurrentAccount" -count=1
+          go test ./internal/infrastructure/persistence/postgres -run "TestProfileRepositoryPostgreSQLIntegration" -count=1
 
       - name: Verify OTP worker and SMTP adapter
         run: |
-          go test ./internal/application/auth -run 'TestOTPDeliveryWorker' -count=1
+          go test ./internal/application/auth -run "TestOTPDeliveryWorker" -count=1
           go test ./internal/infrastructure/email/smtp -count=1
 
       - name: Verify PostgreSQL persistence and HTTP recovery E2E
         run: |
-          go test ./internal/infrastructure/persistence/postgres -run 'TestAuthPersistenceIntegration|TestAccountRecoveryHTTPWorkerE2E|TestRegistrationHTTPWorkerE2E' -count=1
+          go test ./internal/infrastructure/persistence/postgres -run "TestAuthPersistenceIntegration|TestAccountRecoveryHTTPWorkerE2E|TestRegistrationHTTPWorkerE2E" -count=1
 
       - name: Run authentication-focused Go test suite
         run: |
