@@ -151,19 +151,19 @@ void main() {
     expect(tester.widget<FilledButton>(loginButton).onPressed, isNotNull);
   });
 
-  testWidgets('Settings exposes logout and prevents duplicate taps', (
+  testWidgets('Settings exposes logout and resets after cancellation', (
     tester,
   ) async {
     var logoutTapCount = 0;
-    final logoutStatus = ValueNotifier<bool>(false);
-    addTearDown(logoutStatus.dispose);
 
     await tester.pumpWidget(
       MaterialApp(
         theme: FixbackTheme.light,
         home: SettingsPage(
-          onLogoutTap: () => logoutTapCount++,
-          logoutStatus: logoutStatus,
+          onLogoutTap: () async {
+            logoutTapCount++;
+            return false;
+          },
         ),
       ),
     );
@@ -176,15 +176,48 @@ void main() {
     expect(tester.widget<OutlinedButton>(logoutButton).onPressed, isNotNull);
 
     await tester.tap(logoutButton);
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     expect(logoutTapCount, 1);
+    expect(find.text('LOG OUT'), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(logoutButton).onPressed, isNotNull);
+  });
 
-    logoutStatus.value = true;
-    await tester.pump();
+  testWidgets('Settings closes after a successful logout', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixbackTheme.light,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: const Center(child: Text('Authenticated Profile')),
+            floatingActionButton: FloatingActionButton(
+              onPressed: () {
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => SettingsPage(
+                      onLogoutTap: () async => true,
+                    ),
+                  ),
+                );
+              },
+              child: const Icon(Icons.settings_outlined),
+            ),
+          ),
+        ),
+      ),
+    );
 
-    expect(find.text('LOGGING OUT'), findsOneWidget);
-    expect(tester.widget<OutlinedButton>(logoutButton).onPressed, isNull);
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Settings'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('settings-logout-button')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Authenticated Profile'), findsOneWidget);
+    expect(find.text('Settings'), findsNothing);
   });
 
   testWidgets('floating navigation dock stays compact and shows five tabs', (
