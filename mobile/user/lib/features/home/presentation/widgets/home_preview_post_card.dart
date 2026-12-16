@@ -969,9 +969,13 @@ class _CommentComposer extends StatelessWidget {
 }
 
 class _CommentCard extends StatelessWidget {
-  const _CommentCard({required this.comment});
+  const _CommentCard({
+    required this.comment,
+    this.onProfileTap,
+  });
 
   final _PreviewComment comment;
+  final VoidCallback? onProfileTap;
 
   @override
   Widget build(BuildContext context) {
@@ -989,13 +993,21 @@ class _CommentCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppUserAvatar(
-            size: 32,
-            backgroundColor: fixback.surfaceContainer,
-            child: Text(
-              comment.initials,
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontWeight: FontWeight.w700,
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              key: ValueKey<String>('home-comment-avatar-${comment.author}'),
+              onTap: onProfileTap,
+              borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+              child: AppUserAvatar(
+                size: 32,
+                backgroundColor: fixback.surfaceContainer,
+                child: Text(
+                  comment.initials,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
             ),
           ),
@@ -1007,10 +1019,28 @@ class _CommentCard extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(
-                        comment.author,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w700,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: InkWell(
+                          key: ValueKey<String>(
+                            'home-comment-username-${comment.author}',
+                          ),
+                          onTap: onProfileTap,
+                          borderRadius: BorderRadius.circular(
+                            FixbackSizes.radiusSmall,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 1,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              comment.author,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -1040,38 +1070,119 @@ class _CommentCard extends StatelessWidget {
 }
 
 class _PostContextColorField extends StatelessWidget {
-  const _PostContextColorField({
-    required this.postUsername,
-    required this.color,
-    required this.freshness,
-  });
+  const _PostContextColorField({required this.post});
 
-  final String postUsername;
-  final Color color;
-  final double freshness;
+  final HomePreviewPostData post;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
-    final visibleColor = Color.lerp(
-      fixback.surfaceContainer,
-      color,
-      freshness,
-    )!;
+    final categoryColor = post.contextColorRole.resolve(
+      theme.colorScheme,
+      fixback,
+    );
+    final baseHsl = HSLColor.fromColor(categoryColor);
+    final iconColor = baseHsl
+        .withSaturation(baseHsl.saturation * post.freshnessSaturation)
+        .toColor();
+    final isFixed = post.status == HomePostStatus.fixed;
+    final isConfirmed = post.status == HomePostStatus.confirmed;
+    final borderColor = isFixed
+        ? fixback.success
+        : isConfirmed
+        ? fixback.warning
+        : fixback.borderSubtle;
+    final statusLabel = post.status.label;
 
-    return Semantics(
-      label: 'Post context and freshness indicator',
-      child: Container(
-        key: ValueKey<String>(
-          'home-post-context-indicator-${postUsername}',
-        ),
-        width: 52,
-        height: 32,
-        decoration: BoxDecoration(
-          color: visibleColor,
-          borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
-          border: Border.all(
-            color: visibleColor.withValues(alpha: 0.34),
+    return Tooltip(
+      message: '${post.categoryLabel} · $statusLabel',
+      child: Semantics(
+        label: '${post.categoryLabel}, $statusLabel',
+        child: SizedBox(
+          key: ValueKey<String>(
+            'home-post-context-indicator-${post.username}',
+          ),
+          width: 38,
+          height: 38,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: Material(
+                  color: categoryColor.withValues(
+                    alpha: 0.10 * post.freshnessSaturation + 0.03,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(
+                      FixbackSizes.radiusMedium,
+                    ),
+                    side: BorderSide(
+                      color: borderColor,
+                      width: isFixed || isConfirmed ? 1.6 : 1,
+                    ),
+                  ),
+                  child: Center(
+                    child: Icon(
+                      post.markerIcon,
+                      size: 21,
+                      color: post.status == HomePostStatus.archived
+                          ? fixback.textSecondary
+                          : iconColor,
+                    ),
+                  ),
+                ),
+              ),
+              if (isFixed)
+                Positioned(
+                  top: -3,
+                  right: -3,
+                  child: Container(
+                    width: 15,
+                    height: 15,
+                    decoration: BoxDecoration(
+                      color: fixback.success,
+                      borderRadius: BorderRadius.circular(5),
+                      border: Border.all(
+                        color: theme.colorScheme.surface,
+                        width: 1.2,
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.check_rounded,
+                      size: 10,
+                      color: theme.colorScheme.surface,
+                    ),
+                  ),
+                ),
+              if (isConfirmed)
+                Positioned(
+                  top: -2,
+                  right: -2,
+                  child: Container(
+                    width: 9,
+                    height: 9,
+                    decoration: BoxDecoration(
+                      color: fixback.warning,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: theme.colorScheme.surface,
+                        width: 1,
+                      ),
+                    ),
+                  ),
+                ),
+              if (post.status == HomePostStatus.archived)
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: Icon(
+                    Icons.archive_rounded,
+                    size: 11,
+                    color: fixback.textSecondary,
+                  ),
+                ),
+            ],
           ),
         ),
       ),
@@ -1084,11 +1195,13 @@ class _CommentsViewerSheet extends StatefulWidget {
     required this.initialComments,
     required this.postTitle,
     required this.onCommentAdded,
+    required this.onOpenProfile,
   });
 
   final List<_PreviewComment> initialComments;
   final String postTitle;
   final ValueChanged<_PreviewComment> onCommentAdded;
+  final ValueChanged<HomeProfilePreviewData> onOpenProfile;
 
   @override
   State<_CommentsViewerSheet> createState() => _CommentsViewerSheetState();
@@ -1144,6 +1257,19 @@ class _CommentsViewerSheetState extends State<_CommentsViewerSheet> {
           : requestedCount;
       _isLoadingMore = false;
     });
+  }
+
+  void _openCommentProfile(_PreviewComment comment) {
+    final profile = homeProfilePreviewForUsername(
+      comment.author,
+      fallbackInitials: comment.initials,
+    );
+    final onOpenProfile = widget.onOpenProfile;
+    Navigator.of(context).pop();
+    Future<void>.delayed(
+      const Duration(milliseconds: 320),
+      () => onOpenProfile(profile),
+    );
   }
 
   void _sendComment() {
@@ -1237,7 +1363,10 @@ class _CommentsViewerSheetState extends State<_CommentsViewerSheet> {
                   padding: const EdgeInsets.only(
                     bottom: FixbackSizes.space2,
                   ),
-                  child: _CommentCard(comment: _comments[index]),
+                  child: _CommentCard(
+                    comment: _comments[index],
+                    onProfileTap: () => _openCommentProfile(_comments[index]),
+                  ),
                 );
               },
             ),
