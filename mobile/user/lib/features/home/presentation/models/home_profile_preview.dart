@@ -1,15 +1,10 @@
 import 'package:user/features/profile/presentation/models/profile_post.dart';
 import 'package:user/features/profile/presentation/models/profile_statistics.dart';
-import 'package:user/features/home/presentation/models/home_preview_post.dart';
 
 class HomeProfileHistoryItem {
-  const HomeProfileHistoryItem({
-    required this.profilePost,
-    required this.detailPost,
-  });
+  const HomeProfileHistoryItem({required this.profilePost});
 
   final ProfilePost profilePost;
-  final HomePreviewPostData detailPost;
 }
 
 class HomeProfilePreviewData {
