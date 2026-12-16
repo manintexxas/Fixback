@@ -37,6 +37,12 @@ type OTPChallengeRepository interface {
 		challengeID string,
 	) (domainotp.Challenge, error)
 
+	FindIdentityLimits(
+		ctx context.Context,
+		purpose domainotp.Purpose,
+		email string,
+	) (OTPIdentityLimits, error)
+
 	// Creates the challenge and initial outbox row in one transaction.
 	//
 	// Challenge:
@@ -53,6 +59,7 @@ type OTPChallengeRepository interface {
 		ctx context.Context,
 		challenge domainotp.Challenge,
 		delivery domainotp.Delivery,
+		resendLimit *OTPResendLimitCommand,
 	) error
 
 	// Creates a resend outbox row atomically with challenge validation.
@@ -97,6 +104,7 @@ type OTPChallengeRepository interface {
 		expectedGeneration int64,
 		expectedDigest []byte,
 		maxAttempts int,
+		verificationLockCooldown time.Duration,
 		now time.Time,
 	) (locked bool, err error)
 
@@ -143,6 +151,21 @@ type OTPResendCommand struct {
 	ResendCooldown time.Duration
 	MaxResends     int
 	MaxAttempts    int
+	ResendWindow   time.Duration
+}
+
+type OTPResendLimitCommand struct {
+	RequestedAt    time.Time
+	ResendCooldown time.Duration
+	MaxResends     int
+	Window         time.Duration
+}
+
+type OTPIdentityLimits struct {
+	ResendCount              int
+	ResendWindowStartedAt    time.Time
+	LastSentAt               time.Time
+	VerificationBlockedUntil time.Time
 }
 
 type OTPCodeManager interface {
@@ -267,9 +290,10 @@ type OTPChallengeState struct {
 	ServerNow         time.Time  `json:"server_now"`
 	LastSentAt        *time.Time `json:"last_sent_at,omitempty"`
 	ExpiresAt         *time.Time `json:"expires_at,omitempty"`
-	ResendAvailableAt *time.Time `json:"resend_available_at,omitempty"`
-	RetryAvailableAt             *time.Time `json:"retry_available_at,omitempty"`
-	VerificationRetryAvailableAt *time.Time `json:"verification_retry_available_at,omitempty"`
+	ResendAvailableAt             *time.Time `json:"resend_available_at,omitempty"`
+	ResendRateLimitAvailableAt    *time.Time `json:"resend_rate_limit_available_at,omitempty"`
+	RetryAvailableAt              *time.Time `json:"retry_available_at,omitempty"`
+	VerificationRetryAvailableAt  *time.Time `json:"verification_retry_available_at,omitempty"`
 
 	AttemptsRemaining int `json:"attempts_remaining"`
 	ResendsRemaining  int `json:"resends_remaining"`
@@ -338,42 +362,60 @@ func (s *OTPChallengeService) StartOrResume(
 	if err := ctx.Err(); err != nil {
 		return OTPChallengeState{}, err
 	}
-
 	if err := validateOTPIdentity(request); err != nil {
 		return OTPChallengeState{}, err
 	}
 
 	existing, found, err := s.repository.FindLatestByIdentity(
-		ctx,
-		request.Purpose,
-		request.Email,
-		request.UserID,
+		ctx, request.Purpose, request.Email, request.UserID,
 	)
 	if err != nil {
-		return OTPChallengeState{}, s.repositoryError(
-			ctx,
-			"auth.otp.resume_failed",
-			request.Purpose,
-			err,
-		)
+		return OTPChallengeState{}, s.repositoryError(ctx, "auth.otp.resume_failed", request.Purpose, err)
 	}
-
 	now := s.now().UTC()
 
 	if found {
 		if existing.Status == domainotp.StatusLocked {
-			// The previous OTP digest is revoked. After the server-side lock
-			// expires, issue a new challenge rather than reviving the old code.
-			retryAt := existing.UpdatedAt.Add(s.config.VerificationLockCooldown)
-			if now.Before(retryAt) {
-				return s.stateOf(existing), nil
+			limits, limitErr := s.repository.FindIdentityLimits(ctx, request.Purpose, request.Email)
+			if limitErr != nil {
+				return OTPChallengeState{}, s.repositoryError(ctx, "auth.otp.resume_limit_load_failed", request.Purpose, limitErr)
 			}
-		} else if request.Purpose != domainotp.PurposeAccountRecovery ||
-			existing.Status != domainotp.StatusVerified {
-			return s.stateOf(existing), nil
+			lockDeadline := existing.UpdatedAt.Add(s.config.VerificationLockCooldown)
+			if now.Before(lockDeadline) {
+				return s.stateOf(existing, limits), nil
+			}
+			if deadline := s.resendRateLimitDeadline(limits, now); !deadline.IsZero() {
+				return s.stateOf(existing, limits), domainotp.NewResendRateLimitedError(deadline.Sub(now))
+			}
+			lastSentAt := limits.LastSentAt
+			if lastSentAt.IsZero() {
+				lastSentAt = existing.LastSentAt
+			}
+			if !lastSentAt.IsZero() && now.Before(lastSentAt.Add(s.config.ResendCooldown)) {
+				return s.stateOf(existing, limits), nil
+			}
+			return s.createChallenge(ctx, request, now, &OTPResendLimitCommand{
+				RequestedAt: now,
+				ResendCooldown: s.config.ResendCooldown,
+				MaxResends: s.config.MaxResends,
+				Window: s.config.CodeTTL,
+			})
+		}
+
+		if request.Purpose != domainotp.PurposeAccountRecovery || existing.Status != domainotp.StatusVerified {
+			return s.stateFor(ctx, existing)
 		}
 	}
 
+	return s.createChallenge(ctx, request, now, nil)
+}
+
+func (s *OTPChallengeService) createChallenge(
+	ctx context.Context,
+	request OTPChallengeIdentity,
+	now time.Time,
+	resendLimit *OTPResendLimitCommand,
+) (OTPChallengeState, error) {
 	challengeID, err := newOTPChallengeID()
 	if err != nil {
 		return OTPChallengeState{}, s.unavailable(
@@ -463,6 +505,7 @@ func (s *OTPChallengeService) StartOrResume(
 		ctx,
 		challenge,
 		delivery,
+		resendLimit,
 	); err != nil {
 		if errors.Is(err, domainotp.ErrChallengeAlreadyActive) {
 			// A concurrent request created the challenge first.
@@ -489,9 +532,8 @@ func (s *OTPChallengeService) StartOrResume(
 		"delivery_kind", domainotp.DeliveryInitial,
 	)
 
-	return s.stateOf(challenge), nil
+	return s.stateFor(ctx, challenge)
 }
-
 // GetState is used when the user reopens the OTP screen.
 // It is read-only and must never generate or send an OTP.
 func (s *OTPChallengeService) GetState(
@@ -525,7 +567,7 @@ func (s *OTPChallengeService) GetState(
 		return OTPChallengeState{}, domainotp.ErrChallengeNotFound
 	}
 
-	return s.stateOf(challenge), nil
+	return s.stateFor(ctx, challenge)
 }
 
 // RequestResend is called only after an explicit user action.
@@ -542,143 +584,115 @@ func (s *OTPChallengeService) RequestResend(
 	if err := ctx.Err(); err != nil {
 		return OTPChallengeState{}, err
 	}
-
 	if err := validateOTPIdentity(request); err != nil {
 		return OTPChallengeState{}, err
 	}
 
 	challenge, found, err := s.repository.FindLatestByIdentity(
-		ctx,
-		request.Purpose,
-		request.Email,
-		request.UserID,
+		ctx, request.Purpose, request.Email, request.UserID,
 	)
 	if err != nil {
-		return OTPChallengeState{}, s.repositoryError(
-			ctx,
-			"auth.otp.resend_load_failed",
-			request.Purpose,
-			err,
-		)
+		return OTPChallengeState{}, s.repositoryError(ctx, "auth.otp.resend_load_failed", request.Purpose, err)
 	}
-
 	if !found {
 		return OTPChallengeState{}, domainotp.ErrChallengeNotFound
 	}
 
 	now := s.now().UTC()
-
-	if challenge.Status == domainotp.StatusLocked {
-		retryAt := challenge.UpdatedAt.Add(s.config.VerificationLockCooldown)
-		if now.Before(retryAt) {
-			return s.stateOf(challenge), domainotp.NewChallengeLockedError(retryAt.Sub(now))
-		}
-		// The old digest was cleared at lock time. Issue a new challenge with
-		// a fresh OTP and a separate resend quota after the lock expires.
-		return s.StartOrResume(ctx, request)
+	limits, err := s.repository.FindIdentityLimits(ctx, request.Purpose, request.Email)
+	if err != nil {
+		return OTPChallengeState{}, s.repositoryError(ctx, "auth.otp.resend_limit_load_failed", request.Purpose, err)
 	}
 
-	// A queued or processing delivery already exists.
-	// Do not create another email job.
-	if challenge.LatestDeliveryStatus.Active() {
-		return s.stateOf(challenge), nil
-	}
-
-	// An explicit click after a delivery failure retries the same
-	// staged OTP. It does not increment resend_count or generation.
+	// A failed SMTP delivery retries the same staged code and does not use
+	// another resend slot, so this path remains available independently.
 	if challenge.LatestDeliveryStatus == domainotp.DeliveryFailed {
 		switch challenge.Status {
-		case domainotp.StatusDeliveryPending,
-			domainotp.StatusPending,
-			domainotp.StatusExpired:
-			// Retry is allowed.
+		case domainotp.StatusDeliveryPending, domainotp.StatusPending, domainotp.StatusExpired:
 		default:
 			return OTPChallengeState{}, domainotp.ErrChallengeNotPending
 		}
-
 		if err := s.repository.RequeueFailedDelivery(
-			ctx,
-			challenge.ID,
-			challenge.LatestDeliveryGeneration,
-			s.config.DeliveryRetryCooldown,
-			now,
+			ctx, challenge.ID, challenge.LatestDeliveryGeneration,
+			s.config.DeliveryRetryCooldown, now,
 		); err != nil {
 			if errors.Is(err, domainotp.ErrDeliveryAlreadyPending) ||
 				errors.Is(err, domainotp.ErrDeliveryRetryCooldown) ||
 				errors.Is(err, domainotp.ErrChallengeConflict) {
-				return s.GetState(ctx, request)
+				return s.stateFor(ctx, challenge)
 			}
-
-			return OTPChallengeState{}, s.repositoryError(
-				ctx,
-				"auth.otp.delivery_retry_failed",
-				request.Purpose,
-				err,
-			)
+			return OTPChallengeState{}, s.repositoryError(ctx, "auth.otp.delivery_retry_failed", request.Purpose, err)
 		}
+		updated, findErr := s.repository.FindByID(ctx, challenge.ID)
+		if findErr != nil {
+			return OTPChallengeState{}, s.repositoryError(ctx, "auth.otp.delivery_retry_reload_failed", request.Purpose, findErr)
+		}
+		return s.stateFor(ctx, updated)
+	}
 
-		return s.GetState(ctx, request)
+	if deadline := s.resendRateLimitDeadline(limits, now); !deadline.IsZero() {
+		return s.stateOf(challenge, limits), domainotp.NewResendRateLimitedError(deadline.Sub(now))
+	}
+	if challenge.LatestDeliveryStatus.Active() {
+		return s.stateOf(challenge, limits), nil
+	}
+
+	lastSentAt := limits.LastSentAt
+	if lastSentAt.IsZero() {
+		lastSentAt = challenge.LastSentAt
+	}
+	if !lastSentAt.IsZero() && now.Before(lastSentAt.Add(s.config.ResendCooldown)) {
+		return s.stateOf(challenge, limits), nil
+	}
+
+	// A verification-locked challenge has no valid digest. Resend creates a
+	// replacement challenge but does not clear the identity verification lock.
+	if challenge.Status == domainotp.StatusLocked {
+		return s.createChallenge(ctx, request, now, &OTPResendLimitCommand{
+			RequestedAt: now,
+			ResendCooldown: s.config.ResendCooldown,
+			MaxResends: s.config.MaxResends,
+			Window: s.config.CodeTTL,
+		})
 	}
 
 	if challenge.Status == domainotp.StatusPending {
 		if challenge.ExpiresAt.IsZero() {
 			return OTPChallengeState{}, domainotp.ErrChallengeUnavailable
 		}
-
 		if !now.Before(challenge.ExpiresAt) {
-			if err := s.repository.MarkExpired(
-				ctx,
-				challenge.ID,
-				challenge.CodeGeneration,
-				now,
-			); err != nil {
+			if err := s.repository.MarkExpired(ctx, challenge.ID, challenge.CodeGeneration, now); err != nil {
 				if errors.Is(err, domainotp.ErrDeliveryAlreadyPending) ||
 					errors.Is(err, domainotp.ErrChallengeConflict) {
-					return s.GetState(ctx, request)
+					return s.stateFor(ctx, challenge)
 				}
-
-				return OTPChallengeState{}, s.repositoryError(
-					ctx,
-					"auth.otp.resend_expire_failed",
-					request.Purpose,
-					err,
-				)
+				return OTPChallengeState{}, s.repositoryError(ctx, "auth.otp.resend_expire_failed", request.Purpose, err)
 			}
-
 			challenge, err = s.repository.FindByID(ctx, challenge.ID)
 			if err != nil {
-				return OTPChallengeState{}, s.repositoryError(
-					ctx,
-					"auth.otp.resend_reload_failed",
-					request.Purpose,
-					err,
-				)
+				return OTPChallengeState{}, s.repositoryError(ctx, "auth.otp.resend_reload_failed", request.Purpose, err)
 			}
-
 			if challenge.LatestDeliveryStatus.Active() {
-				return s.stateOf(challenge), nil
+				return s.stateFor(ctx, challenge)
 			}
 		}
 	}
 
 	switch challenge.Status {
-	case domainotp.StatusPending,
-		domainotp.StatusExpired:
-		// New OTP generation can be queued.
-
+	case domainotp.StatusPending, domainotp.StatusExpired:
 	case domainotp.StatusDeliveryPending:
-		return s.stateOf(challenge), domainotp.ErrChallengeDeliveryPending
-
+		return s.stateFor(ctx, challenge)
 	case domainotp.StatusLocked:
-		return OTPChallengeState{}, domainotp.ErrChallengeLocked
-
-	case domainotp.StatusVerified,
-		domainotp.StatusConsumed:
+		return s.createChallenge(ctx, request, now, &OTPResendLimitCommand{
+			RequestedAt: now,
+			ResendCooldown: s.config.ResendCooldown,
+			MaxResends: s.config.MaxResends,
+			Window: s.config.CodeTTL,
+		})
+	case domainotp.StatusVerified, domainotp.StatusConsumed:
 		return OTPChallengeState{}, domainotp.ErrChallengeNotPending
-
 	case domainotp.StatusSuperseded:
 		return OTPChallengeState{}, domainotp.ErrChallengeSuperseded
-
 	default:
 		return OTPChallengeState{}, domainotp.ErrChallengeNotPending
 	}
@@ -686,147 +700,75 @@ func (s *OTPChallengeService) RequestResend(
 	if challenge.AttemptCount >= s.config.MaxAttempts {
 		return OTPChallengeState{}, domainotp.ErrChallengeLocked
 	}
-
-	if challenge.ResendCount >= s.config.MaxResends {
-		return OTPChallengeState{}, domainotp.ErrResendLimit
-	}
-
-	if challenge.LastSentAt.IsZero() {
-		return OTPChallengeState{}, domainotp.ErrChallengeUnavailable
-	}
-
-	nextAllowedAt := challenge.LastSentAt.Add(s.config.ResendCooldown)
-	if now.Before(nextAllowedAt) {
-		// Cooldown is ordinary resend state, not an HTTP rate-limit error.
-		// Return the authoritative server deadline for the client countdown.
-		return s.stateOf(challenge), nil
-	}
-
-	if challenge.CodeGeneration <= 0 ||
-		challenge.CodeGeneration >= int64(1<<63-1) {
+	if challenge.CodeGeneration <= 0 || challenge.CodeGeneration >= int64(1<<63-1) {
 		return OTPChallengeState{}, domainotp.ErrChallengeUnavailable
 	}
 
 	nextGeneration := challenge.CodeGeneration + 1
-
 	deliveryID, err := newOTPChallengeID()
 	if err != nil {
-		return OTPChallengeState{}, s.unavailable(
-			ctx,
-			"auth.otp.resend_failed",
-			"OTP_DELIVERY_ID_GENERATION_FAILED",
-			request.Purpose,
-		)
+		return OTPChallengeState{}, s.unavailable(ctx, "auth.otp.resend_failed", "OTP_DELIVERY_ID_GENERATION_FAILED", request.Purpose)
 	}
-
 	code, err := s.codes.Generate()
 	if err != nil {
-		return OTPChallengeState{}, s.unavailable(
-			ctx,
-			"auth.otp.resend_failed",
-			"OTP_GENERATION_FAILED",
-			request.Purpose,
-		)
+		return OTPChallengeState{}, s.unavailable(ctx, "auth.otp.resend_failed", "OTP_GENERATION_FAILED", request.Purpose)
 	}
-
 	nextChallenge := challenge
 	nextChallenge.CodeGeneration = nextGeneration
-
 	digest, err := s.codes.Digest(nextChallenge, code)
 	if err != nil {
-		return OTPChallengeState{}, s.unavailable(
-			ctx,
-			"auth.otp.resend_failed",
-			"OTP_DIGEST_GENERATION_FAILED",
-			request.Purpose,
-		)
+		return OTPChallengeState{}, s.unavailable(ctx, "auth.otp.resend_failed", "OTP_DIGEST_GENERATION_FAILED", request.Purpose)
 	}
-
-	encrypted, err := s.protector.Encrypt(
-		nextChallenge,
-		nextGeneration,
-		code,
-	)
+	encrypted, err := s.protector.Encrypt(nextChallenge, nextGeneration, code)
 	if err != nil {
-		return OTPChallengeState{}, s.unavailable(
-			ctx,
-			"auth.otp.resend_failed",
-			"OTP_ENCRYPTION_FAILED",
-			request.Purpose,
-		)
+		return OTPChallengeState{}, s.unavailable(ctx, "auth.otp.resend_failed", "OTP_ENCRYPTION_FAILED", request.Purpose)
 	}
 
 	delivery := domainotp.Delivery{
-		ID:                 deliveryID,
-		ChallengeID:        challenge.ID,
-		Kind:               domainotp.DeliveryResend,
-		Status:             domainotp.DeliveryQueued,
-		Generation:         nextGeneration,
-		ExpectedStatus:     challenge.Status,
+		ID: deliveryID,
+		ChallengeID: challenge.ID,
+		Kind: domainotp.DeliveryResend,
+		Status: domainotp.DeliveryQueued,
+		Generation: nextGeneration,
+		ExpectedStatus: challenge.Status,
 		ExpectedGeneration: challenge.CodeGeneration,
 		ExpectedCodeDigest: append([]byte(nil), challenge.CodeDigest...),
-		CodeDigest:         digest,
-		EncryptedCode:      encrypted,
-		AvailableAt:        now,
-		CreatedAt:          now,
-		UpdatedAt:          now,
+		CodeDigest: digest,
+		EncryptedCode: encrypted,
+		AvailableAt: now,
+		CreatedAt: now,
+		UpdatedAt: now,
 	}
-
 	command := OTPResendCommand{
-		ChallengeID:        challenge.ID,
-		ExpectedStatus:     challenge.Status,
+		ChallengeID: challenge.ID,
+		ExpectedStatus: challenge.Status,
 		ExpectedGeneration: challenge.CodeGeneration,
-		ExpectedDigest:     append([]byte(nil), challenge.CodeDigest...),
-		Delivery:           delivery,
-		RequestedAt:        now,
-		ResendCooldown:     s.config.ResendCooldown,
-		MaxResends:         s.config.MaxResends,
-		MaxAttempts:        s.config.MaxAttempts,
+		ExpectedDigest: append([]byte(nil), challenge.CodeDigest...),
+		Delivery: delivery,
+		RequestedAt: now,
+		ResendCooldown: s.config.ResendCooldown,
+		MaxResends: s.config.MaxResends,
+		MaxAttempts: s.config.MaxAttempts,
+		ResendWindow: s.config.CodeTTL,
 	}
-
 	if err := s.repository.QueueResend(ctx, command); err != nil {
 		if errors.Is(err, domainotp.ErrDeliveryAlreadyPending) ||
 			errors.Is(err, domainotp.ErrChallengeConflict) ||
 			errors.Is(err, domainotp.ErrResendCooldown) {
-			return s.GetState(ctx, request)
+			return s.stateFor(ctx, challenge)
 		}
-
-		return OTPChallengeState{}, s.repositoryError(
-			ctx,
-			"auth.otp.resend_queue_failed",
-			request.Purpose,
-			err,
-		)
+		return OTPChallengeState{}, s.repositoryError(ctx, "auth.otp.resend_queue_failed", request.Purpose, err)
 	}
-
-	updated, found, err := s.repository.FindLatestByIdentity(
-		ctx,
-		request.Purpose,
-		request.Email,
-		request.UserID,
-	)
+	updated, err := s.repository.FindByID(ctx, challenge.ID)
 	if err != nil {
-		return OTPChallengeState{}, s.repositoryError(
-			ctx,
-			"auth.otp.resend_reload_failed",
-			request.Purpose,
-			err,
-		)
+		return OTPChallengeState{}, s.repositoryError(ctx, "auth.otp.resend_reload_failed", request.Purpose, err)
 	}
-
-	if !found {
-		return OTPChallengeState{}, domainotp.ErrChallengeUnavailable
-	}
-
-	s.logger.InfoContext(
-		ctx,
-		"auth.otp.resend_queued",
+	s.logger.InfoContext(ctx, "auth.otp.resend_queued",
 		"challenge_id", challenge.ID,
 		"purpose", challenge.Purpose,
 		"generation", nextGeneration,
 	)
-
-	return s.stateOf(updated), nil
+	return s.stateFor(ctx, updated)
 }
 
 // Verify accepts only an OTP generation that was successfully delivered.
@@ -859,6 +801,15 @@ func (s *OTPChallengeService) Verify(
 
 	if challenge.Purpose != purpose {
 		return domainotp.VerifiedChallenge{}, domainotp.ErrChallengeNotFound
+	}
+
+	now := s.now().UTC()
+	limits, err := s.repository.FindIdentityLimits(ctx, challenge.Purpose, challenge.Email)
+	if err != nil {
+		return domainotp.VerifiedChallenge{}, s.repositoryError(ctx, "auth.otp.verify_limit_load_failed", purpose, err)
+	}
+	if limits.VerificationBlockedUntil.After(now) {
+		return domainotp.VerifiedChallenge{}, domainotp.NewChallengeLockedError(limits.VerificationBlockedUntil.Sub(now))
 	}
 
 	switch challenge.Status {
@@ -896,8 +847,6 @@ func (s *OTPChallengeService) Verify(
 		return domainotp.VerifiedChallenge{}, domainotp.ErrChallengeUnavailable
 	}
 
-	now := s.now().UTC()
-
 	if !now.Before(challenge.ExpiresAt) {
 		if err := s.repository.MarkExpired(
 			ctx,
@@ -927,6 +876,7 @@ func (s *OTPChallengeService) Verify(
 			challenge.CodeGeneration,
 			challenge.CodeDigest,
 			s.config.MaxAttempts,
+			s.config.VerificationLockCooldown,
 			now,
 		)
 		if err != nil {
@@ -994,64 +944,81 @@ func (s *OTPChallengeService) Verify(
 	}, nil
 }
 
+func (s *OTPChallengeService) stateFor(
+	ctx context.Context,
+	challenge domainotp.Challenge,
+) (OTPChallengeState, error) {
+	limits, err := s.repository.FindIdentityLimits(ctx, challenge.Purpose, challenge.Email)
+	if err != nil {
+		return OTPChallengeState{}, s.repositoryError(ctx, "auth.otp.state_limit_load_failed", challenge.Purpose, err)
+	}
+	return s.stateOf(challenge, limits), nil
+}
+
+func (s *OTPChallengeService) resendRateLimitDeadline(
+	limits OTPIdentityLimits,
+	now time.Time,
+) time.Time {
+	if limits.ResendWindowStartedAt.IsZero() || s.config.MaxResends <= 0 {
+		return time.Time{}
+	}
+	deadline := limits.ResendWindowStartedAt.Add(s.config.CodeTTL)
+	if limits.ResendCount >= s.config.MaxResends && now.Before(deadline) {
+		return deadline
+	}
+	return time.Time{}
+}
+
 func (s *OTPChallengeService) stateOf(
 	challenge domainotp.Challenge,
+	limits OTPIdentityLimits,
 ) OTPChallengeState {
 	now := s.now().UTC()
-
+	resendCount := limits.ResendCount
+	if limits.ResendWindowStartedAt.IsZero() || !now.Before(limits.ResendWindowStartedAt.Add(s.config.CodeTTL)) {
+		resendCount = 0
+	}
 	state := OTPChallengeState{
 		ChallengeID: challenge.ID,
-		Purpose:     challenge.Purpose,
-		Status:      challenge.Status,
-
+		Purpose: challenge.Purpose,
+		Status: challenge.Status,
 		DeliveryPending: challenge.LatestDeliveryStatus.Active(),
-		DeliveryKind:    challenge.LatestDeliveryKind,
-		DeliveryStatus:  challenge.LatestDeliveryStatus,
-
+		DeliveryKind: challenge.LatestDeliveryKind,
+		DeliveryStatus: challenge.LatestDeliveryStatus,
 		ServerNow: now,
-
-		AttemptsRemaining: max(
-			0,
-			s.config.MaxAttempts-challenge.AttemptCount,
-		),
-		ResendsRemaining: max(
-			0,
-			s.config.MaxResends-challenge.ResendCount,
-		),
+		AttemptsRemaining: max(0, s.config.MaxAttempts-challenge.AttemptCount),
+		ResendsRemaining: max(0, s.config.MaxResends-resendCount),
 		ResendCooldownSeconds: int(s.config.ResendCooldown / time.Second),
 	}
-
-	if !challenge.LastSentAt.IsZero() {
-		lastSent := challenge.LastSentAt
+	lastSentAt := limits.LastSentAt
+	if lastSentAt.IsZero() {
+		lastSentAt = challenge.LastSentAt
+	}
+	if !lastSentAt.IsZero() {
+		lastSent := lastSentAt
 		state.LastSentAt = &lastSent
-
-		resendAt := lastSent.Add(s.config.ResendCooldown)
+		resendAt := lastSentAt.Add(s.config.ResendCooldown)
 		state.ResendAvailableAt = &resendAt
 	}
-
+	if deadline := s.resendRateLimitDeadline(limits, now); !deadline.IsZero() {
+		state.ResendRateLimitAvailableAt = &deadline
+	}
 	if !challenge.ExpiresAt.IsZero() {
 		expiresAt := challenge.ExpiresAt
 		state.ExpiresAt = &expiresAt
 	}
-
-	// Historical indication that an OTP has been successfully delivered.
-	// The UI must still inspect Status and ExpiresAt to decide what to show.
-	state.CountdownStarted =
-		!challenge.LastSentAt.IsZero() &&
-			!challenge.ExpiresAt.IsZero()
-
+	state.CountdownStarted = !lastSentAt.IsZero() && !challenge.ExpiresAt.IsZero()
 	if !challenge.LastDeliveryFailedAt.IsZero() {
-		retryAt := challenge.LastDeliveryFailedAt.Add(
-			s.config.DeliveryRetryCooldown,
-		)
+		retryAt := challenge.LastDeliveryFailedAt.Add(s.config.DeliveryRetryCooldown)
 		state.RetryAvailableAt = &retryAt
 	}
-
-	if challenge.Status == domainotp.StatusLocked {
-		verificationRetryAt := challenge.UpdatedAt.Add(s.config.VerificationLockCooldown)
+	verificationRetryAt := limits.VerificationBlockedUntil
+	if verificationRetryAt.IsZero() && challenge.Status == domainotp.StatusLocked {
+		verificationRetryAt = challenge.UpdatedAt.Add(s.config.VerificationLockCooldown)
+	}
+	if !verificationRetryAt.IsZero() {
 		state.VerificationRetryAvailableAt = &verificationRetryAt
 	}
-
 	return state
 }
 
@@ -1109,6 +1076,7 @@ func (s *OTPChallengeService) repositoryError(
 		domainotp.ErrInvalidOTPCode,
 		domainotp.ErrResendCooldown,
 		domainotp.ErrResendLimit,
+		domainotp.ErrResendRateLimited,
 		domainotp.ErrEmailAlreadyRegistered,
 		domainotp.ErrRecoveryBindingInvalid,
 		domainotp.ErrChallengeUnavailable,

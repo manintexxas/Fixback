@@ -247,7 +247,15 @@ func (h *RegistrationHandler) writeError(c *gin.Context, err error, operation st
 		c.JSON(http.StatusConflict, gin.H{"error": "otp_resend_cooldown"})
 	case errors.Is(err, domainotp.ErrResendLimit):
 		c.JSON(http.StatusConflict, gin.H{"error": "otp_resend_limit_reached"})
-	case errors.Is(err, domainotp.ErrChallengeLocked):
+	case errors.Is(err, domainotp.ErrChallengeLocked):	case errors.Is(err, domainotp.ErrResendRateLimited):
+		var limitError *domainotp.ResendRateLimitedError
+		if errors.As(err, &limitError) && limitError.RetryAfterSeconds() > 0 {
+			c.JSON(http.StatusTooManyRequests, gin.H{"error": "otp_resend_rate_limited", "retry_after_seconds": limitError.RetryAfterSeconds()})
+			return
+		}
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "otp_resend_rate_limited", "retry_after_seconds": 1})
+		return
+
 		var lockError *domainotp.ChallengeLockedError
 		if errors.As(err, &lockError) && lockError.RetryAfterSeconds() > 0 {
 			c.JSON(http.StatusTooManyRequests, gin.H{"error": "too_many_requests", "retry_after_seconds": lockError.RetryAfterSeconds()})

@@ -40,10 +40,15 @@ func (r *resumeTestRepository) FindByID(context.Context, string) (domainotp.Chal
 	return domainotp.Challenge{}, domainotp.ErrChallengeNotFound
 }
 
+func (r *resumeTestRepository) FindIdentityLimits(context.Context, domainotp.Purpose, string) (OTPIdentityLimits, error) {
+	return OTPIdentityLimits{}, nil
+}
+
 func (r *resumeTestRepository) CreateWithInitialDelivery(
 	_ context.Context,
 	challenge domainotp.Challenge,
 	delivery domainotp.Delivery,
+	_ *OTPResendLimitCommand,
 ) error {
 	key := resumeTestIdentity{purpose: challenge.Purpose, email: challenge.Email, userID: challenge.UserID}
 	challenge.LatestDeliveryKind = delivery.Kind
@@ -61,7 +66,7 @@ func (r *resumeTestRepository) MarkExpired(context.Context, string, int64, time.
 	return errors.New("unexpected expiry")
 }
 
-func (r *resumeTestRepository) RecordFailedAttempt(context.Context, string, int64, []byte, int, time.Time) (bool, error) {
+func (r *resumeTestRepository) RecordFailedAttempt(context.Context, string, int64, []byte, int, time.Duration, time.Time) (bool, error) {
 	return false, errors.New("unexpected failed attempt")
 }
 

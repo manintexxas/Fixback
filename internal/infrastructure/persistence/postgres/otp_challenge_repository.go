@@ -129,11 +129,42 @@ WHERE c.id = $1::uuid
 
 	return challenge, nil
 }
+func (r *OTPChallengeRepository) FindIdentityLimits(
+	ctx context.Context,
+	purpose domainotp.Purpose,
+	email string,
+) (appauth.OTPIdentityLimits, error) {
+	if err := r.validate(); err != nil {
+		return appauth.OTPIdentityLimits{}, err
+	}
+	if !purpose.Valid() || email == "" {
+		return appauth.OTPIdentityLimits{}, domainotp.ErrInvalidChallengeRequest
+	}
+	var limits appauth.OTPIdentityLimits
+	var windowStart, lastSent, blockedUntil pgtype.Timestamptz
+	err := r.pool.QueryRow(ctx, `
+SELECT resend_count, resend_window_started_at, last_sent_at, verification_blocked_until
+FROM public.auth_email_otp_limits
+WHERE purpose = $1 AND email = $2
+`, purpose, email).Scan(&limits.ResendCount, &windowStart, &lastSent, &blockedUntil)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return appauth.OTPIdentityLimits{}, nil
+	}
+	if err != nil {
+		return appauth.OTPIdentityLimits{}, mapOTPPostgresError(fmt.Errorf("find OTP identity limits: %w", err))
+	}
+	if windowStart.Valid { limits.ResendWindowStartedAt = windowStart.Time.UTC() }
+	if lastSent.Valid { limits.LastSentAt = lastSent.Time.UTC() }
+	if blockedUntil.Valid { limits.VerificationBlockedUntil = blockedUntil.Time.UTC() }
+	return limits, nil
+}
+
 
 func (r *OTPChallengeRepository) CreateWithInitialDelivery(
 	ctx context.Context,
 	challenge domainotp.Challenge,
 	delivery domainotp.Delivery,
+	resendLimit *appauth.OTPResendLimitCommand,
 ) error {
 	if err := r.validate(); err != nil {
 		return err
@@ -226,6 +257,11 @@ VALUES (
 	if err := insertOTPDelivery(ctx, tx, delivery); err != nil {
 		return mapOTPPostgresError(err)
 	}
+	if resendLimit != nil {
+		if err := recordOTPResendRequest(ctx, tx, challenge.Purpose, challenge.Email, *resendLimit); err != nil {
+			return err
+		}
+	}
 
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit initial OTP transaction: %w", err)
@@ -275,10 +311,6 @@ FOR UPDATE OF c
 
 	if challenge.AttemptCount >= command.MaxAttempts {
 		return domainotp.ErrChallengeLocked
-	}
-
-	if challenge.ResendCount >= command.MaxResends {
-		return domainotp.ErrResendLimit
 	}
 
 	if challenge.LatestDeliveryStatus.Active() {
@@ -343,6 +375,14 @@ WHERE id = $1::uuid
 
 	if err := insertOTPDelivery(ctx, tx, command.Delivery); err != nil {
 		return mapOTPPostgresError(err)
+	}
+	if err := recordOTPResendRequest(ctx, tx, challenge.Purpose, challenge.Email, appauth.OTPResendLimitCommand{
+		RequestedAt: command.RequestedAt,
+		ResendCooldown: command.ResendCooldown,
+		MaxResends: command.MaxResends,
+		Window: command.ResendWindow,
+	}); err != nil {
+		return err
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -462,6 +502,7 @@ func (r *OTPChallengeRepository) RecordFailedAttempt(
 	expectedGeneration int64,
 	expectedDigest []byte,
 	maxAttempts int,
+	verificationLockCooldown time.Duration,
 	now time.Time,
 ) (bool, error) {
 	if err := r.validate(); err != nil {
@@ -471,6 +512,7 @@ func (r *OTPChallengeRepository) RecordFailedAttempt(
 		expectedGeneration < 1 ||
 		len(expectedDigest) != 32 ||
 		maxAttempts <= 0 ||
+		verificationLockCooldown <= 0 ||
 		now.IsZero() {
 		return false, domainotp.ErrInvalidChallengeRequest
 	}
@@ -482,34 +524,20 @@ func (r *OTPChallengeRepository) RecordFailedAttempt(
 	defer rollbackOTPTransaction(ctx, tx)
 
 	var (
-		status     string
+		status string
+		purpose string
+		email string
 		generation int64
-		digest     []byte
-		attempts   int
-		expiresAt  pgtype.Timestamptz
+		digest []byte
+		attempts int
+		expiresAt pgtype.Timestamptz
 	)
-
-	err = tx.QueryRow(
-		ctx,
-		`
-SELECT
-	status,
-	code_generation,
-	code_digest,
-	attempt_count,
-	expires_at
+	err = tx.QueryRow(ctx, `
+SELECT status, purpose, email, code_generation, code_digest, attempt_count, expires_at
 FROM public.auth_email_otp_challenges
 WHERE id = $1::uuid
 FOR UPDATE
-`,
-		challengeID,
-	).Scan(
-		&status,
-		&generation,
-		&digest,
-		&attempts,
-		&expiresAt,
-	)
+`, challengeID).Scan(&status, &purpose, &email, &generation, &digest, &attempts, &expiresAt)
 
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, domainotp.ErrChallengeNotFound
@@ -574,6 +602,24 @@ WHERE id = $1::uuid
 	}
 
 	// A locked challenge must not retain queued or processing deliveries.
+	// Verification lock lives outside the challenge so replacing a challenge
+	// cannot reset the active verification block.
+	if locked {
+		_, err = tx.Exec(ctx, `
+INSERT INTO public.auth_email_otp_limits (purpose, email, verification_blocked_until, updated_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (purpose, email) DO UPDATE
+SET verification_blocked_until = GREATEST(
+	COALESCE(auth_email_otp_limits.verification_blocked_until, '-infinity'::timestamptz),
+	EXCLUDED.verification_blocked_until
+), updated_at = EXCLUDED.updated_at
+`, purpose, email, now.Add(verificationLockCooldown), now)
+		if err != nil {
+			return false, mapOTPPostgresError(fmt.Errorf("persist OTP verification lock: %w", err))
+		}
+	}
+
+
 	// Updating both records in the same transaction prevents a stale
 	// delivery from being completed after the challenge becomes LOCKED.
 	if locked {
@@ -1004,6 +1050,66 @@ WHERE id = $1::uuid
 	return nil
 }
 
+func recordOTPResendRequest(
+	ctx context.Context,
+	tx pgx.Tx,
+	purpose domainotp.Purpose,
+	email string,
+	command appauth.OTPResendLimitCommand,
+) error {
+	if command.RequestedAt.IsZero() || command.ResendCooldown <= 0 || command.Window <= 0 {
+		return domainotp.ErrInvalidChallengeRequest
+	}
+	if command.MaxResends <= 0 {
+		return domainotp.ErrResendLimit
+	}
+
+	_, err := tx.Exec(ctx, `
+INSERT INTO public.auth_email_otp_limits (purpose, email, updated_at)
+VALUES ($1, $2, $3)
+ON CONFLICT (purpose, email) DO NOTHING
+`, purpose, email, command.RequestedAt)
+	if err != nil {
+		return mapOTPPostgresError(fmt.Errorf("create OTP identity limit row: %w", err))
+	}
+
+	var count int
+	var windowStart, lastSent pgtype.Timestamptz
+	err = tx.QueryRow(ctx, `
+SELECT resend_count, resend_window_started_at, last_sent_at
+FROM public.auth_email_otp_limits
+WHERE purpose = $1 AND email = $2
+FOR UPDATE
+`, purpose, email).Scan(&count, &windowStart, &lastSent)
+	if err != nil {
+		return mapOTPPostgresError(fmt.Errorf("lock OTP identity limit row: %w", err))
+	}
+
+	if lastSent.Valid && command.RequestedAt.Before(lastSent.Time.Add(command.ResendCooldown)) {
+		return domainotp.ErrResendCooldown
+	}
+
+	startedAt := command.RequestedAt
+	if windowStart.Valid && command.RequestedAt.Before(windowStart.Time.Add(command.Window)) {
+		startedAt = windowStart.Time
+	} else {
+		count = 0
+	}
+	if count >= command.MaxResends {
+		return domainotp.NewResendRateLimitedError(startedAt.Add(command.Window).Sub(command.RequestedAt))
+	}
+
+	_, err = tx.Exec(ctx, `
+UPDATE public.auth_email_otp_limits
+SET resend_count = $3, resend_window_started_at = $4, updated_at = $5
+WHERE purpose = $1 AND email = $2
+`, purpose, email, count+1, startedAt, command.RequestedAt)
+	if err != nil {
+		return mapOTPPostgresError(fmt.Errorf("increment OTP resend limit: %w", err))
+	}
+	return nil
+}
+
 func (r *OTPChallengeRepository) validate() error {
 	if r == nil || r.pool == nil {
 		return errors.New("OTP challenge repository database pool is nil")
@@ -1018,6 +1124,7 @@ func validateOTPResendCommand(
 		!command.ExpectedStatus.Valid() ||
 		command.ExpectedGeneration < 1 ||
 		command.ResendCooldown <= 0 ||
+		command.ResendWindow <= 0 ||
 		command.MaxResends < 0 ||
 		command.MaxAttempts <= 0 ||
 		command.RequestedAt.IsZero() {

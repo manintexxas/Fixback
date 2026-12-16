@@ -369,6 +369,10 @@ func mapRecoveryOTPError(err error) error {
 	if errors.As(err, &lockError) {
 		return err
 	}
+	var resendRateLimitError *domainotp.ResendRateLimitedError
+	if errors.As(err, &resendRateLimitError) {
+		return err
+	}
 
 	known := []error{
 		domainotp.ErrInvalidChallengeRequest,
@@ -386,6 +390,7 @@ func mapRecoveryOTPError(err error) error {
 		domainotp.ErrDeliveryRetryCooldown,
 		domainotp.ErrResendCooldown,
 		domainotp.ErrResendLimit,
+		domainotp.ErrResendRateLimited,
 		domainotp.ErrChallengeUnavailable,
 	}
 	for _, target := range known {

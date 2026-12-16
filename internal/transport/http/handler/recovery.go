@@ -218,7 +218,15 @@ func (h *RecoveryHandler) writeError(c *gin.Context, err error, operation string
 		c.JSON(http.StatusConflict, gin.H{"error": "otp_resend_cooldown", "message": "The resend cooldown is still active."})
 	case errors.Is(err, domainotp.ErrResendLimit):
 		c.JSON(http.StatusConflict, gin.H{"error": "otp_resend_limit_reached", "message": "The resend limit for this verification code has been reached."})
-	case errors.Is(err, domainotp.ErrChallengeLocked):
+	case errors.Is(err, domainotp.ErrChallengeLocked):	case errors.Is(err, domainotp.ErrResendRateLimited):
+		var limitError *domainotp.ResendRateLimitedError
+		if errors.As(err, &limitError) && limitError.RetryAfterSeconds() > 0 {
+			c.JSON(http.StatusTooManyRequests, gin.H{"error": "otp_resend_rate_limited", "retry_after_seconds": limitError.RetryAfterSeconds()})
+			return
+		}
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "otp_resend_rate_limited", "retry_after_seconds": 1})
+		return
+
 		var lockError *domainotp.ChallengeLockedError
 		if errors.As(err, &lockError) && lockError.RetryAfterSeconds() > 0 {
 			c.JSON(http.StatusTooManyRequests, gin.H{"error": "too_many_requests", "message": "Please wait before trying again.", "retry_after_seconds": lockError.RetryAfterSeconds()})
