@@ -14,7 +14,6 @@ import 'package:user/features/maps/presentation/pages/maps_page.dart';
 import 'package:user/features/message/presentation/pages/message_page.dart';
 import 'package:user/features/profile/presentation/models/profile_location_cooldown.dart';
 import 'package:user/features/profile/presentation/models/profile_photo_cooldown.dart';
-import 'package:user/features/profile/data/profile_location_api.dart';
 import 'package:user/features/auth/application/auth_controller.dart';
 import 'package:user/features/auth/presentation/coordinator/auth_coordinator.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_floating_notification.dart';

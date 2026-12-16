@@ -261,12 +261,25 @@ void main() {
           onLogoutTap: () async => false,
           onManageLocationPermission: () async {
             locationRequests++;
+            return const AuthNotificationData(
+              title: 'Location access allowed',
+              message: 'Foreground access is available.',
+              tone: AuthNotificationTone.success,
+            );
           },
           onManageCameraPermission: () async {
             cameraSettingsRequests++;
+            return const AuthNotificationData(
+              title: 'Camera settings opened',
+              message: 'Review camera access in settings.',
+            );
           },
           onManagePhotosPermission: () async {
             photoSettingsRequests++;
+            return const AuthNotificationData(
+              title: 'Photos settings opened',
+              message: 'Review photo access in settings.',
+            );
           },
         ),
       ),
