@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'dart:ui' show FontFeature;
 
 import 'package:camera/camera.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/app/shell/widgets/app_user_avatar.dart';
+import 'package:user/app/shell/widgets/photo_source_popover.dart';
 import 'package:user/core/network/api_exception.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_anchored_dialog.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_floating_notification.dart';
@@ -49,6 +49,8 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
   final GlobalKey _avatarAnchorKey = GlobalKey();
   final ImagePicker _imagePicker = ImagePicker();
   final ProfilePhotoStore _photoStore = ProfilePhotoStore.instance;
+  final PhotoSourcePopoverController _photoSourcePopover =
+      PhotoSourcePopoverController();
 
   late ProfilePhotoCooldown _cooldown;
   bool _isWorking = false;
@@ -73,6 +75,7 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
 
   @override
   void dispose() {
+    _photoSourcePopover.dismiss();
     _removeNotificationImmediately();
     super.dispose();
   }
@@ -331,76 +334,19 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
   }
 
   Future<ImageSource?> _choosePhotoSource() async {
-    final platform = Theme.of(context).platform;
-
-    if (platform == TargetPlatform.iOS || platform == TargetPlatform.macOS) {
-      return showCupertinoModalPopup<ImageSource>(
-        context: context,
-        builder: (dialogContext) => CupertinoActionSheet(
-          title: const Text('Profile Photo'),
-          message: const Text('Choose where to get your photo.'),
-          actions: [
-            CupertinoActionSheetAction(
-              onPressed: () => Navigator.of(dialogContext).pop(ImageSource.camera),
-              child: const Text('Take Photo'),
-            ),
-            CupertinoActionSheetAction(
-              onPressed: () => Navigator.of(dialogContext).pop(ImageSource.gallery),
-              child: const Text('Upload Photo'),
-            ),
-          ],
-          cancelButton: CupertinoActionSheetAction(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancel'),
-          ),
-        ),
-      );
-    }
-
-    return showModalBottomSheet<ImageSource>(
+    final action = await _photoSourcePopover.show(
       context: context,
-      showDragHandle: true,
-      builder: (sheetContext) {
-        final theme = Theme.of(sheetContext);
-        return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.photo_camera_outlined),
-                title: const Text('Take Photo'),
-                onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
-              ),
-              ListTile(
-                leading: const Icon(Icons.photo_library_outlined),
-                title: const Text('Upload Photo'),
-                onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
-              ),
-              const SizedBox(height: FixbackSizes.space2),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  FixbackSizes.space4,
-                  0,
-                  FixbackSizes.space4,
-                  FixbackSizes.space3,
-                ),
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 44,
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.of(sheetContext).pop(),
-                    child: const Text('CANCEL'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: theme.colorScheme.onSurface,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+      anchorKey: _avatarAnchorKey,
     );
+
+    switch (action) {
+      case PhotoSourceAction.takePhoto:
+        return ImageSource.camera;
+      case PhotoSourceAction.uploadPhoto:
+        return ImageSource.gallery;
+      case null:
+        return null;
+    }
   }
 
   Future<bool?> _showPhotoConfirmation(Uint8List photo) {

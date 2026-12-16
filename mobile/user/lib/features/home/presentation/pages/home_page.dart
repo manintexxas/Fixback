@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/app/shell/widgets/app_menu_header.dart';
+import 'package:user/app/shell/widgets/photo_source_popover.dart';
 import 'package:image_picker/image_picker.dart';
 
 import 'package:user/core/location/location_access_dialog.dart';
@@ -16,10 +17,6 @@ import 'package:user/features/home/presentation/models/home_profile_preview.dart
 import 'package:user/features/home/presentation/widgets/home_post_composer_card.dart';
 import 'package:user/features/home/presentation/widgets/home_preview_post_card.dart';
 import 'package:user/features/home/presentation/widgets/home_profile_motion.dart';
-
-enum _ComposerAction { takePhoto, uploadPhoto }
-
-
 
 class HomePage extends StatefulWidget {
   const HomePage({
@@ -37,15 +34,13 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage>
     with TickerProviderStateMixin {
-  static const double _photoPopoverWidth = 240;
-  static const double _photoPopoverHeight = 128;
-
   final _accountSearchController = TextEditingController();
   final _composerAddButtonKey = GlobalKey();
   final _imagePicker = ImagePicker();
   final _locationPermissionService = LocationPermissionService();
 
-  OverlayEntry? _photoSourceOverlay;
+  final PhotoSourcePopoverController _photoSourcePopover =
+      PhotoSourcePopoverController();
   OverlayEntry? _profileOverlayEntry;
   Uint8List? _selectedPhoto;
   bool _isPickingPhoto = false;
@@ -101,7 +96,7 @@ class _HomePageState extends State<HomePage>
     if (request == _lastComposerRequest) return;
     _lastComposerRequest = request;
 
-    if (mounted) _showPhotoSourcePopover();
+    if (mounted) unawaited(_showPhotoSourcePopover());
   }
 
   @override
@@ -118,77 +113,19 @@ class _HomePageState extends State<HomePage>
     super.dispose();
   }
 
-  void _showPhotoSourcePopover() {
-    if (_isPickingPhoto || _photoSourceOverlay != null) return;
+  Future<void> _showPhotoSourcePopover() async {
+    if (_isPickingPhoto || _photoSourcePopover.isOpen) return;
 
-    final buttonContext = _composerAddButtonKey.currentContext;
-    final overlay = Overlay.of(context);
-    final overlayObject = overlay.context.findRenderObject();
-    final buttonObject = buttonContext?.findRenderObject();
-
-    if (buttonObject is! RenderBox || overlayObject is! RenderBox) return;
-
-    final buttonOffset = buttonObject.localToGlobal(
-      Offset.zero,
-      ancestor: overlayObject,
+    final action = await _photoSourcePopover.show(
+      context: context,
+      anchorKey: _composerAddButtonKey,
     );
-    final buttonRect = buttonOffset & buttonObject.size;
-    final overlaySize = overlayObject.size;
-
-    final maxLeft = overlaySize.width - _photoPopoverWidth - 12;
-    final left = (buttonRect.center.dx - _photoPopoverWidth / 2)
-        .clamp(12.0, maxLeft)
-        .toDouble();
-
-    final safeTop = MediaQuery.paddingOf(context).top + 8;
-    final safeBottom = overlaySize.height -
-        MediaQuery.paddingOf(context).bottom -
-        8;
-    final aboveTop = buttonRect.top - _photoPopoverHeight - 12;
-    final belowTop = buttonRect.bottom + 12;
-    final top = aboveTop >= safeTop
-        ? aboveTop
-        : (belowTop + _photoPopoverHeight <= safeBottom
-            ? belowTop
-            : (safeBottom - _photoPopoverHeight)
-                .clamp(safeTop, safeBottom - _photoPopoverHeight)
-                .toDouble());
-
-    _photoSourceOverlay = OverlayEntry(
-      builder: (overlayContext) {
-        return Stack(
-          children: [
-            Positioned.fill(
-              child: GestureDetector(
-                key: const ValueKey('home-photo-popover-dismiss'),
-                behavior: HitTestBehavior.opaque,
-                onTap: _removePhotoSourcePopover,
-                child: const ColoredBox(color: Colors.transparent),
-              ),
-            ),
-            Positioned(
-              left: left,
-              top: top,
-              width: _photoPopoverWidth,
-              child: _PhotoSourcePopover(
-                onSelected: (action) {
-                  _removePhotoSourcePopover();
-                  _handleComposerAction(action);
-                },
-              ),
-            ),
-          ],
-        );
-      },
-    );
-
-    overlay.insert(_photoSourceOverlay!);
+    if (!mounted || action == null) return;
+    _handleComposerAction(action);
   }
 
   void _removePhotoSourcePopover() {
-    _photoSourceOverlay?.remove();
-    _photoSourceOverlay?.dispose();
-    _photoSourceOverlay = null;
+    _photoSourcePopover.dismiss();
   }
 
   Future<void> _pickPhoto(ImageSource source) async {
@@ -227,12 +164,12 @@ class _HomePageState extends State<HomePage>
     }
   }
 
-  void _handleComposerAction(_ComposerAction action) {
+  void _handleComposerAction(PhotoSourceAction action) {
     switch (action) {
-      case _ComposerAction.takePhoto:
+      case PhotoSourceAction.takePhoto:
         _pickPhoto(ImageSource.camera);
         break;
-      case _ComposerAction.uploadPhoto:
+      case PhotoSourceAction.uploadPhoto:
         _pickPhoto(ImageSource.gallery);
         break;
     }
@@ -632,156 +569,6 @@ class _HomeHeader extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _PhotoSourcePopover extends StatelessWidget {
-  const _PhotoSourcePopover({required this.onSelected});
-
-  final ValueChanged<_ComposerAction> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fixback = FixbackColors.of(context);
-
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0.94, end: 1),
-      duration: const Duration(milliseconds: 150),
-      curve: Curves.easeOutCubic,
-      builder: (context, scale, child) {
-        return Opacity(
-          opacity: scale,
-          child: Transform.scale(
-            scale: scale,
-            alignment: Alignment.bottomCenter,
-            child: child,
-          ),
-        );
-      },
-      child: Material(
-        color: theme.colorScheme.surface,
-        elevation: 9,
-        shadowColor: fixback.shadow.withValues(alpha: 0.20),
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(FixbackSizes.radiusLarge),
-          side: BorderSide(color: fixback.borderSubtle),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            vertical: FixbackSizes.space1,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _PhotoSourceOption(
-                icon: Icons.camera_alt_outlined,
-                title: 'Take Photo',
-                subtitle: 'Open camera',
-                onTap: () => onSelected(_ComposerAction.takePhoto),
-              ),
-              Divider(
-                height: 1,
-                indent: FixbackSizes.space3,
-                endIndent: FixbackSizes.space3,
-                color: fixback.borderSubtle,
-              ),
-              _PhotoSourceOption(
-                icon: Icons.photo_library_outlined,
-                title: 'Upload Photo',
-                subtitle: 'Choose from photos',
-                onTap: () => onSelected(_ComposerAction.uploadPhoto),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PhotoSourceOption extends StatelessWidget {
-  const _PhotoSourceOption({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fixback = FixbackColors.of(context);
-
-    return InkWell(
-      onTap: onTap,
-      child: SizedBox(
-        height: 56,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: FixbackSizes.space3,
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: fixback.surfaceContainer,
-                  borderRadius: BorderRadius.circular(
-                    FixbackSizes.radiusMedium,
-                  ),
-                ),
-                child: Icon(
-                  icon,
-                  size: FixbackSizes.iconMedium,
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
-              const SizedBox(width: FixbackSizes.space3),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: fixback.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: FixbackSizes.iconMedium,
-                color: fixback.textSecondary,
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
