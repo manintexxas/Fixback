@@ -181,8 +181,8 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
 
   bool _isExpanded = false;
   bool _isTransitioning = false;
-  double _verticalDragDistance = 0;
-  bool _didHandleVerticalDrag = false;
+  double? _headerPointerStartY;
+  bool _didHandleHeaderPointerDrag = false;
 
   @override
   void initState() {
@@ -263,6 +263,34 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
     widget.onOpenPost(item, sourceRect);
   }
 
+  void _handleHeaderPointerDown(PointerDownEvent event) {
+    _headerPointerStartY = event.position.dy;
+    _didHandleHeaderPointerDrag = false;
+  }
+
+  void _handleHeaderPointerMove(PointerMoveEvent event) {
+    final startY = _headerPointerStartY;
+    if (startY == null ||
+        _isTransitioning ||
+        _didHandleHeaderPointerDrag) {
+      return;
+    }
+
+    final verticalDistance = event.position.dy - startY;
+    if (_isExpanded && verticalDistance > 24) {
+      _didHandleHeaderPointerDrag = true;
+      _changeProfileExtent(expand: false);
+    } else if (!_isExpanded && verticalDistance < -24) {
+      _didHandleHeaderPointerDrag = true;
+      _changeProfileExtent(expand: true);
+    }
+  }
+
+  void _handleHeaderPointerEnd(PointerEvent event) {
+    _headerPointerStartY = null;
+    _didHandleHeaderPointerDrag = false;
+  }
+
   void _handleBack() {
     if (_isTransitioning) return;
     if (_isExpanded) {
@@ -312,27 +340,12 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
       },
       child: Column(
         children: [
-          GestureDetector(
+          Listener(
             behavior: HitTestBehavior.opaque,
-            onVerticalDragStart: (_) {
-              _verticalDragDistance = 0;
-              _didHandleVerticalDrag = false;
-            },
-            onVerticalDragUpdate: (details) {
-              if (_isTransitioning || _didHandleVerticalDrag) return;
-              _verticalDragDistance += details.delta.dy;
-              if (_isExpanded && _verticalDragDistance > 24) {
-                _didHandleVerticalDrag = true;
-                _changeProfileExtent(expand: false);
-              } else if (!_isExpanded && _verticalDragDistance < -24) {
-                _didHandleVerticalDrag = true;
-                _changeProfileExtent(expand: true);
-              }
-            },
-            onVerticalDragEnd: (_) {
-              _verticalDragDistance = 0;
-              _didHandleVerticalDrag = false;
-            },
+            onPointerDown: _handleHeaderPointerDown,
+            onPointerMove: _handleHeaderPointerMove,
+            onPointerUp: _handleHeaderPointerEnd,
+            onPointerCancel: _handleHeaderPointerEnd,
             child: Padding(
               padding: const EdgeInsets.only(
                 left: FixbackSizes.space3,
