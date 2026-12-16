@@ -11,7 +11,7 @@ class HomePostComposerCard extends StatelessWidget {
   });
 
   final Key? addButtonKey;
-  final VoidCallback onAddTap;
+  final VoidCallback? onAddTap;
   final bool isBusy;
 
   @override
