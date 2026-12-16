@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fixback_tokens/fixback_tokens.dart';
 
 class HomePreviewPostData {
   const HomePreviewPostData({
@@ -9,7 +10,7 @@ class HomePreviewPostData {
     required this.title,
     required this.description,
     required this.contributionLevel,
-    required this.contextColor,
+    required this.contextColorRole,
     required this.freshnessAge,
     required this.likeCount,
     required this.shareCount,
@@ -29,7 +30,7 @@ class HomePreviewPostData {
   final String title;
   final String description;
   final String contributionLevel;
-  final Color contextColor;
+  final FixbackSemanticColorRole contextColorRole;
   final Duration freshnessAge;
   final int likeCount;
   final int shareCount;

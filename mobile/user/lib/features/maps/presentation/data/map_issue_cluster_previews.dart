@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/features/home/presentation/data/home_preview_posts.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
@@ -14,7 +15,7 @@ final _walkwayFollowUp = HomePreviewPostData(
       'The walkway surface is still uneven near the same entrance. '
       'The loose blocks are affecting the same pedestrian route.',
   contributionLevel: 'Level 1',
-  contextColor: const Color(0xFFE58A35),
+  contextColorRole: FixbackSemanticColorRole.primary,
   freshnessAge: const Duration(hours: 3),
   likeCount: 5,
   shareCount: 1,
@@ -35,7 +36,7 @@ final _potholeReport = HomePreviewPostData(
       'A deep pothole was found close to the bus stop and makes the '
       'road edge difficult to cross.',
   contributionLevel: 'Level 2',
-  contextColor: const Color(0xFFD6AE43),
+  contextColorRole: FixbackSemanticColorRole.warning,
   freshnessAge: const Duration(hours: 7),
   likeCount: 12,
   shareCount: 2,
@@ -55,7 +56,7 @@ final _potholeFollowUp = HomePreviewPostData(
   description:
       'The damaged road surface is at the same crossing beside the bus stop.',
   contributionLevel: 'Level 1',
-  contextColor: const Color(0xFFD6AE43),
+  contextColorRole: FixbackSemanticColorRole.warning,
   freshnessAge: const Duration(hours: 6),
   likeCount: 8,
   shareCount: 1,
@@ -76,7 +77,7 @@ final _previousWalkwayCycleReport = HomePreviewPostData(
       'An earlier report of damaged paving at this location. '
       'This belongs to the previous issue cycle.',
   contributionLevel: 'Level 1',
-  contextColor: const Color(0xFFE58A35),
+  contextColorRole: FixbackSemanticColorRole.primary,
   freshnessAge: const Duration(days: 8),
   likeCount: 4,
   shareCount: 1,
@@ -97,7 +98,7 @@ final _oldStreetlightReport = HomePreviewPostData(
       'An older report about a streetlight outage. No newer condition '
       'observation was received during its active cycle.',
   contributionLevel: 'Level 1',
-  contextColor: const Color(0xFFD6AE43),
+  contextColorRole: FixbackSemanticColorRole.warning,
   freshnessAge: const Duration(days: 6),
   likeCount: 3,
   shareCount: 0,
@@ -115,7 +116,7 @@ final mapIssueClusterPreviews = <MapIssueCluster>[
     title: 'Damaged pedestrian walkway',
     categoryLabel: 'Pedestrian access',
     categoryIcon: Icons.directions_walk_outlined,
-    categoryColor: const Color(0xFFE58A35),
+    categoryColorRole: FixbackSemanticColorRole.primary,
     latitude: -6.1216,
     longitude: 106.8753,
     relatedPosts: [
@@ -140,7 +141,7 @@ final mapIssueClusterPreviews = <MapIssueCluster>[
     title: 'Streetlight outage near the school',
     categoryLabel: 'Public lighting',
     categoryIcon: Icons.lightbulb_outline_rounded,
-    categoryColor: const Color(0xFFD6AE43),
+    categoryColorRole: FixbackSemanticColorRole.warning,
     latitude: -6.1754,
     longitude: 106.8272,
     relatedPosts: [homePreviewPosts[1]],
@@ -154,7 +155,7 @@ final mapIssueClusterPreviews = <MapIssueCluster>[
     title: 'Drainage blocked after rainfall',
     categoryLabel: 'Drainage',
     categoryIcon: Icons.water_drop_outlined,
-    categoryColor: const Color(0xFF4B9BAD),
+    categoryColorRole: FixbackSemanticColorRole.secondary,
     latitude: -6.2251,
     longitude: 106.9004,
     relatedPosts: [homePreviewPosts[2]],
@@ -169,7 +170,7 @@ final mapIssueClusterPreviews = <MapIssueCluster>[
     title: 'Road damage near the bus stop',
     categoryLabel: 'Road condition',
     categoryIcon: Icons.directions_car_outlined,
-    categoryColor: const Color(0xFFD6AE43),
+    categoryColorRole: FixbackSemanticColorRole.warning,
     latitude: -6.1989,
     longitude: 106.8462,
     relatedPosts: [
@@ -199,7 +200,7 @@ final mapIssueClusterPreviews = <MapIssueCluster>[
     title: 'Damaged pedestrian walkway',
     categoryLabel: 'Pedestrian access',
     categoryIcon: Icons.directions_walk_outlined,
-    categoryColor: const Color(0xFFE58A35),
+    categoryColorRole: FixbackSemanticColorRole.primary,
     latitude: -6.1216,
     longitude: 106.8753,
     relatedPosts: [_previousWalkwayCycleReport],
@@ -227,7 +228,7 @@ final mapIssueClusterPreviews = <MapIssueCluster>[
     title: 'Old streetlight outage',
     categoryLabel: 'Public lighting',
     categoryIcon: Icons.lightbulb_outline_rounded,
-    categoryColor: const Color(0xFFD6AE43),
+    categoryColorRole: FixbackSemanticColorRole.warning,
     latitude: -6.1540,
     longitude: 106.8612,
     relatedPosts: [_oldStreetlightReport],

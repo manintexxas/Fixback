@@ -119,3 +119,29 @@ class FixbackColors extends ThemeExtension<FixbackColors> {
     );
   }
 }
+
+/// Semantic palette roles stored by preview and presentation data.
+///
+/// Resolve these only when building UI so data follows the active Light/Dark
+/// theme instead of storing literal colors.
+enum FixbackSemanticColorRole {
+  primary,
+  secondary,
+  info,
+  warning,
+  success,
+  error,
+}
+
+extension FixbackSemanticColorRoleResolver on FixbackSemanticColorRole {
+  Color resolve(ColorScheme scheme, FixbackColors colors) {
+    return switch (this) {
+      FixbackSemanticColorRole.primary => scheme.primary,
+      FixbackSemanticColorRole.secondary => scheme.secondary,
+      FixbackSemanticColorRole.info => colors.info,
+      FixbackSemanticColorRole.warning => colors.warning,
+      FixbackSemanticColorRole.success => colors.success,
+      FixbackSemanticColorRole.error => scheme.error,
+    };
+  }
+}
