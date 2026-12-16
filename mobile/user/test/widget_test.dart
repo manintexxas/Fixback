@@ -151,7 +151,7 @@ void main() {
     expect(tester.widget<FilledButton>(loginButton).onPressed, isNotNull);
   });
 
-  testWidgets('Settings exposes logout and resets after cancellation', (
+  testWidgets('Settings expand preview and handle cancelled logout', (
     tester,
   ) async {
     var logoutTapCount = 0;
@@ -168,29 +168,48 @@ void main() {
       ),
     );
 
+    expect(find.text('Account'), findsOneWidget);
+    expect(find.text('See preview'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-account-preview')), findsNothing);
+
+    await tester.tap(
+      find.byKey(const ValueKey('settings-account-expand')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hide preview'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('settings-account-preview')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-bottom-divider')),
+      findsOneWidget,
+    );
+
     final logoutButton = find.byKey(
       const ValueKey('settings-logout-button'),
     );
     expect(logoutButton, findsOneWidget);
     expect(find.text('LOG OUT'), findsOneWidget);
-    expect(tester.widget<OutlinedButton>(logoutButton).onPressed, isNotNull);
+    expect(tester.widget<TextButton>(logoutButton).onPressed, isNotNull);
 
     await tester.tap(logoutButton);
     await tester.pumpAndSettle();
 
     expect(logoutTapCount, 1);
     expect(find.text('LOG OUT'), findsOneWidget);
-    expect(tester.widget<OutlinedButton>(logoutButton).onPressed, isNotNull);
+    expect(tester.widget<TextButton>(logoutButton).onPressed, isNotNull);
   });
 
   testWidgets('Settings closes after a successful logout', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: FixbackTheme.light,
-        home: Builder(
-          builder: (context) => Scaffold(
-            body: const Center(child: Text('Authenticated Profile')),
-            floatingActionButton: FloatingActionButton(
+        home: Scaffold(
+          body: const Center(child: Text('Authenticated Profile')),
+          floatingActionButton: Builder(
+            builder: (context) => FloatingActionButton(
               onPressed: () {
                 Navigator.of(context).push<void>(
                   MaterialPageRoute<void>(
@@ -210,6 +229,11 @@ void main() {
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
     expect(find.text('Settings'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('settings-account-expand')),
+    );
+    await tester.pumpAndSettle();
 
     await tester.tap(
       find.byKey(const ValueKey('settings-logout-button')),
