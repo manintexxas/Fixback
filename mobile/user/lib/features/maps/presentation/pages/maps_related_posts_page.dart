@@ -74,7 +74,7 @@ class _MapRelatedPostsPageState extends State<MapRelatedPostsPage> {
                   FixbackSizes.space8,
                 ),
                 itemCount: widget.posts.length,
-                separatorBuilder: (_, __) =>
+                separatorBuilder: (_, _) =>
                     const SizedBox(height: FixbackSizes.space3),
                 itemBuilder: (context, index) {
                   return MapRelatedPostCard(
