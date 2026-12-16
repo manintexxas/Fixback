@@ -72,6 +72,7 @@ jobs:
 
       - name: Verify Profile account and statistics persistence
         run: |
+          go test ./cmd/api ./cmd/dev -count=1
           go test ./internal/transport/http/handler -run "TestProfileCurrentAccount" -count=1
           go test ./internal/infrastructure/persistence/postgres -run "TestProfileRepositoryPostgreSQLIntegration" -count=1
 
