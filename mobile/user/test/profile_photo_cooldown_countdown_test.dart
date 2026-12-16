@@ -12,7 +12,7 @@ void main() {
       final serverNow = DateTime.utc(2026, 12, 17, 3, 0);
       final cooldown = ProfilePhotoCooldown(
         serverNow: serverNow,
-        lastChangedAt: serverNow.subtract(const Duration(days: 1)),
+        lastChangedAt: serverNow,
         nextAvailableAt: serverNow.add(const Duration(days: 14)),
         canChange: false,
       );
