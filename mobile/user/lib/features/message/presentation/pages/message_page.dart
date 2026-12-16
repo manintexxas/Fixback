@@ -12,7 +12,7 @@ import 'package:user/app/shell/widgets/app_user_avatar.dart';
 class MessagePage extends StatefulWidget {
   const MessagePage({
     super.key,
-    this.conversations = _sampleConversations,
+    this.conversations = messagePreviewConversations,
     this.onComposeTap,
     this.onConversationTap,
   });
@@ -26,7 +26,7 @@ class MessagePage extends StatefulWidget {
 }
 
 // Sample rows reproduce the visual reference; they are not real user messages.
-const List<MessageConversation> _sampleConversations = [
+const List<MessageConversation> messagePreviewConversations = [
   MessageConversation(
     initials: 'KS',
     name: 'Koordinator Sektor 04',
@@ -69,6 +69,8 @@ class MessageConversation {
   final int unreadCount;
   final bool isUnread;
   final bool isGroup;
+
+  bool get hasUnreadMessages => isUnread || unreadCount > 0;
 }
 
 class _MessagePageState extends State<MessagePage> {
@@ -197,7 +199,7 @@ class _MessagePageState extends State<MessagePage> {
   ) {
     return Container(
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
+        color: fixback.surfaceContainer,
         border: Border.all(color: fixback.borderSubtle),
         borderRadius: BorderRadius.circular(FixbackSizes.radiusPill),
       ),
@@ -334,11 +336,11 @@ class _ConversationRow extends StatelessWidget {
     final isUnread = conversation.isUnread || conversation.unreadCount > 0;
 
     final avatarBackground = isUnread
-        ? theme.colorScheme.onSurface
-        : fixback.accentLilac.withValues(alpha: 0.14);
+        ? fixback.accentLilac
+        : fixback.surfaceContainer;
     final avatarForeground = isUnread
-        ? theme.colorScheme.surface
-        : fixback.accentLilac;
+        ? theme.colorScheme.onTertiary
+        : fixback.textSecondary;
 
     return Material(
       color: isUnread
@@ -420,13 +422,13 @@ class _ConversationRow extends StatelessWidget {
                       ),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.onSurface,
+                        color: fixback.accentLilac,
                         shape: BoxShape.circle,
                       ),
                       child: Text(
                         conversation.unreadCount.toString(),
                         style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.surface,
+                          color: theme.colorScheme.onTertiary,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
