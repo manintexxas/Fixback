@@ -44,6 +44,26 @@ void main() {
     expect(account.statistics.impact.displayCount, 31);
   });
 
+  test('respects backend hiding Season comparison before day eight', () {
+    final response = {
+      'data': {
+        'user_id': 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        'username': 'endruw',
+        'statistics': {
+          'season_comparison_visible': false,
+          'posts': {'display_count': 12, 'season_actual': 1, 'season_baseline': 0},
+          'contributions': {'display_count': 8, 'season_actual': 1, 'season_baseline': 0},
+          'connections': {'display_count': 17, 'season_actual': 1, 'season_baseline': 0},
+          'impact': {'display_count': 31, 'season_actual': 1, 'season_baseline': 0},
+        },
+      },
+    };
+
+    final account = AuthAccount.fromApiResponse(response);
+    expect(account.statistics.isSeasonComparisonVisible, isFalse);
+    expect(account.statistics.posts.displayCount, 12);
+  });
+
   test('rejects a response without statistics', () {
     expect(
       () => AuthAccount.fromApiResponse({
@@ -74,4 +94,5 @@ void main() {
     );
   });
 }
+
 
