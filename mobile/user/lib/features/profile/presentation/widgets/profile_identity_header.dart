@@ -91,7 +91,8 @@ class ProfileIdentityHeader extends StatelessWidget {
                                     theme.colorScheme.primary,
                                     0.52,
                                   ),
-                                  fontWeight: FontWeight.w700,
+                                  fontSize: isOwner ? 14 : 13,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             TextSpan(
@@ -100,7 +101,8 @@ class ProfileIdentityHeader extends StatelessWidget {
                                   : normalizedUsername,
                               style: theme.textTheme.titleMedium?.copyWith(
                                 color: theme.colorScheme.onSurface,
-                                fontWeight: FontWeight.w800,
+                                fontSize: isOwner ? 14 : 13,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ],
@@ -133,7 +135,7 @@ class ProfileIdentityHeader extends StatelessWidget {
                           children: [
                             Icon(
                               Icons.location_on_outlined,
-                              size: 15,
+                              size: 14,
                               color: colors.textSecondary,
                             ),
                             const SizedBox(width: FixbackSizes.space1),
@@ -147,7 +149,8 @@ class ProfileIdentityHeader extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: colors.textSecondary,
-                                  fontWeight: FontWeight.w600,
+                                  fontSize: isOwner ? 11 : 10,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ),
