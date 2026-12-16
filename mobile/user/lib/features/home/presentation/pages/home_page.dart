@@ -56,6 +56,8 @@ class _HomePageState extends State<HomePage>
   HomeProfilePreviewData? _profileCheckpoint;
   Rect? _postSourceRect;
   bool _isProfileClosing = false;
+  bool _profileUnderPost = false;
+  bool _profileCheckpointWasExpanded = false;
   bool _focusCommentsOnNextPostOpen = false;
 
   @override
@@ -238,7 +240,10 @@ class _HomePageState extends State<HomePage>
 
   void _openProfile(HomeProfilePreviewData profile) {
     if (_activeProfile == profile) return;
-    setState(() => _activeProfile = profile);
+    setState(() {
+      _activeProfile = profile;
+      _profileUnderPost = false;
+    });
     unawaited(_profileTransitionController.forward(from: 0));
   }
 
@@ -252,6 +257,8 @@ class _HomePageState extends State<HomePage>
       _activePost = post;
       _postSourceRect = sourceRect;
       _profileCheckpoint = null;
+      _profileCheckpointWasExpanded = false;
+      _profileUnderPost = false;
       _focusCommentsOnNextPostOpen = focusComments;
     });
     unawaited(_postTransitionController.forward(from: 0));
@@ -266,6 +273,8 @@ class _HomePageState extends State<HomePage>
 
     setState(() {
       _profileCheckpoint = profile;
+      _profileCheckpointWasExpanded = true;
+      _profileUnderPost = true;
       _activePost = item.detailPost;
       _postSourceRect = sourceRect;
       _focusCommentsOnNextPostOpen = false;
@@ -287,7 +296,10 @@ class _HomePageState extends State<HomePage>
     _isProfileClosing = true;
     await _profileTransitionController.reverse();
     if (!mounted) return;
-    setState(() => _activeProfile = null);
+    setState(() {
+      _activeProfile = null;
+      _profileUnderPost = false;
+    });
     _isProfileClosing = false;
   }
 
@@ -299,6 +311,8 @@ class _HomePageState extends State<HomePage>
       _activePost = null;
       _activeProfile = null;
       _profileCheckpoint = null;
+      _profileCheckpointWasExpanded = false;
+      _profileUnderPost = false;
       _postSourceRect = null;
       _focusCommentsOnNextPostOpen = false;
     });
@@ -312,16 +326,23 @@ class _HomePageState extends State<HomePage>
       return;
     }
 
+    setState(() {
+      _activeProfile = checkpoint;
+      _profileUnderPost = true;
+    });
+    if (_profileTransitionController.value < 1) {
+      unawaited(_profileTransitionController.forward(from: 0));
+    }
     await _postTransitionController.reverse();
     if (!mounted) return;
     setState(() {
       _activePost = null;
       _postSourceRect = null;
       _profileCheckpoint = null;
+      _profileCheckpointWasExpanded = false;
+      _profileUnderPost = false;
       _focusCommentsOnNextPostOpen = false;
-      _activeProfile = checkpoint;
     });
-    unawaited(_profileTransitionController.forward(from: 0));
   }
 
   Rect _postSourceRectInHost(Size hostSize) {
@@ -428,7 +449,8 @@ class _HomePageState extends State<HomePage>
                       'home-profile-modal-${profile.username}',
                     ),
                     profile: profile,
-                    initiallyExpanded: false,
+                    initiallyExpanded:
+                        _profileUnderPost && _profileCheckpointWasExpanded,
                     onBack: _closeProfile,
                     onOpenPost: _openHistoryPost,
                     controller: _profileSheetController,
@@ -533,9 +555,12 @@ class _HomePageState extends State<HomePage>
                       ),
                     ],
                   ),
+                  if (_activeProfile != null && _profileUnderPost)
+                    _buildProfileOverlay(),
                   if (_activePost != null)
                     _buildPostExpansionLayer(constraints.biggest),
-                  if (_activeProfile != null) _buildProfileOverlay(),
+                  if (_activeProfile != null && !_profileUnderPost)
+                    _buildProfileOverlay(),
                 ],
               );
             },
