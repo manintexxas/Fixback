@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
+import 'package:user/app/shell/widgets/app_menu_header.dart';
+
 enum _ActivityFilter { all, action, post }
 
 class ActivityPage extends StatefulWidget {
@@ -20,13 +22,9 @@ class _ActivityPageState extends State<ActivityPage> {
 
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            FixbackSizes.pagePadding,
-            FixbackSizes.space3,
-            FixbackSizes.pagePadding,
-            FixbackSizes.space3,
-          ),
+        AppMenuHeader(
+          key: const ValueKey('activity-header'),
+          showBottomBorder: false,
           child: Row(
             children: [
               Expanded(
@@ -38,7 +36,10 @@ class _ActivityPageState extends State<ActivityPage> {
                 ),
               ),
               Container(
-                constraints: const BoxConstraints(minWidth: 34, minHeight: 30),
+                constraints: const BoxConstraints(
+                  minWidth: 34,
+                  minHeight: 30,
+                ),
                 alignment: Alignment.center,
                 padding: const EdgeInsets.symmetric(
                   horizontal: FixbackSizes.space2,
