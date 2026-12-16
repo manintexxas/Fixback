@@ -66,7 +66,7 @@ func (r *resumeTestRepository) MarkExpired(context.Context, string, int64, time.
 	return errors.New("unexpected expiry")
 }
 
-func (r *resumeTestRepository) RecordFailedAttempt(context.Context, string, int64, []byte, int, time.Duration, time.Time) (bool, error) {
+func (r *resumeTestRepository) RecordFailedAttempt(context.Context, string, int64, []byte, int, time.Duration, time.Duration, time.Time) (bool, error) {
 	return false, errors.New("unexpected failed attempt")
 }
 

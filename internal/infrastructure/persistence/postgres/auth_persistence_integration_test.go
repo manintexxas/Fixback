@@ -179,6 +179,9 @@ WHERE id = $1::uuid
 			1,
 			digest,
 			2,
+			time.Minute,
+			time.Minute,
+			
 			f.databaseNow(t),
 		)
 		if err != nil {
@@ -195,6 +198,9 @@ WHERE id = $1::uuid
 			1,
 			digest,
 			2,
+			time.Minute,
+			time.Minute,
+			
 			f.databaseNow(t),
 		)
 		if err != nil {
@@ -542,6 +548,7 @@ WHERE id = $1::uuid
 			f.ctx,
 			firstChallenge,
 			firstDelivery,
+			nil,
 		); err != nil {
 			t.Fatalf("create first challenge and delivery: %v", err)
 		}
@@ -563,6 +570,7 @@ WHERE id = $1::uuid
 			f.ctx,
 			secondChallenge,
 			secondDelivery,
+			nil,
 		)
 		if err == nil {
 			t.Fatal("expected duplicate delivery ID to fail")
@@ -1222,6 +1230,7 @@ WHERE id = $1::uuid
 			f.ctx,
 			challenge,
 			delivery,
+			nil,
 		)
 
 		if !errors.Is(err, domainotp.ErrRecoveryBindingInvalid) {
@@ -1552,6 +1561,7 @@ func (f *authPersistenceIntegrationFixture) createInitialOTP(
 		f.ctx,
 		challenge,
 		delivery,
+			nil,
 	); err != nil {
 		t.Fatalf("create initial OTP challenge and delivery: %v", err)
 	}
@@ -1926,7 +1936,9 @@ func TestAuthPersistenceIntegrationOTPMaxAttemptsCancelDeliveries(t *testing.T) 
 
 			lockedAt := f.databaseNow(t)
 			locked, err := f.otpChallenges.RecordFailedAttempt(
-				f.ctx, challengeID, challenge.CodeGeneration, challenge.CodeDigest, 1, time.Minute, lockedAt,
+				f.ctx, challengeID, challenge.CodeGeneration, challenge.CodeDigest, 1,
+				time.Minute,
+				 time.Minute, lockedAt,
 			)
 			if err != nil {
 				t.Fatalf("record failed OTP attempt: %v", err)

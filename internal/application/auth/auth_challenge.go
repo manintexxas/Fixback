@@ -104,6 +104,7 @@ type OTPChallengeRepository interface {
 		expectedGeneration int64,
 		expectedDigest []byte,
 		maxAttempts int,
+		verificationWindow time.Duration,
 		verificationLockCooldown time.Duration,
 		now time.Time,
 	) (locked bool, err error)
@@ -166,6 +167,8 @@ type OTPIdentityLimits struct {
 	ResendWindowStartedAt    time.Time
 	LastSentAt               time.Time
 	VerificationBlockedUntil time.Time
+	VerificationFailCount int
+	VerificationWindowStartedAt time.Time
 }
 
 type OTPCodeManager interface {
@@ -788,6 +791,9 @@ func (s *OTPChallengeService) Verify(
 	if !validUUID(challengeID) || !purpose.Valid() {
 		return domainotp.VerifiedChallenge{}, domainotp.ErrChallengeNotFound
 	}
+	if !validOTPCodeFormat(submittedCode) {
+		return domainotp.VerifiedChallenge{}, domainotp.ErrInvalidOTPCode
+	}
 
 	challenge, err := s.repository.FindByID(ctx, challengeID)
 	if err != nil {
@@ -876,6 +882,7 @@ func (s *OTPChallengeService) Verify(
 			challenge.CodeGeneration,
 			challenge.CodeDigest,
 			s.config.MaxAttempts,
+			s.config.CodeTTL,
 			s.config.VerificationLockCooldown,
 			now,
 		)
@@ -1020,6 +1027,18 @@ func (s *OTPChallengeService) stateOf(
 		state.VerificationRetryAvailableAt = &verificationRetryAt
 	}
 	return state
+}
+
+func validOTPCodeFormat(code string) bool {
+	if len(code) != 6 {
+		return false
+	}
+	for i := 0; i < len(code); i++ {
+		if code[i] < '0' || code[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func validateOTPIdentity(request OTPChallengeIdentity) error {

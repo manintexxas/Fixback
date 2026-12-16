@@ -5,6 +5,8 @@ CREATE TABLE public.auth_email_otp_limits (
     resend_count INTEGER NOT NULL DEFAULT 0,
     resend_window_started_at TIMESTAMPTZ NULL,
     last_sent_at TIMESTAMPTZ NULL,
+    verification_fail_count INTEGER NOT NULL DEFAULT 0,
+    verification_window_started_at TIMESTAMPTZ NULL,
     verification_blocked_until TIMESTAMPTZ NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT auth_email_otp_limits_pk PRIMARY KEY (purpose, email),
@@ -13,7 +15,8 @@ CREATE TABLE public.auth_email_otp_limits (
         email <> '' AND email = BTRIM(email) AND CHAR_LENGTH(email) <= 254
         AND email COLLATE "C" = LOWER(email COLLATE "C")
     ),
-    CONSTRAINT auth_email_otp_limits_resend_count_chk CHECK (resend_count >= 0)
+    CONSTRAINT auth_email_otp_limits_resend_count_chk CHECK (resend_count >= 0),
+    CONSTRAINT auth_email_otp_limits_verification_fail_count_chk CHECK (verification_fail_count >= 0)
 );
 COMMENT ON TABLE public.auth_email_otp_limits IS
     'Identity-scoped OTP resend and verification limits. Independent of challenge lifecycle.';
