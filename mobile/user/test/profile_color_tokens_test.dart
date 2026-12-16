@@ -21,7 +21,7 @@ void main() {
         MaterialApp(
           theme: appearance.theme,
           home: const Scaffold(
-            body: ProfilePage(levelLabel: 'Level 3'),
+            body: ProfilePage(username: 'test_account', levelLabel: 'Level 3'),
           ),
         ),
       );
