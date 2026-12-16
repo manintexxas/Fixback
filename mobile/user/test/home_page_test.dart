@@ -369,8 +369,12 @@ void main() {
     final profileSheet = find.byKey(
       const ValueKey('home-profile-modal-mayaputri'),
     );
+    final profileSurface = find.byKey(
+      const ValueKey('home-profile-sheet-surface'),
+    );
     expect(profileSheet, findsOneWidget);
-    final compactHeight = tester.getSize(profileSheet).height;
+    expect(profileSurface, findsOneWidget);
+    final compactHeight = tester.getSize(profileSurface).height;
     expect(compactHeight, inInclusiveRange(330, 390));
     expect(find.text('Bio'), findsNothing);
     expect(find.text('Member'), findsNothing);
@@ -387,7 +391,7 @@ void main() {
     expect(find.text('Preview profile data'), findsNothing);
     expect(find.text('Maya Putri'), findsNothing);
     expect(find.text('Show less'), findsOneWidget);
-    final halfFullHeight = tester.getSize(profileSheet).height;
+    final halfFullHeight = tester.getSize(profileSurface).height;
     expect(halfFullHeight, greaterThan(compactHeight));
     expect(halfFullHeight, inInclusiveRange(390, 460));
 
