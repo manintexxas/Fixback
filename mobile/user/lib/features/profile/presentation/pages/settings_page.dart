@@ -1,13 +1,19 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/app/shell/widgets/app_icon_action_button.dart';
 import 'package:user/app/shell/widgets/app_menu_header.dart';
 import 'package:user/core/network/api_exception.dart';
+import 'package:user/features/auth/presentation/shared/validation/auth_validators.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_anchored_dialog.dart';
+import 'package:user/features/auth/presentation/shared/widgets/auth_field_frame.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_floating_notification.dart';
+import 'package:user/features/auth/presentation/shared/widgets/auth_icon_action_button.dart';
+import 'package:user/features/auth/presentation/shared/widgets/auth_morphing_button.dart';
+import 'package:user/features/profile/data/indonesia_region_repository.dart';
 import 'package:user/features/profile/presentation/models/profile_location_cooldown.dart';
 import '../widgets/settings_field.dart';
 
@@ -19,11 +25,14 @@ class SettingsPage extends StatefulWidget {
     this.onManageLocationPermission,
     this.onManageCameraPermission,
     this.onManagePhotosPermission,
+    this.currentUsername = '',
     this.currentLocation = '',
     this.locationCooldown,
     this.onSetLocation,
     this.onChangeUsername,
     this.onChangePassword,
+    this.loadProvinces,
+    this.loadRegencies,
     super.key,
   });
 
@@ -34,21 +43,40 @@ class SettingsPage extends StatefulWidget {
   final Future<AuthNotificationData> Function()? onManageCameraPermission;
   final Future<AuthNotificationData> Function()? onManagePhotosPermission;
 
+  final String currentUsername;
   final String currentLocation;
   final ProfileLocationCooldown? locationCooldown;
   final Future<ProfileLocationUpdateResult> Function(String locationLabel)?
       onSetLocation;
-  final VoidCallback? onChangeUsername;
-  final VoidCallback? onChangePassword;
+
+  /// These callbacks are intentionally separate from account recovery.
+  final Future<void> Function(String newUsername)? onChangeUsername;
+  final Future<void> Function(String currentPassword, String newPassword)?
+      onChangePassword;
+
+  final Future<List<IndonesiaRegion>> Function()? loadProvinces;
+  final Future<List<IndonesiaRegion>> Function(String provinceId)?
+      loadRegencies;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState extends State<SettingsPage> {
+class _SettingsPageState extends State<SettingsPage>
+    with SingleTickerProviderStateMixin {
   late ThemeMode _selectedThemeMode;
   bool _isLoggingOut = false;
   String? _busyPermissionAction;
+
+  final GlobalKey _usernameAnchorKey = GlobalKey();
+  final GlobalKey _passwordAnchorKey = GlobalKey();
+  final GlobalKey _locationAnchorKey = GlobalKey();
+  final GlobalKey _logoutAnchorKey = GlobalKey();
+
+  late final AnimationController _fieldPulseController;
+  late final Animation<double> _fieldPulse;
+
+  late final IndonesiaRegionRepository _regionRepository;
 
   OverlayEntry? _notificationEntry;
   Timer? _notificationDismissTimer;
@@ -62,6 +90,18 @@ class _SettingsPageState extends State<SettingsPage> {
   void initState() {
     super.initState();
     _selectedThemeMode = widget.themeMode;
+    _regionRepository = IndonesiaRegionRepository();
+    _fieldPulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+    );
+    _fieldPulse = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween<double>(begin: 0, end: 1), weight: 1),
+      TweenSequenceItem(tween: Tween<double>(begin: 1, end: 0), weight: 1),
+    ]).animate(CurvedAnimation(
+      parent: _fieldPulseController,
+      curve: Curves.easeInOutCubic,
+    ));
   }
 
   @override
@@ -78,7 +118,18 @@ class _SettingsPageState extends State<SettingsPage> {
     _notificationRemoveTimer?.cancel();
     _notificationEntry?.remove();
     _notificationEntry = null;
+    _regionRepository.dispose();
+    _fieldPulseController.dispose();
     super.dispose();
+  }
+
+  Future<List<IndonesiaRegion>> _loadProvinces() {
+    return widget.loadProvinces?.call() ?? _regionRepository.loadProvinces();
+  }
+
+  Future<List<IndonesiaRegion>> _loadRegencies(String provinceId) {
+    return widget.loadRegencies?.call(provinceId) ??
+        _regionRepository.loadRegencies(provinceId);
   }
 
   Future<void> _handleThemeModeChanged(ThemeMode mode) async {
@@ -131,7 +182,6 @@ class _SettingsPageState extends State<SettingsPage> {
     _notificationDismissTimer?.cancel();
     _notificationRemoveTimer?.cancel();
     _notificationEntry?.remove();
-
     _notificationVisible = true;
 
     _notificationEntry = OverlayEntry(
@@ -165,7 +215,6 @@ class _SettingsPageState extends State<SettingsPage> {
   void _dismissFloatingNotification() {
     _notificationDismissTimer?.cancel();
     if (!_notificationVisible) return;
-
     _notificationVisible = false;
     _notificationEntry?.markNeedsBuild();
     _notificationRemoveTimer?.cancel();
@@ -174,7 +223,474 @@ class _SettingsPageState extends State<SettingsPage> {
       () {
         _notificationEntry?.remove();
         _notificationEntry = null;
-              },
+      },
+    );
+  }
+
+  Future<void> _showAuthResult({
+    required String title,
+    required String description,
+    required IconData icon,
+    required Color color,
+    required Color background,
+    required GlobalKey anchorKey,
+    String actionLabel = 'DONE',
+  }) async {
+    if (!mounted) return;
+    await showAuthAnchoredDialog<void>(
+      context: context,
+      cardAnchorKey: anchorKey,
+      builder: (dialogContext) {
+        return AuthAnchoredDialog(
+          icon: icon,
+          foregroundColor: color,
+          iconBackground: background,
+          title: title,
+          description: description,
+          headerAction: AuthIconActionButton(
+            icon: Icons.close_rounded,
+            tooltip: 'Close notification',
+            semanticLabel: 'Close notification',
+            onPressed: () => Navigator.of(dialogContext).pop(),
+          ),
+          actions: SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(AuthFieldFrame.controlHeight),
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+                ),
+              ),
+              child: Text(actionLabel),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _handleChangeUsernameTap() async {
+    final controller = TextEditingController(text: widget.currentUsername);
+    final onSave = widget.onChangeUsername;
+    var isSaving = false;
+    var isSuccess = false;
+    var serverError = false;
+    var validationError = false;
+
+    await showAuthAnchoredDialog<void>(
+      context: context,
+      cardAnchorKey: _usernameAnchorKey,
+      stretch: true,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            final theme = Theme.of(dialogContext);
+            final colors = FixbackColors.of(dialogContext);
+            final normalized = controller.text.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+            final valid = AuthValidators.isUsernameLengthValid(normalized) &&
+                normalized != widget.currentUsername.toLowerCase() &&
+                !isSaving &&
+                onSave != null;
+            final helper = validationError
+                ? 'Must be between 3 - 30 characters.'
+                : serverError
+                    ? 'This username is unavailable. Choose another one.'
+                    : normalized.isEmpty
+                        ? 'Must be between 3 - 30 characters.'
+                        : normalized == widget.currentUsername.toLowerCase()
+                            ? 'Choose a username different from your current one.'
+                            : AuthValidators.isUsernameLengthValid(normalized)
+                                ? 'Username format looks good.'
+                                : 'Must be between 3 - 30 characters.';
+
+            return AuthAnchoredDialog(
+              icon: Icons.alternate_email_rounded,
+              foregroundColor: theme.colorScheme.primary,
+              iconBackground: theme.colorScheme.primary.withValues(alpha: 0.10),
+              title: 'Change Username',
+              description: 'Choose the public name displayed on your FIXBACK profile.',
+              headerAction: AuthIconActionButton(
+                icon: Icons.close_rounded,
+                tooltip: 'Close Change Username',
+                semanticLabel: 'Close Change Username',
+                enabled: !isSaving,
+                onPressed: () => Navigator.of(dialogContext).pop(),
+              ),
+              extra: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AuthDialogInformationOption(
+                    title: 'Current Username',
+                    description: widget.currentUsername.isEmpty
+                        ? 'Unavailable'
+                        : '@' + widget.currentUsername,
+                  ),
+                  const SizedBox(height: FixbackSizes.space3),
+                  AuthFieldFrame(
+                    label: 'Choose Username',
+                    placeholder: 'Enter new username',
+                    helperText: helper,
+                    helperColor: validationError || serverError
+                        ? theme.colorScheme.error
+                        : normalized.isNotEmpty &&
+                                AuthValidators.isUsernameLengthValid(normalized) &&
+                                normalized != widget.currentUsername.toLowerCase()
+                            ? colors.success
+                            : colors.textSecondary,
+                    semanticBorderColor: validationError || serverError
+                        ? theme.colorScheme.error
+                        : normalized.isNotEmpty &&
+                                AuthValidators.isUsernameLengthValid(normalized) &&
+                                normalized != widget.currentUsername.toLowerCase()
+                            ? colors.success
+                            : null,
+                    resetPulse: serverError || validationError ? _fieldPulse : null,
+                    inputBuilder: (context, decoration) => TextField(
+                      key: const ValueKey('settings-username-input'),
+                      controller: controller,
+                      enabled: !isSaving,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      textCapitalization: TextCapitalization.none,
+                      inputFormatters: [
+                        TextInputFormatter.withFunction((oldValue, newValue) {
+                          final value = newValue.text.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+                          return TextEditingValue(
+                            text: value,
+                            selection: TextSelection.collapsed(offset: value.length),
+                          );
+                        }),
+                      ],
+                      onChanged: (_) => setDialogState(() {
+                        validationError = false;
+                        serverError = false;
+                      }),
+                      style: FixbackTypography.bodyMediumStyle.copyWith(
+                        color: theme.colorScheme.onSurface,
+                      ),
+                      decoration: decoration,
+                    ),
+                  ),
+                  if (onSave == null) ...[
+                    const SizedBox(height: FixbackSizes.space2),
+                    Text(
+                      'Credential update is not connected to the authenticated account service yet.',
+                      style: FixbackTypography.bodySmallStyle.copyWith(
+                        color: colors.warning,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              actions: SizedBox(
+                width: double.infinity,
+                child: AuthMorphingButton(
+                  buttonKey: const ValueKey('settings-username-save-change'),
+                  isLoading: isSaving,
+                  isSuccess: isSuccess,
+                  isEnabled: valid,
+                  onPressed: () async {
+                    setDialogState(() {
+                      isSaving = true;
+                      validationError = false;
+                    });
+                    try {
+                      await onSave(normalized).timeout(const Duration(seconds: 12));
+                      if (!dialogContext.mounted) return;
+                      setDialogState(() => isSuccess = true);
+                      await Future<void>.delayed(const Duration(milliseconds: 520));
+                      if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+                      if (mounted) {
+                        await _showAuthResult(
+                          title: 'Username updated',
+                          description: 'Your new username is now active.',
+                          icon: Icons.check_circle_outline_rounded,
+                          color: colors.success,
+                          background: colors.successContainer,
+                          anchorKey: _usernameAnchorKey,
+                        );
+                      }
+                    } catch (error) {
+                      if (!dialogContext.mounted) return;
+                      setDialogState(() {
+                        isSaving = false;
+                        isSuccess = false;
+                        serverError = error is ApiException &&
+                            (error.code == 'username_taken' ||
+                                error.code == 'username_already_used');
+                        validationError = error is ApiException &&
+                            (error.code == 'invalid_username' ||
+                                error.code == 'username_unchanged');
+                      });
+                      if (!serverError && !validationError && mounted) {
+                        _showFloatingNotification(_credentialFailure(error));
+                      }
+                    }
+                  },
+                  idleChild: const Text('SAVE CHANGE'),
+                  idleBackgroundColor: theme.colorScheme.primary,
+                  idleForegroundColor: theme.colorScheme.onPrimary,
+                  disabledIdleBackgroundColor: colors.surfaceContainer,
+                  disabledIdleForegroundColor: colors.textSecondary,
+                  morphBackgroundColor: colors.success,
+                  morphForegroundColor: theme.colorScheme.onPrimary,
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+    controller.dispose();
+  }
+
+  Future<void> _handleChangePasswordTap() async {
+    final currentController = TextEditingController();
+    final passwordController = TextEditingController();
+    final confirmController = TextEditingController();
+    var obscure = true;
+    var isSaving = false;
+    var isSuccess = false;
+    var serverError = false;
+
+    await showAuthAnchoredDialog<void>(
+      context: context,
+      cardAnchorKey: _passwordAnchorKey,
+      stretch: true,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            final theme = Theme.of(dialogContext);
+            final colors = FixbackColors.of(dialogContext);
+            final currentValid = currentController.text.isNotEmpty;
+            final newValid = AuthValidators.isPasswordPolicyValid(passwordController.text);
+            final confirmValid = confirmController.text.isNotEmpty &&
+                confirmController.text == passwordController.text;
+            final canSave = currentValid && newValid && confirmValid &&
+                !isSaving && widget.onChangePassword != null;
+
+            Widget passwordField({
+              required String label,
+              required String hint,
+              required TextEditingController controller,
+              required String fieldKey,
+              required String? helper,
+              required bool valid,
+              bool showSemanticState = true,
+            }) {
+              return AuthFieldFrame(
+                label: label,
+                placeholder: hint,
+                helperText: helper,
+                helperColor: helper != null &&
+                        helper.toLowerCase().contains('match') &&
+                        !valid
+                    ? theme.colorScheme.error
+                    : null,
+                semanticBorderColor: showSemanticState && controller.text.isNotEmpty
+                    ? valid
+                        ? colors.success
+                        : theme.colorScheme.error
+                    : null,
+                inputBuilder: (context, decoration) => TextField(
+                  key: ValueKey(fieldKey),
+                  controller: controller,
+                  enabled: !isSaving,
+                  obscureText: obscure,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  textCapitalization: TextCapitalization.none,
+                  onChanged: (_) => setDialogState(() => serverError = false),
+                  style: FixbackTypography.bodyMediumStyle.copyWith(
+                    color: theme.colorScheme.onSurface,
+                  ),
+                  decoration: decoration.copyWith(
+                    suffixIcon: IconButton(
+                      onPressed: isSaving
+                          ? null
+                          : () => setDialogState(() => obscure = !obscure),
+                      tooltip: obscure ? 'Show password' : 'Hide password',
+                      constraints: const BoxConstraints.tightFor(
+                        width: AuthFieldFrame.iconControlSize,
+                        height: AuthFieldFrame.iconControlSize,
+                      ),
+                      padding: EdgeInsets.zero,
+                      icon: Icon(
+                        obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                        size: 20,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                    suffixIconConstraints: const BoxConstraints.tightFor(
+                      width: AuthFieldFrame.iconControlSize,
+                      height: AuthFieldFrame.iconControlSize,
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            final currentField = passwordField(
+              label: 'Current Password',
+              hint: 'Enter current password',
+              controller: currentController,
+              fieldKey: 'settings-current-password-input',
+              helper: null,
+              valid: currentValid,
+              showSemanticState: false,
+            );
+            final newField = passwordField(
+              label: 'New Password',
+              hint: 'Create a new password',
+              controller: passwordController,
+              fieldKey: 'settings-new-password-input',
+              helper: passwordController.text.isEmpty
+                  ? '8+ characters · Uppercase · Lowercase · Number · Symbol.'
+                  : newValid
+                      ? 'Password requirements satisfied.'
+                      : 'Use 8+ characters with uppercase, lowercase, number and symbol.',
+              valid: newValid,
+            );
+            final confirmField = passwordField(
+              label: 'Confirm Password',
+              hint: 'Re-enter new password',
+              controller: confirmController,
+              fieldKey: 'settings-confirm-password-input',
+              helper: confirmController.text.isEmpty
+                  ? 'Re-enter your new password.'
+                  : confirmValid
+                      ? 'Passwords match.'
+                      : 'Passwords do not match.',
+              valid: confirmValid,
+            );
+
+            return AuthAnchoredDialog(
+              icon: Icons.lock_outline_rounded,
+              foregroundColor: theme.colorScheme.primary,
+              iconBackground: theme.colorScheme.primary.withValues(alpha: 0.10),
+              title: 'Change Password',
+              description: 'Enter your current password, then choose a new one.',
+              headerAction: AuthIconActionButton(
+                icon: Icons.close_rounded,
+                tooltip: 'Close Change Password',
+                semanticLabel: 'Close Change Password',
+                enabled: !isSaving,
+                onPressed: () => Navigator.of(dialogContext).pop(),
+              ),
+              extra: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  currentField,
+                  const SizedBox(height: FixbackSizes.space2),
+                  newField,
+                  const SizedBox(height: FixbackSizes.space2),
+                  confirmField,
+                  if (serverError) ...[
+                    const SizedBox(height: FixbackSizes.space2),
+                    Text(
+                      'The current password could not be verified.',
+                      style: FixbackTypography.bodySmallStyle.copyWith(
+                        color: theme.colorScheme.error,
+                      ),
+                    ),
+                  ],
+                  if (widget.onChangePassword == null) ...[
+                    const SizedBox(height: FixbackSizes.space2),
+                    Text(
+                      'Credential update is not connected to the authenticated account service yet.',
+                      style: FixbackTypography.bodySmallStyle.copyWith(
+                        color: colors.warning,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              actions: SizedBox(
+                width: double.infinity,
+                child: AuthMorphingButton(
+                  buttonKey: const ValueKey('settings-password-save-change'),
+                  isLoading: isSaving,
+                  isSuccess: isSuccess,
+                  isEnabled: canSave,
+                  onPressed: () async {
+                    setDialogState(() => isSaving = true);
+                    try {
+                      await widget.onChangePassword!(
+                        currentController.text,
+                        passwordController.text,
+                      ).timeout(const Duration(seconds: 12));
+                      if (!dialogContext.mounted) return;
+                      setDialogState(() => isSuccess = true);
+                      await Future<void>.delayed(const Duration(milliseconds: 520));
+                      if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+                      if (mounted) {
+                        await _showAuthResult(
+                          title: 'Password updated',
+                          description: 'Your account password has been changed.',
+                          icon: Icons.check_circle_outline_rounded,
+                          color: colors.success,
+                          background: colors.successContainer,
+                          anchorKey: _passwordAnchorKey,
+                        );
+                      }
+                    } catch (error) {
+                      if (!dialogContext.mounted) return;
+                      setDialogState(() {
+                        isSaving = false;
+                        isSuccess = false;
+                        serverError = error is ApiException &&
+                            (error.code == 'invalid_current_password' ||
+                                error.code == 'invalid_credentials');
+                      });
+                      if (!serverError && mounted) {
+                        _showFloatingNotification(_credentialFailure(error));
+                      }
+                    }
+                  },
+                  idleChild: const Text('SAVE CHANGE'),
+                  idleBackgroundColor: theme.colorScheme.primary,
+                  idleForegroundColor: theme.colorScheme.onPrimary,
+                  disabledIdleBackgroundColor: colors.surfaceContainer,
+                  disabledIdleForegroundColor: colors.textSecondary,
+                  morphBackgroundColor: colors.success,
+                  morphForegroundColor: theme.colorScheme.onPrimary,
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    currentController.dispose();
+    passwordController.dispose();
+    confirmController.dispose();
+  }
+
+  AuthNotificationData _credentialFailure(Object error) {
+    if (error is ApiException) {
+      if (error.isRequestTimeout) {
+        return const AuthNotificationData(
+          title: 'Request timed out',
+          message: 'The server took too long to update your account.',
+          tone: AuthNotificationTone.warning,
+        );
+      }
+      if (error.isNetworkFailure) {
+        return const AuthNotificationData(
+          title: 'Connection problem',
+          message: 'Unable to reach FIXBACK. Check your connection and retry.',
+          tone: AuthNotificationTone.error,
+        );
+      }
+    }
+    return const AuthNotificationData(
+      title: 'Account update failed',
+      message: 'FIXBACK could not save this change. Please try again.',
+      tone: AuthNotificationTone.error,
     );
   }
 
@@ -182,186 +698,298 @@ class _SettingsPageState extends State<SettingsPage> {
     final onSave = widget.onSetLocation;
     if (onSave == null) return;
 
-    final controller = TextEditingController(text: widget.currentLocation);
-    var isSaving = false;
+    final cooldown = _locationCooldown;
+    final nextAvailableAt = cooldown.nextAvailableAt;
+    if (!cooldown.canChange && nextAvailableAt != null) {
+      final next = nextAvailableAt.toLocal();
+      final date = MaterialLocalizations.of(context).formatMediumDate(next);
+      final time = MaterialLocalizations.of(context).formatTimeOfDay(
+        TimeOfDay.fromDateTime(next),
+      );
+      final theme = Theme.of(context);
+      final colors = FixbackColors.of(context);
+      await showAuthAnchoredDialog<void>(
+        context: context,
+        cardAnchorKey: _locationAnchorKey,
+        stretch: true,
+        builder: (dialogContext) => AuthAnchoredDialog(
+          icon: Icons.lock_clock_outlined,
+          foregroundColor: colors.warning,
+          iconBackground: colors.warningContainer,
+          title: 'Location change unavailable',
+          description: 'You can change your profile location once every 14 days.',
+          headerAction: AuthIconActionButton(
+            icon: Icons.close_rounded,
+            tooltip: 'Close location information',
+            semanticLabel: 'Close location information',
+            onPressed: () => Navigator.of(dialogContext).pop(),
+          ),
+          extra: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AuthDialogInformationOption(
+                title: 'Current Location',
+                description: widget.currentLocation.isEmpty
+                    ? 'Not set'
+                    : widget.currentLocation,
+              ),
+              const SizedBox(height: FixbackSizes.space3),
+              AuthDialogInformationOption(
+                title: 'Available again',
+                description: '$date at $time',
+              ),
+            ],
+          ),
+          actions: SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(AuthFieldFrame.controlHeight),
+              ),
+              child: const Text('GOT IT'),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    List<IndonesiaRegion> provinces;
+    try {
+      provinces = await _loadProvinces().timeout(const Duration(seconds: 12));
+    } catch (_) {
+      if (mounted) {
+        _showFloatingNotification(
+          const AuthNotificationData(
+            title: 'Locations unavailable',
+            message: 'The province list could not be loaded. Check your connection and retry.',
+            tone: AuthNotificationTone.error,
+          ),
+        );
+      }
+      return;
+    }
+
+    IndonesiaRegion? selectedProvince;
+    IndonesiaRegion? selectedRegency;
+    List<IndonesiaRegion> regencies = const [];
+    String provinceQuery = '';
+    String regencyQuery = '';
+    bool loadingRegencies = false;
+    bool isSaving = false;
+    bool isSuccess = false;
+
     final result = await showAuthAnchoredDialog<ProfileLocationUpdateResult>(
       context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (dialogContext, setDialogState) {
-            final cooldown = _locationCooldown;
-            final nextAvailableAt = cooldown.nextAvailableAt;
-            final isRestricted = !cooldown.canChange &&
-                nextAvailableAt != null;
-            final trimmedValue = controller.text.trim();
-            final hasChanged = trimmedValue.isNotEmpty &&
-                trimmedValue != widget.currentLocation.trim();
-            final localNextAvailable = nextAvailableAt?.toLocal();
-            final dateLabel = localNextAvailable == null
-                ? null
-                : MaterialLocalizations.of(dialogContext).formatMediumDate(
-                    localNextAvailable,
-                  );
-            final timeLabel = localNextAvailable == null
-                ? null
-                : MaterialLocalizations.of(dialogContext).formatTimeOfDay(
-                    TimeOfDay.fromDateTime(localNextAvailable),
-                  );
+      cardAnchorKey: _locationAnchorKey,
+      stretch: true,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
+          final theme = Theme.of(dialogContext);
+          final colors = FixbackColors.of(dialogContext);
+          final chosenLabel = selectedProvince == null || selectedRegency == null
+              ? ''
+              : selectedRegency!.name + ', ' + selectedProvince!.name;
+          final hasChanged = chosenLabel.isNotEmpty &&
+              chosenLabel.toLowerCase() != widget.currentLocation.trim().toLowerCase();
 
-            return AuthAnchoredDialog(
-              icon: isRestricted
-                  ? Icons.lock_clock_outlined
-                  : Icons.place_outlined,
-              foregroundColor: isRestricted
-                  ? FixbackColors.of(dialogContext).warning
-                  : Theme.of(dialogContext).colorScheme.primary,
-              iconBackground: isRestricted
-                  ? FixbackColors.of(dialogContext).warningContainer
-                  : Theme.of(dialogContext)
-                        .colorScheme
-                        .primary
-                        .withValues(alpha: 0.10),
-              title: isRestricted ? 'Location change unavailable' : 'Set Location',
-              description: isRestricted
-                  ? 'Your profile location was recently changed. You can update it again after the cooldown ends.'
-                  : 'Choose the area or city that will appear on your profile. This is a display label, not GPS tracking.',
-              extra: isRestricted
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        AuthDialogInformationOption(
-                          title: 'Current location',
-                          description: widget.currentLocation.isEmpty
-                              ? 'Not set'
-                              : widget.currentLocation,
-                        ),
-                        if (dateLabel != null && timeLabel != null) ...[
-                          const SizedBox(height: FixbackSizes.space3),
-                          AuthDialogInformationOption(
-                            title: 'Available again',
-                            description: '$dateLabel at $timeLabel',
-                          ),
-                        ],
-                      ],
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        AuthDialogInformationOption(
-                          title: 'Current location',
-                          description: widget.currentLocation.isEmpty
-                              ? 'Not set'
-                              : widget.currentLocation,
-                        ),
-                        const SizedBox(height: FixbackSizes.space3),
-                        TextField(
-                          key: const ValueKey('settings-location-input'),
-                          controller: controller,
-                          autofocus: true,
-                          maxLength: 80,
-                          textCapitalization: TextCapitalization.words,
-                          autocorrect: false,
-                          decoration: const InputDecoration(
-                            labelText: 'Location',
-                            hintText: 'e.g. Jakarta Selatan',
-                            counterText: '',
-                          ),
-                          onChanged: (_) => setDialogState(() {}),
-                        ),
-                        const SizedBox(height: FixbackSizes.space1),
-                        Text(
-                          'You can change this again after 14 days.',
-                          style: Theme.of(dialogContext).textTheme.labelSmall?.copyWith(
-                            color: FixbackColors.of(dialogContext).textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-              headerAction: IconButton(
-                tooltip: 'Close dialog',
-                onPressed: isSaving
-                    ? null
-                    : () => Navigator.of(dialogContext).pop(),
-                icon: const Icon(Icons.close_rounded),
-              ),
-              actions: isRestricted
-                  ? Align(
-                      alignment: Alignment.centerRight,
-                      child: FilledButton(
-                        onPressed: () => Navigator.of(dialogContext).pop(),
-                        child: const Text('CLOSE'),
+          return AuthAnchoredDialog(
+            icon: Icons.place_outlined,
+            foregroundColor: theme.colorScheme.primary,
+            iconBackground: theme.colorScheme.primary.withValues(alpha: 0.10),
+            title: 'Set Location',
+            description: 'Choose the province and city or regency shown on your profile.',
+            headerAction: AuthIconActionButton(
+              icon: Icons.close_rounded,
+              tooltip: 'Close Set Location',
+              semanticLabel: 'Close Set Location',
+              enabled: !isSaving,
+              onPressed: () => Navigator.of(dialogContext).pop(),
+            ),
+            extra: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AuthDialogInformationOption(
+                  title: 'Current Location',
+                  description: widget.currentLocation.isEmpty
+                      ? 'Not set'
+                      : widget.currentLocation,
+                ),
+                const SizedBox(height: FixbackSizes.space3),
+                _RegionAutocompleteField(
+                  key: const ValueKey('settings-province-autocomplete'),
+                  fieldKey: const ValueKey('settings-province-input'),
+                  label: 'Province',
+                  placeholder: 'Choose a province',
+                  regions: provinces,
+                  selectedRegion: selectedProvince,
+                  onQueryChanged: (value) => setDialogState(() {
+                    provinceQuery = value;
+                    selectedProvince = null;
+                    selectedRegency = null;
+                    regencies = const [];
+                    regencyQuery = '';
+                  }),
+                  onSelected: (region) async {
+                    setDialogState(() {
+                      selectedProvince = region;
+                      selectedRegency = null;
+                      regencies = const [];
+                      loadingRegencies = true;
+                      regencyQuery = '';
+                    });
+                    try {
+                      final loaded = await _loadRegencies(region.id)
+                          .timeout(const Duration(seconds: 12));
+                      if (!dialogContext.mounted) return;
+                      setDialogState(() {
+                        regencies = loaded;
+                        loadingRegencies = false;
+                      });
+                    } catch (_) {
+                      if (!dialogContext.mounted) return;
+                      setDialogState(() => loadingRegencies = false);
+                    }
+                  },
+                  helperText: provinceQuery.trim().isNotEmpty &&
+                          selectedProvince == null &&
+                          !provinces.any((item) => item.name.toLowerCase().contains(provinceQuery.trim().toLowerCase()))
+                      ? 'Province not found.'
+                      : 'Select a province from the available list.',
+                  helperColor: provinceQuery.trim().isNotEmpty &&
+                          selectedProvince == null &&
+                          !provinces.any((item) => item.name.toLowerCase().contains(provinceQuery.trim().toLowerCase()))
+                      ? theme.colorScheme.error
+                      : null,
+                ),
+                const SizedBox(height: FixbackSizes.space3),
+                if (loadingRegencies)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: FixbackSizes.space2),
+                    child: Center(
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
                       ),
-                    )
-                  : Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        TextButton(
-                          onPressed: () => Navigator.of(dialogContext).pop(),
-                          child: const Text('CANCEL'),
-                        ),
-                        const SizedBox(width: FixbackSizes.space2),
-                        FilledButton(
-                          key: const ValueKey('settings-location-save'),
-                          onPressed: !hasChanged || isSaving
-                              ? null
-                              : () async {
-                                  setDialogState(() => isSaving = true);
-                                  try {
-                                    final updated = await onSave(trimmedValue);
-                                    if (!dialogContext.mounted) return;
-                                    Navigator.of(dialogContext).pop(updated);
-                                  } catch (error) {
-                                    if (!dialogContext.mounted) return;
-                                    Navigator.of(dialogContext).pop();
-                                    if (mounted) {
-                                      _showFloatingNotification(
-                                        _locationUpdateFailure(error),
-                                      );
-                                    }
-                                  } finally {
-                                    if (dialogContext.mounted) {
-                                      setDialogState(() => isSaving = false);
-                                    }
-                                  }
-                                },
-                          child: const Text('SAVE'),
-                        ),
-                      ],
                     ),
-            );
-          },
-        );
-      },
+                  )
+                else
+                  _RegionAutocompleteField(
+                    key: const ValueKey('settings-regency-autocomplete'),
+                    fieldKey: const ValueKey('settings-regency-input'),
+                    label: 'City / Regency',
+                    placeholder: selectedProvince == null
+                        ? 'Choose a province first'
+                        : 'Choose a city or regency',
+                    regions: regencies,
+                    enabled: selectedProvince != null && !isSaving,
+                    selectedRegion: selectedRegency,
+                    onQueryChanged: (value) => setDialogState(() {
+                      regencyQuery = value;
+                      selectedRegency = null;
+                    }),
+                    onSelected: (region) => setDialogState(() {
+                      selectedRegency = region;
+                    }),
+                    helperText: selectedProvince == null
+                        ? 'Select a province first.'
+                        : regencyQuery.trim().isNotEmpty &&
+                                selectedRegency == null &&
+                                !regencies.any((item) => item.name.toLowerCase().contains(regencyQuery.trim().toLowerCase()))
+                            ? 'City / regency not found.'
+                            : 'Select a city or regency from the list.',
+                    helperColor: selectedProvince != null &&
+                            regencyQuery.trim().isNotEmpty &&
+                            selectedRegency == null &&
+                            !regencies.any((item) => item.name.toLowerCase().contains(regencyQuery.trim().toLowerCase()))
+                        ? theme.colorScheme.error
+                        : null,
+                  ),
+              ],
+            ),
+            actions: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: double.infinity,
+                  child: AuthMorphingButton(
+                    buttonKey: const ValueKey('settings-location-save-change'),
+                    isLoading: isSaving,
+                    isSuccess: isSuccess,
+                    isEnabled: hasChanged && !isSaving,
+                    onPressed: () async {
+                      setDialogState(() => isSaving = true);
+                      try {
+                        final updated = await onSave(chosenLabel)
+                            .timeout(const Duration(seconds: 12));
+                        if (!dialogContext.mounted) return;
+                        setDialogState(() => isSuccess = true);
+                        await Future<void>.delayed(const Duration(milliseconds: 520));
+                        if (dialogContext.mounted) Navigator.of(dialogContext).pop(updated);
+                      } catch (error) {
+                        if (!dialogContext.mounted) return;
+                        Navigator.of(dialogContext).pop();
+                        if (mounted) _showFloatingNotification(_locationUpdateFailure(error));
+                      }
+                    },
+                    idleChild: const Text('SAVE CHANGE'),
+                    idleBackgroundColor: theme.colorScheme.primary,
+                    idleForegroundColor: theme.colorScheme.onPrimary,
+                    disabledIdleBackgroundColor: colors.surfaceContainer,
+                    disabledIdleForegroundColor: colors.textSecondary,
+                    morphBackgroundColor: colors.success,
+                    morphForegroundColor: theme.colorScheme.onPrimary,
+                  ),
+                ),
+                const SizedBox(height: FixbackSizes.space2),
+                Text(
+                  'You can change your profile location again after 14 days.',
+                  textAlign: TextAlign.center,
+                  style: FixbackTypography.bodySmallStyle.copyWith(
+                    color: colors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
-    controller.dispose();
 
     if (!mounted || result == null) return;
     if (result.changed) {
-      _showFloatingNotification(
-        const AuthNotificationData(
-          title: 'Location updated',
-          message: 'Your profile location has been saved.',
-          tone: AuthNotificationTone.success,
-        ),
+      final colors = FixbackColors.of(context);
+      await _showAuthResult(
+        title: 'Location updated',
+        description: 'Your profile location is now ' + result.locationLabel + '.',
+        icon: Icons.check_circle_outline_rounded,
+        color: colors.success,
+        background: colors.successContainer,
+        anchorKey: _locationAnchorKey,
       );
     } else {
       final next = result.cooldown.nextAvailableAt?.toLocal();
-      final deadline = next == null
+      final date = next == null
           ? 'after the current cooldown ends'
           : MaterialLocalizations.of(context).formatMediumDate(next);
-      _showFloatingNotification(
-        AuthNotificationData(
-          title: 'Location change unavailable',
-          message: 'Your current location was kept. You can change it again $deadline.',
-          tone: AuthNotificationTone.warning,
-        ),
+      final colors = FixbackColors.of(context);
+      await _showAuthResult(
+        title: 'Location change unavailable',
+        description: 'Your current location was kept. You can change it again $date.',
+        icon: Icons.lock_clock_outlined,
+        color: colors.warning,
+        background: colors.warningContainer,
+        anchorKey: _locationAnchorKey,
+        actionLabel: 'GOT IT',
       );
     }
   }
 
   AuthNotificationData _locationUpdateFailure(Object error) {
     if (error is ApiException) {
-      if (error.code == 'request_timeout') {
+      if (error.code == 'request_timeout' || error.isRequestTimeout) {
         return const AuthNotificationData(
           title: 'Request timed out',
           message: 'The server took too long to update your location.',
@@ -378,7 +1006,7 @@ class _SettingsPageState extends State<SettingsPage> {
       if (error.code == 'invalid_profile_location') {
         return const AuthNotificationData(
           title: 'Invalid location',
-          message: 'Use a location label with no more than 80 characters.',
+          message: 'Choose a valid province and city or regency.',
           tone: AuthNotificationTone.warning,
         );
       }
@@ -392,11 +1020,56 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _handleLogoutTap() async {
     if (_isLoggingOut) return;
+    final theme = Theme.of(context);
+    final colors = FixbackColors.of(context);
+    final confirmed = await showAuthAnchoredDialog<bool>(
+      context: context,
+      cardAnchorKey: _logoutAnchorKey,
+      builder: (dialogContext) => AuthAnchoredDialog(
+        icon: Icons.logout_rounded,
+        foregroundColor: theme.colorScheme.error,
+        iconBackground: colors.errorContainer,
+        title: 'Log Out?',
+        description: 'Are you sure you want to log out of this account?',
+        headerAction: AuthIconActionButton(
+          icon: Icons.close_rounded,
+          tooltip: 'Close Log Out confirmation',
+          semanticLabel: 'Close Log Out confirmation',
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+        ),
+        actions: Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(AuthFieldFrame.controlHeight),
+                ),
+                child: const Text('CANCEL'),
+              ),
+            ),
+            const SizedBox(width: FixbackSizes.space2),
+            Expanded(
+              child: FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                style: FilledButton.styleFrom(
+                  backgroundColor: theme.colorScheme.error,
+                  foregroundColor: theme.colorScheme.onError,
+                  minimumSize: const Size.fromHeight(AuthFieldFrame.controlHeight),
+                ),
+                child: const Text('LOG OUT'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (!mounted || confirmed != true) return;
     setState(() => _isLoggingOut = true);
 
     var didLogout = false;
     try {
-      // AppEntryPoint owns the confirmation dialog and backend revocation.
       didLogout = await widget.onLogoutTap();
     } catch (_) {
       didLogout = false;
@@ -407,13 +1080,19 @@ class _SettingsPageState extends State<SettingsPage> {
       Navigator.of(context).popUntil((route) => route.isFirst);
     } else {
       setState(() => _isLoggingOut = false);
+      _showFloatingNotification(
+        const AuthNotificationData(
+          title: 'Log out failed',
+          message: 'FIXBACK could not end this session. Please try again.',
+          tone: AuthNotificationTone.error,
+        ),
+      );
     }
   }
 
   Widget _buildSectionTitle(BuildContext context, String title) {
     final theme = Theme.of(context);
     final colors = FixbackColors.of(context);
-
     return Padding(
       padding: const EdgeInsets.only(
         left: FixbackSizes.space1,
@@ -435,9 +1114,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
     final effectiveThemeMode = _selectedThemeMode == ThemeMode.system
-        ? (theme.brightness == Brightness.dark
-            ? ThemeMode.dark
-            : ThemeMode.light)
+        ? (theme.brightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light)
         : _selectedThemeMode;
 
     return Scaffold(
@@ -527,36 +1204,36 @@ class _SettingsPageState extends State<SettingsPage> {
                     const SizedBox(height: FixbackSizes.space4),
                     _buildSectionTitle(context, 'Account'),
                     SettingsField(
-                      fieldKey: const ValueKey('settings-change-username-field'),
+                      fieldKey: _usernameAnchorKey,
                       icon: Icons.alternate_email_rounded,
                       title: 'Change Username',
-                      description: 'Verify your account before editing credentials.',
+                      description: 'Update the public name shown on your profile.',
                       trailing: SettingsFieldAction(
-                        label: 'OPEN',
+                        label: 'CHANGE',
                         buttonKey: const ValueKey('settings-change-username-button'),
-                        onPressed: widget.onChangeUsername,
+                        onPressed: _handleChangeUsernameTap,
                       ),
                     ),
                     const SizedBox(height: FixbackSizes.space2),
                     SettingsField(
-                      fieldKey: const ValueKey('settings-change-password-field'),
+                      fieldKey: _passwordAnchorKey,
                       icon: Icons.lock_outline_rounded,
                       title: 'Change Password',
-                      description: 'Verify your account before editing credentials.',
+                      description: 'Update the password used to sign in.',
                       trailing: SettingsFieldAction(
-                        label: 'OPEN',
+                        label: 'CHANGE',
                         buttonKey: const ValueKey('settings-change-password-button'),
-                        onPressed: widget.onChangePassword,
+                        onPressed: _handleChangePasswordTap,
                       ),
                     ),
                     const SizedBox(height: FixbackSizes.space2),
                     SettingsField(
-                      fieldKey: const ValueKey('settings-set-location-field'),
+                      fieldKey: _locationAnchorKey,
                       icon: Icons.place_outlined,
                       title: 'Set Location',
-                      description: 'Choose the location displayed on your profile.',
+                      description: 'Choose the province and city displayed on your profile.',
                       trailing: SettingsFieldAction(
-                        label: widget.currentLocation.isEmpty ? 'SET' : 'EDIT',
+                        label: widget.currentLocation.isEmpty ? 'SET' : 'CHANGE',
                         buttonKey: const ValueKey('settings-set-location-button'),
                         onPressed: widget.onSetLocation == null
                             ? null
@@ -576,10 +1253,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         isBusy: _busyPermissionAction == 'location',
                         onPressed: widget.onManageLocationPermission == null
                             ? null
-                            : () => _handlePermissionAction(
-                                'location',
-                                widget.onManageLocationPermission,
-                              ),
+                            : () => _handlePermissionAction('location', widget.onManageLocationPermission),
                       ),
                     ),
                     const SizedBox(height: FixbackSizes.space2),
@@ -594,10 +1268,7 @@ class _SettingsPageState extends State<SettingsPage> {
                         isBusy: _busyPermissionAction == 'camera',
                         onPressed: widget.onManageCameraPermission == null
                             ? null
-                            : () => _handlePermissionAction(
-                                'camera',
-                                widget.onManageCameraPermission,
-                              ),
+                            : () => _handlePermissionAction('camera', widget.onManageCameraPermission),
                       ),
                     ),
                     const SizedBox(height: FixbackSizes.space2),
@@ -612,16 +1283,13 @@ class _SettingsPageState extends State<SettingsPage> {
                         isBusy: _busyPermissionAction == 'photos',
                         onPressed: widget.onManagePhotosPermission == null
                             ? null
-                            : () => _handlePermissionAction(
-                                'photos',
-                                widget.onManagePhotosPermission,
-                              ),
+                            : () => _handlePermissionAction('photos', widget.onManagePhotosPermission),
                       ),
                     ),
                     const SizedBox(height: FixbackSizes.space4),
                     _buildSectionTitle(context, 'Session'),
                     SettingsField(
-                      fieldKey: const ValueKey('settings-logout-field'),
+                      fieldKey: _logoutAnchorKey,
                       icon: Icons.logout_rounded,
                       title: 'Log Out',
                       description: 'Sign out from this device.',
@@ -646,6 +1314,105 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _RegionAutocompleteField extends StatelessWidget {
+  const _RegionAutocompleteField({
+    required this.fieldKey,
+    required this.label,
+    required this.placeholder,
+    required this.regions,
+    required this.onQueryChanged,
+    required this.onSelected,
+    required this.helperText,
+    this.helperColor,
+    this.selectedRegion,
+    this.enabled = true,
+    super.key,
+  });
+
+  final Key fieldKey;
+  final String label;
+  final String placeholder;
+  final List<IndonesiaRegion> regions;
+  final ValueChanged<String> onQueryChanged;
+  final ValueChanged<IndonesiaRegion> onSelected;
+  final String helperText;
+  final Color? helperColor;
+  final IndonesiaRegion? selectedRegion;
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Autocomplete<IndonesiaRegion>(
+      displayStringForOption: (region) => region.name,
+      optionsBuilder: (value) {
+        final query = value.text.trim().toLowerCase();
+        final matches = regions.where((region) =>
+            query.isEmpty || region.name.toLowerCase().contains(query));
+        return matches;
+      },
+      onSelected: onSelected,
+      fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
+        return AuthFieldFrame(
+          label: label,
+          placeholder: placeholder,
+          helperText: helperText,
+          helperColor: helperColor,
+          inputBuilder: (context, decoration) => TextField(
+            key: fieldKey,
+            controller: controller,
+            focusNode: focusNode,
+            enabled: enabled,
+            autocorrect: false,
+            enableSuggestions: false,
+            textCapitalization: TextCapitalization.words,
+            onChanged: onQueryChanged,
+            onSubmitted: (_) => onFieldSubmitted(),
+            style: FixbackTypography.bodyMediumStyle.copyWith(
+              color: theme.colorScheme.onSurface,
+            ),
+            decoration: decoration.copyWith(
+              suffixIcon: const Icon(Icons.expand_more_rounded),
+            ),
+          ),
+        );
+      },
+      optionsViewBuilder: (context, onSelected, options) {
+        final items = options.toList(growable: false);
+        return Align(
+          alignment: Alignment.topLeft,
+          child: Material(
+            elevation: 8,
+            color: theme.colorScheme.surface,
+            borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+            clipBehavior: Clip.antiAlias,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 220, maxWidth: 320),
+              child: ListView.builder(
+                padding: EdgeInsets.zero,
+                shrinkWrap: true,
+                itemCount: items.length,
+                itemBuilder: (context, index) {
+                  final region = items[index];
+                  final selected = selectedRegion?.id == region.id;
+                  return ListTile(
+                    dense: true,
+                    title: Text(region.name),
+                    trailing: selected
+                        ? Icon(Icons.check_rounded, color: theme.colorScheme.primary)
+                        : null,
+                    onTap: () => onSelected(region),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

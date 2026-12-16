@@ -15,6 +15,7 @@ class AuthFieldFrame extends StatelessWidget {
     this.resetPulse,
     this.semanticBorderColor,
     this.helperText,
+    this.helperColor,
     super.key,
   });
 
@@ -29,6 +30,7 @@ class AuthFieldFrame extends StatelessWidget {
   final Animation<double>? resetPulse;
   final Color? semanticBorderColor;
   final String? helperText;
+  final Color? helperColor;
 
   @override
   Widget build(BuildContext context) {
@@ -162,7 +164,7 @@ class AuthFieldFrame extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: FixbackTypography.bodySmallStyle.copyWith(
-              color: colors.textSecondary,
+              color: helperColor ?? colors.textSecondary,
             ),
           ),
         ],

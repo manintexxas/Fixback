@@ -9,6 +9,7 @@ Future<T?> showAuthAnchoredDialog<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   GlobalKey? cardAnchorKey,
+  bool stretch = false,
 }) {
   Offset? anchorCenter;
 
@@ -59,7 +60,7 @@ Future<T?> showAuthAnchoredDialog<T>({
         );
 
         final scaleAnimation = Tween<double>(
-          begin: 0.94,
+          begin: stretch ? 0.72 : 0.94,
           end: 1,
         ).animate(curvedAnimation);
 

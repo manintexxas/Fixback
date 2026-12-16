@@ -103,7 +103,6 @@ class _AppEntryPointState extends State<AppEntryPoint> {
           loadExperienceSnapshot: widget.controller.loadExperienceSnapshot,
           changeProfilePhoto: widget.profilePhotoApi?.changePhoto,
           updateProfileLocation: widget.profileLocationApi?.updateLocation,
-          authController: widget.controller,
         );
 
       case AuthStatus.unavailable:

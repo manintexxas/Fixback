@@ -103,25 +103,34 @@ class SettingsFieldAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = FixbackColors.of(context);
     final foreground = isDestructive
         ? theme.colorScheme.error
         : theme.colorScheme.primary;
+    final background = isDestructive
+        ? colors.errorContainer
+        : theme.colorScheme.primary.withValues(alpha: 0.10);
 
     return SizedBox(
-      height: 40,
-      child: TextButton(
+      height: 38,
+      child: FilledButton(
         key: buttonKey,
         onPressed: isBusy ? null : onPressed,
-        style: TextButton.styleFrom(
+        style: FilledButton.styleFrom(
+          backgroundColor: background,
           foregroundColor: foreground,
-          padding: const EdgeInsets.symmetric(
-            horizontal: FixbackSizes.space2,
-          ),
-          minimumSize: const Size(0, 40),
+          disabledBackgroundColor: colors.surfaceContainer,
+          disabledForegroundColor: colors.textSecondary,
+          padding: const EdgeInsets.symmetric(horizontal: FixbackSizes.space3),
+          minimumSize: const Size(72, 38),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(FixbackSizes.radiusSmall),
+          ),
           textStyle: theme.textTheme.labelSmall?.copyWith(
             fontWeight: FontWeight.w700,
-            letterSpacing: 0.2,
+            letterSpacing: 0.15,
           ),
         ),
         child: isBusy

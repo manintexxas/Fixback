@@ -15,7 +15,6 @@ import 'package:user/features/maps/presentation/pages/maps_page.dart';
 import 'package:user/features/message/presentation/pages/message_page.dart';
 import 'package:user/features/profile/presentation/models/profile_location_cooldown.dart';
 import 'package:user/features/profile/presentation/models/profile_photo_cooldown.dart';
-import 'package:user/features/auth/application/auth_controller.dart';
 import 'package:user/features/auth/presentation/coordinator/auth_coordinator.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_floating_notification.dart';
 import 'package:user/features/profile/presentation/models/profile_statistics.dart';
@@ -30,7 +29,6 @@ class AppShell extends StatefulWidget {
     required this.onLogoutTap,
     required this.loadCurrentAccount,
     required this.loadExperienceSnapshot,
-    required this.authController,
     this.updateProfileLocation,
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
@@ -41,7 +39,6 @@ class AppShell extends StatefulWidget {
   final Future<bool> Function() onLogoutTap;
   final Future<AuthAccount> Function() loadCurrentAccount;
   final Future<ExperienceSnapshot> Function() loadExperienceSnapshot;
-  final AuthController authController;
   final Future<ProfileLocationUpdateResult> Function(String locationLabel)?
       updateProfileLocation;
   final ThemeMode themeMode;
@@ -134,7 +131,6 @@ class _AppShellState extends State<AppShell> {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
         builder: (_) => AuthCoordinator(
-          authController: widget.authController,
           startWithForgotAccount: true,
           closeWhenRecoveryEnds: true,
           onRecoveryCompleted: () {

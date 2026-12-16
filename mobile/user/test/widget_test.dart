@@ -8,6 +8,7 @@ import 'package:user/features/auth/presentation/shared/widgets/auth_floating_not
 import 'package:user/features/auth/presentation/flows/forgot_account/layer3/forgot_account_layer3_content.dart';
 import 'package:user/features/profile/presentation/pages/settings_page.dart';
 import 'package:user/features/profile/presentation/models/profile_location_cooldown.dart';
+import 'package:user/features/profile/data/indonesia_region_repository.dart';
 
 void main() {
   testWidgets('login page displays its current approved components', (
@@ -304,7 +305,7 @@ void main() {
     expect(find.text('Location access allowed'), findsOneWidget);
   });
 
-  testWidgets('Settings location modal uses existing anchored dialog', (
+  testWidgets('Settings location uses province and dependent city autocomplete', (
     tester,
   ) async {
     var savedLocation = '';
@@ -314,7 +315,13 @@ void main() {
         theme: FixbackTheme.light,
         home: SettingsPage(
           onLogoutTap: () async => false,
-          currentLocation: 'Jakarta Timur',
+          currentLocation: 'Jakarta Timur, DKI Jakarta',
+          loadProvinces: () async => const [
+            IndonesiaRegion(id: '32', name: 'Jawa Barat'),
+          ],
+          loadRegencies: (provinceId) async => const [
+            IndonesiaRegion(id: '32.73', name: 'Kota Bandung'),
+          ],
           onSetLocation: (label) async {
             savedLocation = label;
             return ProfileLocationUpdateResult(
@@ -335,20 +342,27 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('settings-set-location-button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Set Location'), findsOneWidget);
-    final input = find.byKey(const ValueKey('settings-location-input'));
-    expect(input, findsOneWidget);
-    await tester.enterText(input, 'Bandung');
-    await tester.pump();
-
-    await tester.tap(find.byKey(const ValueKey('settings-location-save')));
+    expect(find.text('Set Location'), findsNWidgets(2));
+    final province = find.byKey(const ValueKey('settings-province-input'));
+    await tester.enterText(province, 'Jawa Barat');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Jawa Barat').last);
     await tester.pumpAndSettle();
 
-    expect(savedLocation, 'Bandung');
+    final regency = find.byKey(const ValueKey('settings-regency-input'));
+    await tester.enterText(regency, 'Kota Bandung');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kota Bandung').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('settings-location-save-change')));
+    await tester.pumpAndSettle();
+
+    expect(savedLocation, 'Kota Bandung, Jawa Barat');
     expect(find.text('Location updated'), findsOneWidget);
   });
 
-  testWidgets('Settings logout action calls the existing logout flow', (
+  testWidgets('Settings logout uses the Auth popup before ending the session', (
     tester,
   ) async {
     var logoutTapCount = 0;
@@ -369,13 +383,19 @@ void main() {
       const ValueKey('settings-logout-button'),
     );
     expect(logoutButton, findsOneWidget);
-    expect(tester.widget<TextButton>(logoutButton).onPressed, isNotNull);
+    expect(tester.widget<FilledButton>(logoutButton).onPressed, isNotNull);
 
     await tester.tap(logoutButton);
     await tester.pumpAndSettle();
 
+    expect(find.text('Log Out?'), findsOneWidget);
+    expect(logoutTapCount, 0);
+    await tester.tap(find.text('LOG OUT').last);
+    await tester.pumpAndSettle();
+
     expect(logoutTapCount, 1);
-    expect(tester.widget<TextButton>(logoutButton).onPressed, isNotNull);
+    expect(find.text('Log out failed'), findsOneWidget);
+    expect(tester.widget<FilledButton>(logoutButton).onPressed, isNotNull);
   });
 
   testWidgets('Settings close action returns to the previous page', (
@@ -507,6 +527,28 @@ void main() {
     await tester.tap(find.byTooltip('Maps'));
     await tester.pumpAndSettle();
     expect(selectedIndex, 2);
+  });
+
+  testWidgets('Settings username stretch modal reuses Auth field and Save Change button', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixbackTheme.light,
+        home: SettingsPage(
+          onLogoutTap: () async => false,
+          currentUsername: 'endruw',
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('settings-change-username-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('settings-username-input')), findsOneWidget);
+    expect(find.text('Choose Username'), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-username-save-change')), findsOneWidget);
+    expect(find.text('Credential update is not connected to the authenticated account service yet.'), findsOneWidget);
   });
 
 }
