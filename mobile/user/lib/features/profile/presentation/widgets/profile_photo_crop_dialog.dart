@@ -35,7 +35,7 @@ class ProfilePhotoCropDialog extends StatefulWidget {
       final side = math.min(image.width, image.height).toDouble();
       final left = (image.width - side) / 2;
       final top = (image.height - side) / 2;
-      return _renderSquareCrop(
+      return await _renderSquareCrop(
         image,
         Rect.fromLTWH(left, top, side, side),
       );

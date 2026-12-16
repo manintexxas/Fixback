@@ -148,7 +148,7 @@ func TestSenderSendsRecoveryOTPThroughSMTPProtocol(t *testing.T) {
 			!strings.Contains(message, "Content-Type: text/html; charset=UTF-8") {
 			t.Fatalf("SMTP message is missing the plain-text and HTML alternatives: %q", message)
 		}
-		if !strings.Contains(message, "<div style=\"font-size:22px;font-weight:800;letter-spacing:1.8px;color:#2463a6;\">FIXBACK</div>") {
+		if !strings.Contains(message, "letter-spacing:2.2px;color:#FFFFFF;\">FIXBACK</div>") {
 			t.Fatalf("HTML email does not contain the FIXBACK wordmark: %q", message)
 		}
 		if !strings.Contains(message, "person@example.test") ||

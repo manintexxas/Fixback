@@ -154,8 +154,8 @@ void main() {
   testWidgets('Settings renders the MVP categories and independent fields', (
     tester,
   ) async {
-    await tester.view.setPhysicalSize(const Size(390, 844));
-    await tester.view.setDevicePixelRatio(1);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
