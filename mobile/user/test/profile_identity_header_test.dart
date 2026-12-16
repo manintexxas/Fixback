@@ -33,7 +33,10 @@ Widget _panel({
   );
 }
 
-Widget _identityHeader({required bool isOwner}) {
+Widget _identityHeader({
+  required bool isOwner,
+  int level = 1,
+}) {
   return MaterialApp(
     theme: FixbackTheme.light,
     home: Scaffold(
@@ -43,6 +46,7 @@ Widget _identityHeader({required bool isOwner}) {
           username: 'endruw',
           locationLabel: 'Jakarta Timur',
           isOwner: isOwner,
+          level: level,
         ),
       ),
     ),
@@ -50,47 +54,63 @@ Widget _identityHeader({required bool isOwner}) {
 }
 
 void main() {
-  testWidgets('username highlight is shared without increasing header text height', (
+  testWidgets('username displays its level title in Profile and Profile Seen', (
     tester,
   ) async {
     for (final isOwner in [true, false]) {
-      await tester.pumpWidget(_identityHeader(isOwner: isOwner));
-      await tester.pumpAndSettle();
+      for (final level in [1, 11, 21, 31, 41, 51, 61, 71, 81, 91]) {
+        await tester.pumpWidget(
+          _identityHeader(isOwner: isOwner, level: level),
+        );
+        await tester.pumpAndSettle();
 
-      final highlightFinder = find.byKey(
-        const ValueKey('profile-identity-username-highlight'),
-      );
-      final usernameFinder = find.byKey(
-        const ValueKey('profile-identity-username'),
-      );
-      expect(highlightFinder, findsOneWidget);
-      expect(usernameFinder, findsOneWidget);
-
-      final highlight = tester.widget<Container>(highlightFinder);
-      final decoration = highlight.decoration! as BoxDecoration;
-      final context = tester.element(usernameFinder);
-      final theme = Theme.of(context);
-      final colors = FixbackColors.of(context);
-      expect(
-        decoration.color,
-        Color.alphaBlend(
-          theme.colorScheme.primary.withValues(
-            alpha: theme.brightness == Brightness.dark ? 0.10 : 0.065,
+        final usernameFinder = find.byKey(
+          const ValueKey('profile-identity-username'),
+        );
+        expect(usernameFinder, findsOneWidget);
+        expect(
+          find.byKey(
+            const ValueKey('profile-identity-username-highlight'),
           ),
-          colors.surfaceContainer,
-        ),
-      );
-      expect(
-        tester.getSize(highlightFinder).height,
-        tester.getSize(usernameFinder).height,
-      );
+          findsNothing,
+        );
 
-      final username = tester.widget<Text>(usernameFinder);
-      final usernameSpan = (username.textSpan! as TextSpan)
-          .children!
-          .last as TextSpan;
-      expect(usernameSpan.style?.fontSize, isOwner ? 14 : 13);
-      expect(usernameSpan.style?.fontWeight, FontWeight.w700);
+        final username = tester.widget<Text>(usernameFinder);
+        final spans = (username.textSpan! as TextSpan).children!;
+        final handleSpan = spans[0] as TextSpan;
+        final usernameSpan = spans[1] as TextSpan;
+        final separatorSpan = spans[2] as TextSpan;
+        final titleSpan = spans[3] as TextSpan;
+
+        expect(handleSpan.text, '@');
+        expect(usernameSpan.text, 'endruw');
+        expect(separatorSpan.text, '  ·  ');
+        expect(
+          titleSpan.text,
+          [
+            'Newcomer',
+            'The Rookie',
+            'Explorer',
+            'Pathfinder',
+            'Contributor',
+            'Advocate',
+            'Guardian',
+            'Vanguard',
+            'Trailblazer',
+            'Icon',
+          ][((level - 1) ~/ 10)],
+        );
+
+        final context = tester.element(usernameFinder);
+        final theme = Theme.of(context);
+        expect(
+          titleSpan.style?.color,
+          FixbackLevelBadgeTokens.accentColor(level, theme.brightness),
+        );
+        expect(usernameSpan.style?.fontSize, isOwner ? 14 : 13);
+        expect(usernameSpan.style?.fontWeight, FontWeight.w700);
+        expect(titleSpan.style?.fontSize, isOwner ? 10 : 9);
+      }
     }
   });
 
