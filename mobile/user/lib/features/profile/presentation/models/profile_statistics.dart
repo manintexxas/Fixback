@@ -1,9 +1,9 @@
-/// Presentation-ready monthly activity statistics for a Profile metric.
+/// Monthly-baseline snapshots for the cumulative Profile statistics.
 ///
-/// [totalCount] is the lifetime total shown as the primary value.
-/// [currentMonthCount] and [previousMonthCount] are activity counts for the
-/// current and immediately preceding calendar months. The backend is
-/// responsible for supplying values from the same metric definition.
+/// [totalCount] is the current lifetime total displayed on the card.
+/// [baselineCount] is the lifetime total captured at the start of the current
+/// calendar month. The backend rolls this baseline forward on the first day
+/// of each month.
 enum ProfileStatisticTrend {
   unavailable,
   newActivity,
@@ -15,71 +15,66 @@ enum ProfileStatisticTrend {
 class ProfileStatisticSnapshot {
   const ProfileStatisticSnapshot({
     required this.totalCount,
-    required this.currentMonthCount,
-    required this.previousMonthCount,
+    required this.baselineCount,
   }) : assert(totalCount == null || totalCount >= 0),
-       assert(currentMonthCount == null || currentMonthCount >= 0),
-       assert(previousMonthCount == null || previousMonthCount >= 0);
+       assert(baselineCount == null || baselineCount >= 0);
 
   const ProfileStatisticSnapshot.unavailable()
     : totalCount = null,
-      currentMonthCount = null,
-      previousMonthCount = null;
+      baselineCount = null;
 
   final int? totalCount;
-  final int? currentMonthCount;
-  final int? previousMonthCount;
+  final int? baselineCount;
+
+  int? get changeCount {
+    final total = totalCount;
+    final baseline = baselineCount;
+    if (total == null || baseline == null) return null;
+    return total - baseline;
+  }
 
   ProfileStatisticTrend get trend {
-    final current = currentMonthCount;
-    final previous = previousMonthCount;
+    final total = totalCount;
+    final baseline = baselineCount;
 
-    if (current == null || previous == null) {
+    if (total == null || baseline == null) {
       return ProfileStatisticTrend.unavailable;
     }
 
-    if (previous == 0) {
-      return current == 0
+    if (baseline == 0) {
+      return total == 0
           ? ProfileStatisticTrend.neutral
           : ProfileStatisticTrend.newActivity;
     }
 
-    if (current > previous) return ProfileStatisticTrend.up;
-    if (current < previous) return ProfileStatisticTrend.down;
+    if (total > baseline) return ProfileStatisticTrend.up;
+    if (total < baseline) return ProfileStatisticTrend.down;
     return ProfileStatisticTrend.neutral;
   }
 
-  /// Returns a signed whole-number percentage, or null when the baseline is
-  /// zero or either monthly value is unavailable.
+  /// Returns the signed percentage change from the month's cumulative
+  /// baseline. A zero baseline has no mathematically valid percentage.
   int? get percentageChange {
-    final current = currentMonthCount;
-    final previous = previousMonthCount;
+    final total = totalCount;
+    final baseline = baselineCount;
 
-    if (current == null || previous == null || previous == 0) {
+    if (total == null || baseline == null || baseline == 0) {
       return null;
     }
 
-    return (((current - previous) / previous) * 100).round();
+    return (((total - baseline) / baseline) * 100).round();
   }
 
-  int? get changeCount {
-    final current = currentMonthCount;
-    final previous = previousMonthCount;
-    if (current == null || previous == null) return null;
-    return current - previous;
-  }
-
-  /// Compact card label. Direction is communicated by the arrow, so the
-  /// percentage itself is shown as an absolute value.
+  /// Compact card label. The arrow communicates direction.
   String get indicatorLabel {
     switch (trend) {
       case ProfileStatisticTrend.unavailable:
         return '—';
       case ProfileStatisticTrend.newActivity:
-        return 'NEW +' + (currentMonthCount ?? 0).toString();
+        return 'NEW +\${changeCount ?? 0}';
       case ProfileStatisticTrend.up:
       case ProfileStatisticTrend.down:
-        return percentageChange!.abs().toString() + '%';
+        return '\${percentageChange!.abs()}%';
       case ProfileStatisticTrend.neutral:
         return '0%';
     }
