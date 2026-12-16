@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:user/features/profile/presentation/widgets/profile_photo_crop_dialog.dart';
 
@@ -32,6 +34,95 @@ void main() {
 
       frame.image.dispose();
       codec.dispose();
+    });
+  });
+
+  group('ProfilePhotoCropDialog gestures', () {
+    testWidgets('mouse drag accumulates photo translation', (tester) async {
+      tester.view.physicalSize = const Size(900, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final source = await _createPng(640, 320);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ProfilePhotoCropDialog(photoBytes: source),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final imageFinder = find.byKey(
+        const ValueKey('profile-photo-crop-image'),
+      );
+      expect(imageFinder, findsOneWidget);
+      final before = tester.getRect(imageFinder);
+
+      final center = tester.getCenter(imageFinder);
+      final drag = await tester.startGesture(
+        center,
+        kind: PointerDeviceKind.mouse,
+        buttons: kPrimaryButton,
+      );
+      await drag.moveBy(const Offset(48, 0));
+      await tester.pump();
+      await drag.moveBy(const Offset(32, 0));
+      await tester.pump();
+      await drag.up();
+      await tester.pumpAndSettle();
+
+      final after = tester.getRect(imageFinder);
+      expect(after.left - before.left, closeTo(80, 1));
+    });
+
+    testWidgets('two-finger pinch zooms the crop image', (tester) async {
+      tester.view.physicalSize = const Size(900, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final source = await _createPng(640, 320);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ProfilePhotoCropDialog(photoBytes: source),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final imageFinder = find.byKey(
+        const ValueKey('profile-photo-crop-image'),
+      );
+      expect(imageFinder, findsOneWidget);
+      final before = tester.getRect(imageFinder);
+      final center = tester.getCenter(imageFinder);
+
+      final firstFinger = await tester.startGesture(
+        center + const Offset(-24, 0),
+        pointer: 1,
+        kind: PointerDeviceKind.touch,
+      );
+      final secondFinger = await tester.startGesture(
+        center + const Offset(24, 0),
+        pointer: 2,
+        kind: PointerDeviceKind.touch,
+      );
+      await tester.pump();
+
+      await firstFinger.moveTo(center + const Offset(-48, 0));
+      await secondFinger.moveTo(center + const Offset(48, 0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      await firstFinger.up();
+      await secondFinger.up();
+      await tester.pumpAndSettle();
+
+      final after = tester.getRect(imageFinder);
+      expect(after.width, greaterThan(before.width * 1.5));
     });
   });
 }

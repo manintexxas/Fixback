@@ -107,6 +107,7 @@ class _ProfilePhotoCropDialogState extends State<ProfilePhotoCropDialog> {
   Offset _offset = Offset.zero;
   double _gestureZoom = 1;
   Offset _gestureOffset = Offset.zero;
+  Offset _gestureStartFocalPoint = Offset.zero;
 
   @override
   void initState() {
@@ -150,12 +151,19 @@ class _ProfilePhotoCropDialogState extends State<ProfilePhotoCropDialog> {
   void _onScaleStart(ScaleStartDetails details) {
     _gestureZoom = _zoom;
     _gestureOffset = _offset;
+    _gestureStartFocalPoint = details.focalPoint;
   }
 
   void _onScaleUpdate(ScaleUpdateDetails details, double cropSize) {
+    // focalPointDelta is only the movement since the previous pointer event.
+    // Calculate from the gesture's starting focal point so every drag update
+    // accumulates instead of snapping back to the first offset.
+    final gestureTranslation =
+        details.focalPoint - _gestureStartFocalPoint;
+
     _setTransform(
       zoom: _gestureZoom * details.scale,
-      offset: _gestureOffset + details.focalPointDelta,
+      offset: _gestureOffset + gestureTranslation,
       cropSize: cropSize,
     );
   }
@@ -258,6 +266,7 @@ class _ProfilePhotoCropDialogState extends State<ProfilePhotoCropDialog> {
           onPointerSignal: (event) => _handlePointerSignal(event, cropSize),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
+            trackpadScrollCausesScale: true,
             onScaleStart: _onScaleStart,
             onScaleUpdate: (details) => _onScaleUpdate(details, cropSize),
             child: SizedBox(
@@ -272,6 +281,7 @@ class _ProfilePhotoCropDialogState extends State<ProfilePhotoCropDialog> {
                     width: width,
                     height: height,
                     child: RawImage(
+                      key: const ValueKey('profile-photo-crop-image'),
                       image: image,
                       fit: BoxFit.fill,
                       filterQuality: FilterQuality.high,
