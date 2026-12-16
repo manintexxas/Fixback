@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/core/location/location_permission_service.dart';
@@ -218,35 +219,75 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
-  Future<AuthNotificationData> _openDevicePermissionSettings(
+  Future<AuthNotificationData> _requestDevicePermission(
+    Permission permission,
     String permissionName,
   ) async {
-    if (kIsWeb) {
-      return AuthNotificationData(
-        title: 'Browser permission settings',
-        message: 'Manage $permissionName access in your browser site settings.',
-        tone: AuthNotificationTone.info,
-      );
-    }
-
     try {
-      final opened = await Geolocator.openAppSettings();
-      if (opened) {
+      var status = await permission.status;
+      if (status.isGranted) {
         return AuthNotificationData(
-          title: '$permissionName settings opened',
-          message: 'Review the $permissionName permission for FIXBACK there.',
-          tone: AuthNotificationTone.info,
+          title: '$permissionName access allowed',
+          message: 'FIXBACK already has permission to use $permissionName.',
+          tone: AuthNotificationTone.success,
         );
       }
-      return const AuthNotificationData(
-        title: 'Settings unavailable',
-        message: 'The device could not open app settings.',
+      if (status.isLimited) {
+        return AuthNotificationData(
+          title: '$permissionName access limited',
+          message: 'FIXBACK can use the items you selected.',
+          tone: AuthNotificationTone.success,
+        );
+      }
+
+      status = await permission.request();
+      if (status.isGranted) {
+        return AuthNotificationData(
+          title: '$permissionName access allowed',
+          message: 'FIXBACK can now use $permissionName when you choose.',
+          tone: AuthNotificationTone.success,
+        );
+      }
+      if (status.isLimited) {
+        return AuthNotificationData(
+          title: '$permissionName access limited',
+          message: 'FIXBACK can use the items you selected.',
+          tone: AuthNotificationTone.success,
+        );
+      }
+
+      if (status.isPermanentlyDenied) {
+        if (!kIsWeb) {
+          await Geolocator.openAppSettings();
+        }
+        return AuthNotificationData(
+          title: '$permissionName access blocked',
+          message: kIsWeb
+              ? 'This permission is blocked. Allow it in your browser site settings.'
+              : 'This permission is blocked. Enable it in FIXBACK app settings.',
+          tone: AuthNotificationTone.warning,
+        );
+      }
+
+      if (status.isDenied || status.isRestricted) {
+        return AuthNotificationData(
+          title: '$permissionName access denied',
+          message: status.isRestricted
+              ? 'The operating system restricts access to $permissionName on this device.'
+              : 'Permission was denied. You can allow it in your device settings.',
+          tone: AuthNotificationTone.warning,
+        );
+      }
+
+      return AuthNotificationData(
+        title: '$permissionName permission unavailable',
+        message: 'FIXBACK could not confirm the permission state.',
         tone: AuthNotificationTone.error,
       );
     } catch (_) {
-      return const AuthNotificationData(
-        title: 'Settings unavailable',
-        message: 'FIXBACK could not open device settings. Please try again.',
+      return AuthNotificationData(
+        title: '$permissionName permission failed',
+        message: 'FIXBACK could not check or request $permissionName access.',
         tone: AuthNotificationTone.error,
       );
     }
@@ -261,9 +302,9 @@ class _AppShellState extends State<AppShell> {
           onThemeModeChanged: widget.onThemeModeChanged,
           onManageLocationPermission: _manageDeviceLocationPermission,
           onManageCameraPermission: () =>
-              _openDevicePermissionSettings('camera'),
+              _requestDevicePermission(Permission.camera, 'Camera'),
           onManagePhotosPermission: () =>
-              _openDevicePermissionSettings('photos'),
+              _requestDevicePermission(Permission.photos, 'Photos'),
           currentLocation: _currentAccount?.locationLabel ?? '',
           locationCooldown: _currentAccount?.locationCooldown ??
               ProfileLocationCooldown.initial(),
