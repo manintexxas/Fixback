@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	domainprofile "FB/internal/domain/profile"
 	"FB/internal/domain/identity"
 	httpmiddleware "FB/internal/transport/http/middleware"
 
@@ -16,7 +17,10 @@ import (
 const currentProfileRequestTimeout = 5 * time.Second
 
 type currentProfileReader interface {
-	FindActiveByID(ctx context.Context, userID string) (identity.User, error)
+	FindActiveProfileByID(
+		ctx context.Context,
+		userID string,
+	) (domainprofile.CurrentProfile, error)
 }
 
 type ProfileHandler struct {
@@ -25,13 +29,8 @@ type ProfileHandler struct {
 	logger       *slog.Logger
 }
 
-type currentProfileData struct {
-	UserID   string `json:"user_id"`
-	Username string `json:"username"`
-}
-
 type currentProfileResponse struct {
-	Data currentProfileData `json:"data"`
+	Data domainprofile.CurrentProfile `json:"data"`
 }
 
 func NewProfileHandler(
@@ -64,8 +63,8 @@ func (h *ProfileHandler) RegisterRoutes(engine *gin.Engine) {
 	)
 }
 
-// CurrentAccount resolves the account from the verified principal. The client
-// cannot select another user by supplying a user ID in the request.
+// CurrentAccount resolves identity from the verified principal and reads all
+// Profile data by that stable user ID. The client cannot choose another user.
 func (h *ProfileHandler) CurrentAccount(c *gin.Context) {
 	principal, ok := httpmiddleware.PrincipalFromContext(c)
 	if !ok {
@@ -79,7 +78,7 @@ func (h *ProfileHandler) CurrentAccount(c *gin.Context) {
 	)
 	defer cancel()
 
-	account, err := h.accounts.FindActiveByID(ctx, principal.UserID)
+	account, err := h.accounts.FindActiveProfileByID(ctx, principal.UserID)
 	if err != nil {
 		switch {
 		case errors.Is(err, context.Canceled):
@@ -108,10 +107,5 @@ func (h *ProfileHandler) CurrentAccount(c *gin.Context) {
 		}
 	}
 
-	c.JSON(http.StatusOK, currentProfileResponse{
-		Data: currentProfileData{
-			UserID:   account.ID,
-			Username: account.Username,
-		},
-	})
+	c.JSON(http.StatusOK, currentProfileResponse{Data: account})
 }
