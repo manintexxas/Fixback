@@ -4,16 +4,26 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 
 void main() {
   group('FixbackLevelBadgeTokens', () {
-    test('produces a distinct tier-derived Level border in both appearances', () {
+    test('tier accents darken in light mode and lighten in dark mode', () {
       for (var level = 1; level <= 100; level++) {
-        final light = FixbackLevelBadgeTokens.borderColor(level, Brightness.light);
-        final dark = FixbackLevelBadgeTokens.borderColor(level, Brightness.dark);
-        expect(light, isNot(FixbackLevelBadgeTokens.backgroundColor(level, Brightness.light)));
-        expect(dark, isNot(FixbackLevelBadgeTokens.backgroundColor(level, Brightness.dark)));
+        final light = HSLColor.fromColor(
+          FixbackLevelBadgeTokens.accentColor(level, Brightness.light),
+        );
+        final dark = HSLColor.fromColor(
+          FixbackLevelBadgeTokens.accentColor(level, Brightness.dark),
+        );
+        expect(light.lightness, closeTo(0.34, 0.001));
+        expect(dark.lightness, closeTo(0.72, 0.001));
+        expect(light.saturation, greaterThanOrEqualTo(0.52));
+        expect(dark.saturation, greaterThanOrEqualTo(0.52));
+        expect(
+          FixbackLevelBadgeTokens.borderColor(level, Brightness.light),
+          FixbackLevelBadgeTokens.accentColor(level, Brightness.light),
+        );
       }
       expect(
-        FixbackLevelBadgeTokens.borderColor(1, Brightness.light),
-        isNot(FixbackLevelBadgeTokens.borderColor(100, Brightness.light)),
+        FixbackLevelBadgeTokens.accentColor(1, Brightness.light),
+        isNot(FixbackLevelBadgeTokens.accentColor(100, Brightness.light)),
       );
     });
 
