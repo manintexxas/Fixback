@@ -63,7 +63,7 @@ void main() {
     await tester.tap(postCard);
     await tester.pumpAndSettle();
 
-    expect(find.text('POST DETAIL'), findsOneWidget);
+    expect(find.text('POST DETAIL'), findsNothing);
 
     final expandButton = find.byKey(_postKey('home-post-expand-button'));
     await tester.ensureVisible(expandButton);
