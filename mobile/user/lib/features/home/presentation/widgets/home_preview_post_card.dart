@@ -644,63 +644,6 @@ Future<void> openHomePreviewPostDetail(
   );
 }
 
-class _ContributionLevelCard extends StatelessWidget {
-  const _ContributionLevelCard({
-    required this.level,
-    this.compact = false,
-  });
-
-  final String level;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fixback = FixbackColors.of(context);
-
-    return Container(
-      constraints: BoxConstraints(
-        minWidth: compact ? 88 : 70,
-        minHeight: compact ? 68 : 34,
-      ),
-      padding: const EdgeInsets.symmetric(
-        horizontal: FixbackSizes.space2,
-        vertical: FixbackSizes.space2,
-      ),
-      decoration: BoxDecoration(
-        color: fixback.surfaceContainer,
-        borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
-        border: Border.all(color: fixback.borderSubtle),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          if (compact)
-            Text(
-              'CONTRIBUTION',
-              maxLines: 1,
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontSize: 8,
-                color: fixback.textSecondary,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.4,
-              ),
-            ),
-          if (compact) const SizedBox(height: 2),
-          Text(
-            level,
-            style: theme.textTheme.labelMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: theme.colorScheme.onSurface,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _PostIconAction extends StatelessWidget {
   const _PostIconAction({
     super.key,
@@ -1011,48 +954,6 @@ class _PostContextColorField extends StatelessWidget {
             color: visibleColor.withValues(alpha: 0.34),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _ProfileContributionCard extends StatelessWidget {
-  const _ProfileContributionCard({
-    required this.label,
-    required this.count,
-  });
-
-  final String label;
-  final String count;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fixback = FixbackColors.of(context);
-
-    return Container(
-      padding: const EdgeInsets.all(FixbackSizes.space3),
-      decoration: BoxDecoration(
-        color: fixback.surfaceContainer,
-        borderRadius: BorderRadius.circular(FixbackSizes.cardRadius),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            count,
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: FixbackSizes.space1),
-          Text(
-            label,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: fixback.textSecondary,
-            ),
-          ),
-        ],
       ),
     );
   }
