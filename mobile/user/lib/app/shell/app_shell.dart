@@ -5,13 +5,13 @@ import 'package:user/features/activity/presentation/pages/activity_page.dart';
 import 'package:user/features/home/presentation/pages/home_page.dart';
 import 'package:user/features/maps/presentation/pages/maps_page.dart';
 import 'package:user/features/message/presentation/pages/message_page.dart';
+import 'package:user/features/profile/presentation/pages/create_post_page.dart';
 import 'package:user/features/profile/presentation/pages/profile_page.dart';
+import 'package:user/features/profile/presentation/pages/settings_page.dart';
 import 'widgets/floating_navigation_dock.dart';
 
 /// Hosts authenticated feature pages and preserves their state across tabs.
-///
-/// Navigation floats over the content instead of reserving a full-width
-/// bottom-navigation region. Authentication stays in AppEntryPoint.
+/// Authentication stays in AppEntryPoint.
 class AppShell extends StatefulWidget {
   const AppShell({
     required this.onLogoutTap,
@@ -47,6 +47,25 @@ class _AppShellState extends State<AppShell> {
     setState(() => _selectedIndex = index);
   }
 
+  void _openSettings() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsPage(
+          onLogoutTap: widget.onLogoutTap,
+          isLoggingOut: widget.isLoggingOut,
+        ),
+      ),
+    );
+  }
+
+  void _openCreatePost() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => const CreatePostPage(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
@@ -66,8 +85,8 @@ class _AppShellState extends State<AppShell> {
                 const MapsPage(),
                 const MessagePage(),
                 ProfilePage(
-                  onLogoutTap: widget.onLogoutTap,
-                  isLoggingOut: widget.isLoggingOut,
+                  onSettingsTap: _openSettings,
+                  onCreatePostTap: _openCreatePost,
                 ),
               ],
             ),
