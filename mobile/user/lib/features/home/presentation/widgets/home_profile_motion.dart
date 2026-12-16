@@ -721,11 +721,13 @@ class ContainerTransformSurface extends StatelessWidget {
   const ContainerTransformSurface({
     required this.tag,
     required this.expanded,
+    required this.child,
     super.key,
   });
 
   final Object tag;
   final bool expanded;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
@@ -752,7 +754,7 @@ class ContainerTransformSurface extends StatelessWidget {
               ? null
               : Border.all(color: fixback.borderSubtle),
         ),
-        child: const SizedBox.expand(),
+        child: child,
       ),
     );
   }
