@@ -20,25 +20,25 @@ import (
 )
 
 type Config struct {
-	Host string
-	Port int
+	Host     string
+	Port     int
 	Username string
 	Password string
-	From string
-	TLSMode string
-	Timeout time.Duration
-	Expiry time.Duration
+	From     string
+	TLSMode  string
+	Timeout  time.Duration
+	Expiry   time.Duration
 }
 
 type Sender struct {
-	config Config
+	config      Config
 	fromAddress string
 }
 
 type DeliveryError struct {
 	StatusCode int
-	Operation string
-	Cause error
+	Operation  string
+	Cause      error
 }
 
 func (e *DeliveryError) Error() string {
@@ -188,27 +188,37 @@ func (s *Sender) SendOTP(ctx context.Context, recipient string, purpose domainot
 	htmlBody := fmt.Sprintf(`<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:32px 12px;background:#f3f6fb;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;color:#243247;">
+<body style="box-sizing:border-box;margin:0;padding:36px 16px;background:#F4F6FB;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#272D38;">
   <div style="display:none;max-height:0;overflow:hidden;opacity:0;">Your FIXBACK security code is ready.</div>
-  <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0">
-    <tr><td align="center">
-      <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="max-width:520px;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;">
-        <tr><td style="padding:28px 32px 18px;">
-          <div style="font-size:22px;font-weight:800;letter-spacing:1.8px;color:#2463a6;">FIXBACK</div>
-          <div style="height:3px;width:44px;margin-top:10px;background:#6a9fd2;border-radius:3px;"></div>
-        </td></tr>
-        <tr><td style="padding:8px 32px 30px;">
-          <h1 style="margin:0 0 12px;font-size:23px;line-height:1.3;color:#1d2b3d;">Your verification code</h1>
-          <p style="margin:0 0 22px;font-size:15px;line-height:1.6;color:#64748b;">Use this code to %s. It expires in %s.</p>
-          <div style="padding:18px 12px;text-align:center;background:#edf4fb;border:1px solid #d8e6f4;border-radius:12px;">
-            <div style="font-size:32px;line-height:1.2;font-weight:800;letter-spacing:9px;color:#245d95;">%s</div>
-          </div>
-          <p style="margin:22px 0 0;font-size:14px;line-height:1.6;color:#64748b;">For your security, do not share this code with anyone. FIXBACK will never ask you to disclose it.</p>
-          <p style="margin:16px 0 0;font-size:13px;line-height:1.6;color:#94a3b8;">If you did not request this code, you can safely ignore this email.</p>
-        </td></tr>
-        <tr><td style="padding:16px 32px;border-top:1px solid #edf1f5;font-size:12px;line-height:1.5;color:#94a3b8;">This is an automated security email from FIXBACK. Please do not reply.</td></tr>
-      </table>
-    </td></tr>
+  <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="box-sizing:border-box;width:100%%;">
+    <tr>
+      <td align="center" style="box-sizing:border-box;">
+        <table role="presentation" width="100%%" cellspacing="0" cellpadding="0" border="0" style="box-sizing:border-box;max-width:440px;background:#FFFFFF;border:1px solid #E5E9F0;border-radius:24px;box-shadow:0 18px 36px -14px rgba(39,45,56,0.08),0 4px 12px -4px rgba(39,45,56,0.04);">
+          <tr>
+            <td align="center" style="box-sizing:border-box;padding:32px 32px 12px;">
+              <div style="box-sizing:border-box;display:inline-block;padding:12px 14px;background:#5C67A8;border-radius:16px;box-shadow:0 8px 18px -6px rgba(92,103,168,0.35);">
+                <div style="box-sizing:border-box;font-size:14px;line-height:1;font-weight:800;letter-spacing:2.2px;color:#FFFFFF;">FIXBACK</div>
+              </div>
+              <h1 style="box-sizing:border-box;margin:20px 0 8px;font-size:28px;line-height:1.25;font-weight:700;letter-spacing:-0.4px;color:#272D38;">Your verification code</h1>
+              <p style="box-sizing:border-box;margin:0;font-size:14px;line-height:1.55;color:#6E7685;">Use this code to %s. It expires in %s.</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="box-sizing:border-box;padding:18px 32px 28px;">
+              <div style="box-sizing:border-box;padding:18px 14px;text-align:center;background:#EEF0F5;border:1px solid #DCE0E8;border-radius:14px;">
+                <div style="box-sizing:border-box;font-size:32px;line-height:1.2;font-weight:800;letter-spacing:9px;color:#46589E;">%s</div>
+              </div>
+              <p style="box-sizing:border-box;margin:20px 0 0;font-size:13px;line-height:1.6;color:#6E7685;">For your security, do not share this code with anyone. FIXBACK will never ask you to disclose it.</p>
+              <p style="box-sizing:border-box;margin:12px 0 0;font-size:12px;line-height:1.55;color:#8D95A5;">If you did not request this code, you can safely ignore this email.</p>
+            </td>
+          </tr>
+          <tr>
+            <td align="center" style="box-sizing:border-box;padding:16px 32px;border-top:1px solid #ECEFF4;font-size:12px;line-height:1.5;color:#8D95A5;">This is an automated security email from FIXBACK. Please do not reply.</td>
+          </tr>
+        </table>
+        <div style="box-sizing:border-box;margin-top:18px;font-size:12px;line-height:1.5;color:#8D95A5;">© 2026 FIXBACK</div>
+      </td>
+    </tr>
   </table>
 </body>
 </html>`, purposeText, expiryText, code)
