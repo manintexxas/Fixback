@@ -206,7 +206,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
         const SizedBox(height: FixbackSizes.space3),
         _buildPostHeadline(theme),
         const SizedBox(height: FixbackSizes.space3),
-        _buildPhoto(context, theme, fixback, isDetail: isDetail),
+        _buildPhoto(context, theme, fixback),
         const SizedBox(height: FixbackSizes.space3),
         _buildPostSummary(theme, fixback),
         const SizedBox(height: FixbackSizes.space3),
@@ -449,9 +449,8 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
   Widget _buildPhoto(
     BuildContext context,
     ThemeData theme,
-    FixbackColors fixback, {
-    required bool isDetail,
-  }) {
+    FixbackColors fixback,
+  ) {
     return ClipRRect(
       key: ValueKey<String>('home-post-image-${widget.post.username}'),
       borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
