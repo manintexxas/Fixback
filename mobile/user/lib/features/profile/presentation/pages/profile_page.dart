@@ -49,11 +49,6 @@ class ProfilePage extends StatelessWidget {
             children: [
               const Spacer(),
               IconButton(
-                tooltip: isLoggingOut ? 'Logging out' : 'Log out',
-                onPressed: isLoggingOut ? null : onLogoutTap,
-                icon: const Icon(Icons.logout_outlined),
-              ),
-              IconButton(
                 tooltip: 'Settings',
                 onPressed:
                     onSettingsTap ??
@@ -114,11 +109,48 @@ class ProfilePage extends StatelessWidget {
                       child: _ProfilePostCard(post: post),
                     ),
                   ),
+                const SizedBox(height: FixbackSizes.space5),
+                Divider(color: fixback.borderSubtle, height: 1),
+                const SizedBox(height: FixbackSizes.space4),
+                _buildLogoutAction(context),
               ],
             ),
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildLogoutAction(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = FixbackColors.of(context);
+
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        key: const ValueKey('profile-logout-button'),
+        onPressed: isLoggingOut ? null : onLogoutTap,
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(48),
+          foregroundColor: theme.colorScheme.error,
+          side: BorderSide(color: colors.borderSubtle),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+          ),
+          textStyle: FixbackTypography.labelLargeStyle.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.45,
+          ),
+        ),
+        icon: isLoggingOut
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.logout_outlined),
+        label: Text(isLoggingOut ? 'LOGGING OUT' : 'LOG OUT'),
+      ),
     );
   }
 
