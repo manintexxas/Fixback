@@ -36,6 +36,7 @@ func (r *ProfileRepository) FindActiveProfileByID(
 SELECT
     u.id::text,
     u.username,
+    EXTRACT(DAY FROM CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta') >= 8,
     COALESCE(lifetime.posts_count, 0),
     COALESCE(season.posts_actual, 0),
     season.posts_baseline::double precision,
@@ -69,6 +70,7 @@ WHERE u.id = $1::uuid
 	err := r.pool.QueryRow(ctx, query, userID).Scan(
 		&account.UserID,
 		&account.Username,
+		&account.Statistics.SeasonComparisonVisible,
 		&account.Statistics.Posts.DisplayCount,
 		&account.Statistics.Posts.SeasonActual,
 		&postsBaseline,
