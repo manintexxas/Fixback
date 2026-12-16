@@ -734,28 +734,35 @@ class ContainerTransformSurface extends StatelessWidget {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
 
-    return Hero(
-      tag: tag,
-      createRectTween: (begin, end) => MaterialRectArcTween(
-        begin: begin,
-        end: end,
-      ),
-      flightShuttleBuilder: _buildFlightShuttle,
-      placeholderBuilder: (context, size, child) => SizedBox.fromSize(
-        size: size,
-      ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(
-            expanded ? 0 : FixbackSizes.cardRadius,
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        Positioned.fill(
+          child: Hero(
+            tag: tag,
+            createRectTween: (begin, end) => MaterialRectArcTween(
+              begin: begin,
+              end: end,
+            ),
+            flightShuttleBuilder: _buildFlightShuttle,
+            placeholderBuilder: (context, size, child) =>
+                SizedBox.fromSize(size: size),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surface,
+                borderRadius: BorderRadius.circular(
+                  expanded ? 0 : FixbackSizes.cardRadius,
+                ),
+                border: expanded
+                    ? null
+                    : Border.all(color: fixback.borderSubtle),
+              ),
+              child: const SizedBox.expand(),
+            ),
           ),
-          border: expanded
-              ? null
-              : Border.all(color: fixback.borderSubtle),
         ),
-        child: child,
-      ),
+        child,
+      ],
     );
   }
 }
