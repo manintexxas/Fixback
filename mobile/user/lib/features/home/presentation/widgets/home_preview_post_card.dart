@@ -289,7 +289,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
                       ),
                     ),
                     const SizedBox(width: FixbackSizes.space2),
-                    const _ContributionLevelCard(
+                    _ContributionLevelCard(
                       level: widget.post.contributionLevel,
                       compact: true,
                     ),

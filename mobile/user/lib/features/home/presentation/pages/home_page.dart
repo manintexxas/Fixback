@@ -337,19 +337,19 @@ class _HomeHeader extends StatelessWidget {
                   ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(
-                      FixbackSizes.radiusMedium,
+                      FixbackSizes.radiusLarge,
                     ),
                     borderSide: BorderSide(color: fixback.borderSubtle),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(
-                      FixbackSizes.radiusMedium,
+                      FixbackSizes.radiusLarge,
                     ),
                     borderSide: BorderSide(color: fixback.borderSubtle),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(
-                      FixbackSizes.radiusMedium,
+                      FixbackSizes.radiusLarge,
                     ),
                     borderSide: BorderSide(
                       color: theme.colorScheme.primary,
