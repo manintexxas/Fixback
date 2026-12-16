@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 /// Level badge palette. Each ten-level tier has its own approved color family.
@@ -94,12 +96,22 @@ abstract final class FixbackLevelBadgeTokens {
         : _darkForeground;
   }
 
-  /// A tier-specific outline for the Level module, derived from its palette
-  /// entry so each of the 100 Levels has a corresponding border identity.
+  /// A more saturated tier accent. Light mode darkens it for contrast on
+  /// pale surfaces; dark mode lightens it for contrast on dark surfaces.
+  /// The same accent is used for the panel outline and its inner content.
+  static Color accentColor(int level, Brightness brightness) {
+    final base = _lightBackgrounds[normalizeLevel(level) - 1];
+    final hsl = HSLColor.fromColor(base);
+    final saturation = math.max(0.52, hsl.saturation * 1.35).clamp(0.0, 0.68);
+    return hsl
+        .withSaturation(saturation)
+        .withLightness(brightness == Brightness.light ? 0.34 : 0.72)
+        .toColor();
+  }
+
+  /// Retained for callers that describe the tier accent as a border color.
   static Color borderColor(int level, Brightness brightness) {
-    final fill = backgroundColor(level, brightness);
-    final foreground = foregroundColor(brightness);
-    return Color.lerp(fill, foreground, brightness == Brightness.light ? 0.24 : 0.30)!;
+    return accentColor(level, brightness);
   }
 
   /// Exposes the approved light colors for palette inspection and tests.
