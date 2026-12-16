@@ -16,7 +16,9 @@ enum _ComposerAction { takePhoto, uploadPhoto }
 
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({super.key, this.composerRequest});
+
+  final ValueListenable<int>? composerRequest;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -34,9 +36,37 @@ class _HomePageState extends State<HomePage> {
   OverlayEntry? _photoSourceOverlay;
   Uint8List? _selectedPhoto;
   bool _isPickingPhoto = false;
+  int _lastComposerRequest = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _lastComposerRequest = widget.composerRequest?.value ?? 0;
+    widget.composerRequest?.addListener(_handleComposerRequest);
+  }
+
+  @override
+  void didUpdateWidget(covariant HomePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.composerRequest == widget.composerRequest) return;
+    oldWidget.composerRequest?.removeListener(_handleComposerRequest);
+    _lastComposerRequest = widget.composerRequest?.value ?? 0;
+    widget.composerRequest?.addListener(_handleComposerRequest);
+  }
+
+  void _handleComposerRequest() {
+    final request = widget.composerRequest?.value ?? _lastComposerRequest;
+    if (request == _lastComposerRequest) return;
+    _lastComposerRequest = request;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _showPhotoSourcePopover();
+    });
+  }
 
   @override
   void dispose() {
+    widget.composerRequest?.removeListener(_handleComposerRequest);
     _removePhotoSourcePopover();
     _accountSearchController.dispose();
     super.dispose();
