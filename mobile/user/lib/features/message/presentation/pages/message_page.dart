@@ -116,29 +116,29 @@ class _MessagePageState extends State<MessagePage> {
       child: Column(
         children: [
           _buildHeader(context, theme, fixback),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            FixbackSizes.pagePadding,
-            FixbackSizes.space3,
-            FixbackSizes.pagePadding,
-            FixbackSizes.space3,
-          ),
-          child: _buildSearchField(context, theme, fixback),
-        ),
-        Expanded(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
               FixbackSizes.pagePadding,
-              0,
+              FixbackSizes.space3,
               FixbackSizes.pagePadding,
-              FixbackSizes.space8 +
-                  FixbackSizes.space6 +
-                  FixbackSizes.space7 +
-                  MediaQuery.viewPaddingOf(context).bottom,
+              FixbackSizes.space3,
             ),
-            child: _buildConversationList(context, theme, fixback),
+            child: _buildSearchField(context, theme, fixback),
           ),
-        ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                FixbackSizes.pagePadding,
+                0,
+                FixbackSizes.pagePadding,
+                FixbackSizes.space8 +
+                    FixbackSizes.space6 +
+                    FixbackSizes.space7 +
+                    MediaQuery.viewPaddingOf(context).bottom,
+              ),
+              child: _buildConversationList(context, theme, fixback),
+            ),
+          ),
         ],
       ),
     );
