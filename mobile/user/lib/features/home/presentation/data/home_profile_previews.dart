@@ -9,16 +9,16 @@ final homeProfilePreviewByUsername = <String, HomeProfilePreviewData>{
     locationLabel: 'North District · Sector 04',
     levelLabel: 'Level 1',
     statistics: ProfileStatistics(
-      posts: ProfileStatisticSnapshot(totalCount: 18, baselineCount: 16),
+      posts: ProfileStatisticSnapshot(displayCount: 18, seasonActual: 18, seasonBaseline: 16),
       contributions: ProfileStatisticSnapshot(
-        totalCount: 24,
-        baselineCount: 21,
+        displayCount: 24, seasonActual: 24,
+        seasonBaseline: 21,
       ),
       connections: ProfileStatisticSnapshot(
-        totalCount: 17,
-        baselineCount: 17,
+        displayCount: 17, seasonActual: 17,
+        seasonBaseline: 17,
       ),
-      impact: ProfileStatisticSnapshot(totalCount: 31, baselineCount: 25),
+      impact: ProfileStatisticSnapshot(displayCount: 31, seasonActual: 31, seasonBaseline: 25),
     ),
     postHistory: [
       HomeProfileHistoryItem(
@@ -40,16 +40,16 @@ final homeProfilePreviewByUsername = <String, HomeProfilePreviewData>{
     locationLabel: 'Central District · Sector 02',
     levelLabel: 'Level 2',
     statistics: ProfileStatistics(
-      posts: ProfileStatisticSnapshot(totalCount: 27, baselineCount: 23),
+      posts: ProfileStatisticSnapshot(displayCount: 27, seasonActual: 27, seasonBaseline: 23),
       contributions: ProfileStatisticSnapshot(
-        totalCount: 38,
-        baselineCount: 35,
+        displayCount: 38, seasonActual: 38,
+        seasonBaseline: 35,
       ),
       connections: ProfileStatisticSnapshot(
-        totalCount: 42,
-        baselineCount: 40,
+        displayCount: 42, seasonActual: 42,
+        seasonBaseline: 40,
       ),
-      impact: ProfileStatisticSnapshot(totalCount: 64, baselineCount: 57),
+      impact: ProfileStatisticSnapshot(displayCount: 64, seasonActual: 64, seasonBaseline: 57),
     ),
     postHistory: [
       HomeProfileHistoryItem(
@@ -71,16 +71,16 @@ final homeProfilePreviewByUsername = <String, HomeProfilePreviewData>{
     locationLabel: 'East District · Sector 07',
     levelLabel: 'Level 1',
     statistics: ProfileStatistics(
-      posts: ProfileStatisticSnapshot(totalCount: 8, baselineCount: 7),
+      posts: ProfileStatisticSnapshot(displayCount: 8, seasonActual: 8, seasonBaseline: 7),
       contributions: ProfileStatisticSnapshot(
-        totalCount: 11,
-        baselineCount: 9,
+        displayCount: 11, seasonActual: 11,
+        seasonBaseline: 9,
       ),
       connections: ProfileStatisticSnapshot(
-        totalCount: 19,
-        baselineCount: 18,
+        displayCount: 19, seasonActual: 19,
+        seasonBaseline: 18,
       ),
-      impact: ProfileStatisticSnapshot(totalCount: 24, baselineCount: 20),
+      impact: ProfileStatisticSnapshot(displayCount: 24, seasonActual: 24, seasonBaseline: 20),
     ),
     postHistory: [
       HomeProfileHistoryItem(
@@ -103,16 +103,16 @@ final homeProfilePreviewByUsername = <String, HomeProfilePreviewData>{
     levelLabel: 'Level 1',
     isConnected: true,
     statistics: ProfileStatistics(
-      posts: ProfileStatisticSnapshot(totalCount: 7, baselineCount: 6),
+      posts: ProfileStatisticSnapshot(displayCount: 7, seasonActual: 7, seasonBaseline: 6),
       contributions: ProfileStatisticSnapshot(
-        totalCount: 10,
-        baselineCount: 8,
+        displayCount: 10, seasonActual: 10,
+        seasonBaseline: 8,
       ),
       connections: ProfileStatisticSnapshot(
-        totalCount: 14,
-        baselineCount: 13,
+        displayCount: 14, seasonActual: 14,
+        seasonBaseline: 13,
       ),
-      impact: ProfileStatisticSnapshot(totalCount: 21, baselineCount: 18),
+      impact: ProfileStatisticSnapshot(displayCount: 21, seasonActual: 21, seasonBaseline: 18),
     ),
     postHistory: [
       HomeProfileHistoryItem(
@@ -134,16 +134,16 @@ final homeProfilePreviewByUsername = <String, HomeProfilePreviewData>{
     locationLabel: 'West District · Sector 03',
     levelLabel: 'Level 1',
     statistics: ProfileStatistics(
-      posts: ProfileStatisticSnapshot(totalCount: 5, baselineCount: 4),
+      posts: ProfileStatisticSnapshot(displayCount: 5, seasonActual: 5, seasonBaseline: 4),
       contributions: ProfileStatisticSnapshot(
-        totalCount: 7,
-        baselineCount: 6,
+        displayCount: 7, seasonActual: 7,
+        seasonBaseline: 6,
       ),
       connections: ProfileStatisticSnapshot(
-        totalCount: 9,
-        baselineCount: 9,
+        displayCount: 9, seasonActual: 9,
+        seasonBaseline: 9,
       ),
-      impact: ProfileStatisticSnapshot(totalCount: 12, baselineCount: 10),
+      impact: ProfileStatisticSnapshot(displayCount: 12, seasonActual: 12, seasonBaseline: 10),
     ),
     postHistory: [
       HomeProfileHistoryItem(
@@ -165,16 +165,16 @@ final homeProfilePreviewByUsername = <String, HomeProfilePreviewData>{
     locationLabel: 'West District · Sector 03',
     levelLabel: 'Level 2',
     statistics: ProfileStatistics(
-      posts: ProfileStatisticSnapshot(totalCount: 4, baselineCount: 3),
+      posts: ProfileStatisticSnapshot(displayCount: 4, seasonActual: 4, seasonBaseline: 3),
       contributions: ProfileStatisticSnapshot(
-        totalCount: 6,
-        baselineCount: 5,
+        displayCount: 6, seasonActual: 6,
+        seasonBaseline: 5,
       ),
       connections: ProfileStatisticSnapshot(
-        totalCount: 22,
-        baselineCount: 20,
+        displayCount: 22, seasonActual: 22,
+        seasonBaseline: 20,
       ),
-      impact: ProfileStatisticSnapshot(totalCount: 18, baselineCount: 16),
+      impact: ProfileStatisticSnapshot(displayCount: 18, seasonActual: 18, seasonBaseline: 16),
     ),
     postHistory: [
       HomeProfileHistoryItem(
@@ -196,16 +196,16 @@ final homeProfilePreviewByUsername = <String, HomeProfilePreviewData>{
     locationLabel: 'East District · Sector 07',
     levelLabel: 'Level 1',
     statistics: ProfileStatistics(
-      posts: ProfileStatisticSnapshot(totalCount: 3, baselineCount: 3),
+      posts: ProfileStatisticSnapshot(displayCount: 3, seasonActual: 3, seasonBaseline: 3),
       contributions: ProfileStatisticSnapshot(
-        totalCount: 4,
-        baselineCount: 4,
+        displayCount: 4, seasonActual: 4,
+        seasonBaseline: 4,
       ),
       connections: ProfileStatisticSnapshot(
-        totalCount: 8,
-        baselineCount: 7,
+        displayCount: 8, seasonActual: 8,
+        seasonBaseline: 7,
       ),
-      impact: ProfileStatisticSnapshot(totalCount: 9, baselineCount: 8),
+      impact: ProfileStatisticSnapshot(displayCount: 9, seasonActual: 9, seasonBaseline: 8),
     ),
     postHistory: [
       HomeProfileHistoryItem(
