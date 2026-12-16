@@ -4,50 +4,22 @@ import 'package:user/app/shell/widgets/app_icon_action_button.dart';
 import 'package:user/app/shell/widgets/app_user_avatar.dart';
 import 'package:share_plus/share_plus.dart';
 
-class HomePreviewPostData {
-  const HomePreviewPostData({
-    required this.username,
-    required this.authorInitials,
-    required this.freshnessLabel,
-    required this.locationLabel,
-    required this.title,
-    required this.description,
-    required this.contributionLevel,
-    required this.contextColor,
-    required this.freshnessAge,
-    required this.likeCount,
-    required this.shareCount,
-    required this.postCount,
-    required this.locationCount,
-  });
+import 'package:user/features/home/presentation/models/home_preview_post.dart';
 
-  final String username;
-  final String authorInitials;
-  final String freshnessLabel;
-  final String locationLabel;
-  final String title;
-  final String description;
-  final String contributionLevel;
-  final Color contextColor;
-  final Duration freshnessAge;
-  final int likeCount;
-  final int shareCount;
-
-  double get freshnessStrength {
-    final ageFraction = freshnessAge.inMinutes / (12 * 60);
-    return (1 - ageFraction).clamp(0.2, 1.0).toDouble();
-  }
-  final int postCount;
-  final int locationCount;
-}
 
 class HomePreviewPostCard extends StatefulWidget {
   const HomePreviewPostCard({
     required this.post,
     super.key,
-  });
+  }) : _isDetailRoute = false;
+
+  const HomePreviewPostCard.detail({
+    required this.post,
+    super.key,
+  }) : _isDetailRoute = true;
 
   final HomePreviewPostData post;
+  final bool _isDetailRoute;
 
   @override
   State<HomePreviewPostCard> createState() => _HomePreviewPostCardState();
@@ -480,6 +452,10 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget._isDetailRoute) {
+      return _buildPostDetailPage(context);
+    }
+
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
 
@@ -789,6 +765,18 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
       ],
     );
   }
+}
+
+
+Future<void> openHomePreviewPostDetail(
+  BuildContext context,
+  HomePreviewPostData post,
+) async {
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(
+      builder: (_) => HomePreviewPostCard.detail(post: post),
+    ),
+  );
 }
 
 class _ContributionLevelCard extends StatelessWidget {
