@@ -254,12 +254,14 @@ func TestExperienceLevelFixtureOverridesAndCleansUpWithoutTouchingRewards(t *tes
 	}
 	runID, err := service.CreateFixtureRun(fixture.ctx, userID, "SET_LEVEL")
 	if err != nil { t.Fatalf("create Level fixture run: %v", err) }
-	result, err := service.SetLevelFixture(fixture.ctx, runID, userID, 100)
+	result, err := service.SetLevelFixture(fixture.ctx, runID, userID, 100, 500)
 	if err != nil { t.Fatalf("set Level fixture: %v", err) }
-	if result.Level != 100 || result.TotalEXP != 49500 { t.Fatalf("fixture result = %+v", result) }
+	if result.Level != 100 || result.TotalEXP != 50000 || result.ProgressEXP != 500 {
+		t.Fatalf("fixture result = %+v, want Level 100 with 500 progress EXP", result)
+	}
 	snapshot, err := service.FindSnapshot(fixture.ctx, userID)
 	if err != nil { t.Fatal(err) }
-	if snapshot.Level != 100 || snapshot.TotalEXP != 49500 || snapshot.ProgressEXP != 0 ||
+	if snapshot.Level != 100 || snapshot.TotalEXP != 50000 || snapshot.ProgressEXP != 500 ||
 		snapshot.RequiredEXP != 1000 || snapshot.NextLevelTotalEXP != 50500 || snapshot.RecentReward != nil {
 		t.Fatalf("fixture snapshot = %+v", snapshot)
 	}
