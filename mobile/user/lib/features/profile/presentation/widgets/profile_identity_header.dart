@@ -295,6 +295,9 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
       level,
       theme.brightness,
     );
+    final levelForeground = FixbackLevelBadgeTokens.foregroundColor(
+      theme.brightness,
+    );
     final colors = FixbackColors.of(context);
     // Keep the panel surface subdued. Tier identity comes from the accent
     // outline, text, and progress fill rather than a saturated panel fill.
@@ -351,16 +354,12 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
             const SizedBox(height: FixbackSizes.space1),
             _buildProgressBar(
               context,
-              baseColor: levelAccent,
-              rewardColor: HSLColor.fromColor(levelAccent)
-                  .withLightness(
-                    theme.brightness == Brightness.light ? 0.50 : 0.88,
-                  )
-                  .toColor(),
-              // Use the actual tier background token for the full rail so
-              // the progress indicator remains visibly tier-coloured even
-              // when the account has little or no EXP progress.
-              emptyColor: levelFill,
+              // Use the approved tier background token for the filled
+              // progress. Reward uses a restrained foreground blend from
+              // the same token family, matching the light/dark palette.
+              baseColor: levelFill,
+              rewardColor: Color.lerp(levelFill, levelForeground, 0.16)!,
+              emptyColor: colors.borderSubtle.withValues(alpha: 0.56),
             ),
             const SizedBox(height: FixbackSizes.space1),
             FittedBox(
