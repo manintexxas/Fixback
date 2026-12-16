@@ -133,62 +133,62 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
       tag: _containerTransformTag,
       expanded: true,
       child: Scaffold(
-      backgroundColor: theme.colorScheme.surface,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                FixbackSizes.pagePadding,
-                FixbackSizes.space2,
-                FixbackSizes.pagePadding,
-                FixbackSizes.space2,
-              ),
-              child: Row(
-                children: [
-                  Text(
-                    'POST DETAIL',
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: fixback.textSecondary,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.8,
-                    ),
-                  ),
-                  const Spacer(),
-                  AppIconActionButton(
-                    key: ValueKey<String>(
-                      'home-post-detail-close-${widget.post.username}',
-                    ),
-                    icon: Icons.close_rounded,
-                    tooltip: 'Close',
-                    semanticLabel: 'Close post detail',
-                    onPressed: () => Navigator.of(detailContext).pop(),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                key: ValueKey<String>(
-                  'home-post-detail-scroll-${widget.post.username}',
-                ),
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
                 padding: const EdgeInsets.fromLTRB(
                   FixbackSizes.pagePadding,
                   FixbackSizes.space2,
                   FixbackSizes.pagePadding,
-                  FixbackSizes.space8,
+                  FixbackSizes.space2,
                 ),
-                child: _buildPostBody(
-                  detailContext,
-                  theme,
-                  fixback,
-                  isDetail: true,
+                child: Row(
+                  children: [
+                    Text(
+                      'POST DETAIL',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: fixback.textSecondary,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                    const Spacer(),
+                    AppIconActionButton(
+                      key: ValueKey<String>(
+                        'home-post-detail-close-${widget.post.username}',
+                      ),
+                      icon: Icons.close_rounded,
+                      tooltip: 'Close',
+                      semanticLabel: 'Close post detail',
+                      onPressed: () => Navigator.of(detailContext).pop(),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ],
+              Expanded(
+                child: SingleChildScrollView(
+                  key: ValueKey<String>(
+                    'home-post-detail-scroll-${widget.post.username}',
+                  ),
+                  padding: const EdgeInsets.fromLTRB(
+                    FixbackSizes.pagePadding,
+                    FixbackSizes.space2,
+                    FixbackSizes.pagePadding,
+                    FixbackSizes.space8,
+                  ),
+                  child: _buildPostBody(
+                    detailContext,
+                    theme,
+                    fixback,
+                    isDetail: true,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
