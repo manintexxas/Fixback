@@ -109,7 +109,10 @@ void main() {
     );
     final commentAction = find.byKey(_postKey('home-post-comment-button'));
     final shareAction = find.byKey(_postKey('home-post-share-button'));
-    expect(find.descendant(of: commentAction, matching: find.text('24')), findsOneWidget);
+    expect(
+      find.descendant(of: commentAction, matching: find.text('24')),
+      findsOneWidget,
+    );
     expect(find.descendant(of: shareAction, matching: find.text('6')), findsOneWidget);
 
     final closeButton = find.byKey(_postKey('home-post-detail-close'));
@@ -147,7 +150,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final nextPostCard = find.byKey(
-      const ValueKey('home-post-card-@dimaspratama'),
+      const ValueKey('home-post-card-dimaspratama'),
     );
     await tester.ensureVisible(nextPostCard);
     await tester.pumpAndSettle();
