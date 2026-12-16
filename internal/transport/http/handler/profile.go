@@ -1,8 +1,11 @@
 package handler
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"time"
@@ -25,6 +28,25 @@ type currentProfileReader interface {
 		ctx context.Context,
 		userID string,
 	) (domainprofile.ProfilePhotoCooldown, error)
+	UpdateProfileLocation(
+		ctx context.Context,
+		userID string,
+		locationLabel string,
+	) (string, error)
+}
+
+const maxProfileLocationRequestBytes = 4 * 1024
+
+type setProfileLocationRequest struct {
+	LocationLabel *string `json:"location_label"`
+}
+
+type profileLocationResponse struct {
+	Data profileLocationData `json:"data"`
+}
+
+type profileLocationData struct {
+	LocationLabel string `json:"location_label"`
 }
 
 type ProfileHandler struct {
@@ -69,6 +91,11 @@ func (h *ProfileHandler) RegisterRoutes(engine *gin.Engine) {
 		"/v1/profile/photo-change",
 		httpmiddleware.Authentication(h.accessTokens),
 		h.ChangeProfilePhoto,
+	)
+	engine.PATCH(
+		"/v1/profile/location",
+		httpmiddleware.Authentication(h.accessTokens),
+		h.SetProfileLocation,
 	)
 }
 
@@ -117,6 +144,103 @@ func (h *ProfileHandler) CurrentAccount(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, currentProfileResponse{Data: account})
+}
+
+// SetProfileLocation updates only the display label of the authenticated
+// account. An empty label clears it. No coordinates or client-supplied user ID
+// are accepted.
+func (h *ProfileHandler) SetProfileLocation(c *gin.Context) {
+	principal, ok := httpmiddleware.PrincipalFromContext(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	var request setProfileLocationRequest
+	if err := decodeProfileLocationJSON(c, &request); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	if request.LocationLabel == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+
+	locationLabel, err := domainprofile.NormalizeProfileLocation(*request.LocationLabel)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_profile_location"})
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), currentProfileRequestTimeout)
+	defer cancel()
+
+	updatedLocation, err := h.accounts.UpdateProfileLocation(
+		ctx,
+		principal.UserID,
+		locationLabel,
+	)
+	if err != nil {
+		switch {
+		case errors.Is(err, context.Canceled):
+			return
+		case errors.Is(err, context.DeadlineExceeded):
+			c.JSON(http.StatusGatewayTimeout, gin.H{"error": "request_timeout"})
+			return
+		case errors.Is(err, domainprofile.ErrInvalidProfileLocation):
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_profile_location"})
+			return
+		case errors.Is(err, identity.ErrUserNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"error": "account_not_found"})
+			return
+		default:
+			h.logger.ErrorContext(
+				ctx,
+				"profile.location_update.failed",
+				"component", "profile",
+				"reason_code", "PROFILE_LOCATION_UPDATE_FAILED",
+			)
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "profile_unavailable"})
+			return
+		}
+	}
+
+	c.JSON(http.StatusOK, profileLocationResponse{
+		Data: profileLocationData{LocationLabel: updatedLocation},
+	})
+}
+
+func decodeProfileLocationJSON(
+	c *gin.Context,
+	destination any,
+) error {
+	limitedBody := http.MaxBytesReader(
+		c.Writer,
+		c.Request.Body,
+		maxProfileLocationRequestBytes,
+	)
+	rawBody, err := io.ReadAll(limitedBody)
+	if err != nil {
+		return err
+	}
+	if err := rejectDuplicateJSONKeys(rawBody); err != nil {
+		return err
+	}
+
+	decoder := json.NewDecoder(bytes.NewReader(rawBody))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(destination); err != nil {
+		return err
+	}
+
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF {
+		if err == nil {
+			return errors.New("request body contains multiple JSON values")
+		}
+		return err
+	}
+	return nil
 }
 
 // ChangeProfilePhoto consumes the authenticated account's server-side
