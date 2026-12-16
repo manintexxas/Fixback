@@ -275,7 +275,7 @@ class _ProfileStatisticCard extends StatelessWidget {
     };
 
     return Container(
-      key: ValueKey<String>('profile-stat-\${definition.label.toLowerCase()}'),
+      key: ValueKey<String>('profile-stat-${definition.label.toLowerCase()}'),
       width: 148,
       padding: const EdgeInsets.all(FixbackSizes.space3),
       decoration: BoxDecoration(
@@ -552,7 +552,7 @@ String _initialsFromUsername(String username) {
   final parts = normalized.split(RegExp(r'[._\s-]+'));
   final first = parts.first;
   if (parts.length > 1 && parts[1].isNotEmpty) {
-    return '\${first[0]}\${parts[1][0]}'.toUpperCase();
+    return '${first[0]}${parts[1][0]}'.toUpperCase();
   }
   return first[0].toUpperCase();
 }
