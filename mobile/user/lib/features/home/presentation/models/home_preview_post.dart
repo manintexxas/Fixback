@@ -1,0 +1,48 @@
+import 'package:flutter/material.dart';
+
+class HomePreviewPostData {
+  const HomePreviewPostData({
+    required this.username,
+    required this.authorInitials,
+    required this.freshnessLabel,
+    required this.locationLabel,
+    required this.title,
+    required this.description,
+    required this.contributionLevel,
+    required this.contextColor,
+    required this.freshnessAge,
+    required this.likeCount,
+    required this.shareCount,
+    required this.postCount,
+    required this.locationCount,
+    required this.markerIcon,
+    this.latitude,
+    this.longitude,
+  }) : assert((latitude == null) == (longitude == null)),
+       assert(latitude == null || (latitude >= -90 && latitude <= 90)),
+       assert(longitude == null || (longitude >= -180 && longitude <= 180));
+
+  final String username;
+  final String authorInitials;
+  final String freshnessLabel;
+  final String locationLabel;
+  final String title;
+  final String description;
+  final String contributionLevel;
+  final Color contextColor;
+  final Duration freshnessAge;
+  final int likeCount;
+  final int shareCount;
+  final int postCount;
+  final int locationCount;
+  final IconData markerIcon;
+  final double? latitude;
+  final double? longitude;
+
+  bool get hasLocation => latitude != null && longitude != null;
+
+  double get freshnessStrength {
+    final ageFraction = freshnessAge.inMinutes / (12 * 60);
+    return (1 - ageFraction).clamp(0.2, 1.0).toDouble();
+  }
+}
