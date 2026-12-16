@@ -44,6 +44,15 @@ class ProfileIdentityHeader extends StatelessWidget {
     final canUseHandle = normalizedUsername.isNotEmpty &&
         !normalizedUsername.contains(RegExp(r'\s'));
 
+    // A restrained primary tint follows the existing FIXBACK field-surface
+    // treatment. The dark theme gets a little more tint for equal visibility.
+    final usernameHighlightSurface = Color.alphaBlend(
+      theme.colorScheme.primary.withValues(
+        alpha: theme.brightness == Brightness.dark ? 0.10 : 0.065,
+      ),
+      colors.surfaceContainer,
+    );
+
     final outerSurface = Color.lerp(
       theme.colorScheme.surface,
       colors.surfaceContainer,
@@ -82,37 +91,56 @@ class ProfileIdentityHeader extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text.rich(
-                        TextSpan(
-                          children: [
-                            if (canUseHandle)
-                              TextSpan(
-                                text: '@',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  color: Color.lerp(
-                                    colors.textSecondary,
-                                    theme.colorScheme.primary,
-                                    0.52,
-                                  ),
-                                  fontSize: isOwner ? 14 : 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            TextSpan(
-                              text: normalizedUsername.isEmpty
-                                  ? 'Username'
-                                  : normalizedUsername,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                color: theme.colorScheme.onSurface,
-                                fontSize: isOwner ? 14 : 13,
-                                fontWeight: FontWeight.w700,
-                              ),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          key: const ValueKey(
+                            'profile-identity-username-highlight',
+                          ),
+                          // Horizontal-only padding keeps the username row's
+                          // height and the surrounding outline unchanged.
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: FixbackSizes.space2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: usernameHighlightSurface,
+                            borderRadius: BorderRadius.circular(
+                              FixbackSizes.radiusSmall,
                             ),
-                          ],
+                          ),
+                          child: Text.rich(
+                            TextSpan(
+                              children: [
+                                if (canUseHandle)
+                                  TextSpan(
+                                    text: '@',
+                                    style: theme.textTheme.titleMedium?.copyWith(
+                                      color: Color.lerp(
+                                        colors.textSecondary,
+                                        theme.colorScheme.primary,
+                                        0.52,
+                                      ),
+                                      fontSize: isOwner ? 14 : 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                TextSpan(
+                                  text: normalizedUsername.isEmpty
+                                      ? 'Username'
+                                      : normalizedUsername,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    color: theme.colorScheme.onSurface,
+                                    fontSize: isOwner ? 14 : 13,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            key: const ValueKey('profile-identity-username'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                        key: const ValueKey('profile-identity-username'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                       SizedBox(
                         height: isOwner
