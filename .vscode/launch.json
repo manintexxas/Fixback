@@ -1,0 +1,31 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "FIXBACK API",
+      "type": "go",
+      "request": "launch",
+      "mode": "auto",
+      "program": "${workspaceFolder}/cmd/api",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "FIXBACK Flutter",
+      "type": "dart",
+      "request": "launch",
+      "program": "${workspaceFolder}/mobile/user/lib/main.dart",
+      "cwd": "${workspaceFolder}/mobile/user"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "FIXBACK: Run Full App",
+      "configurations": [
+        "FIXBACK API",
+        "FIXBACK Flutter"
+      ],
+      "stopAll": true
+    }
+  ]
+}
