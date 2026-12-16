@@ -128,6 +128,28 @@ void main() {
       expect(duplicate.resolutionScore, 10);
     });
 
+    test('proof fills only the remaining points in phase one', () {
+      var cluster = _clusterWithAge(const Duration(hours: 2));
+
+      for (var index = 1; index <= 9; index++) {
+        cluster = cluster.recordCurrentUserConfirmation(
+          username: 'phase-one-$index',
+        );
+      }
+
+      final withProof = cluster.recordValidRepairProof(
+        username: 'proof-owner',
+      );
+
+      expect(cluster.resolutionScore, 9);
+      expect(withProof.resolutionScore, 10);
+      expect(
+        withProof.confirmationStage,
+        MapIssueConfirmationStage.independentVerification,
+      );
+      expect(withProof.effectiveLifecycle, MapIssueLifecycle.confirmed);
+    });
+
     test('confirmation after proof adds one independent point', () {
       final withProof = _clusterWithAge(
         const Duration(hours: 2),
