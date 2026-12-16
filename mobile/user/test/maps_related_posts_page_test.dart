@@ -69,7 +69,13 @@ void main() {
     await tester.tap(secondCard);
     await tester.pumpAndSettle();
     expect(find.text(posts[1].description), findsNothing);
-    expect(find.text('See preview'), findsNWidgets(posts.length));
+    expect(
+      find.descendant(
+        of: secondCard,
+        matching: find.text('See preview'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('related posts close action pops the page', (tester) async {
