@@ -102,7 +102,9 @@ abstract final class FixbackLevelBadgeTokens {
   static Color accentColor(int level, Brightness brightness) {
     final base = _lightBackgrounds[normalizeLevel(level) - 1];
     final hsl = HSLColor.fromColor(base);
-    final saturation = math.max(0.52, hsl.saturation * 1.35).clamp(0.0, 0.68);
+    final saturation = math.max(0.52, hsl.saturation * 1.35)
+        .clamp(0.0, 0.68)
+        .toDouble();
     return hsl
         .withSaturation(saturation)
         .withLightness(brightness == Brightness.light ? 0.34 : 0.72)
