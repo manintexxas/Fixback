@@ -3,60 +3,48 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/app/shell/widgets/app_menu_header.dart';
 import 'package:user/app/shell/widgets/app_user_avatar.dart';
+import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 
-/// Profile tab content displayed inside the existing AppShell.
-///
-/// This page intentionally does not create its own Scaffold or bottom
-/// navigation. Profile values are injectable so the UI can later be connected
-/// to the authenticated profile API without changing the layout.
 class ProfilePage extends StatelessWidget {
   const ProfilePage({
     super.key,
-    this.displayName = 'Nama Pengguna',
     this.username = '@username',
     this.levelLabel = 'Level —',
-    this.postCount,
-    this.locationCount,
+    this.statistics = const ProfileStatistics.unavailable(),
     this.posts = const [],
     this.onSettingsTap,
-    this.onLogoutTap,
-    this.isLoggingOut = false,
+    this.onCreatePostTap,
   });
 
-  final String displayName;
   final String username;
   final String? levelLabel;
-  final int? postCount;
-  final int? locationCount;
+  final ProfileStatistics statistics;
   final List<ProfilePost> posts;
   final VoidCallback? onSettingsTap;
-  final VoidCallback? onLogoutTap;
-  final bool isLoggingOut;
+  final VoidCallback? onCreatePostTap;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
 
     return Column(
       children: [
         AppMenuHeader(
           key: const ValueKey('profile-header'),
-          padding: const EdgeInsets.fromLTRB(
-            FixbackSizes.pagePadding,
-            0,
-            FixbackSizes.space2,
-            0,
-          ),
           showBottomBorder: false,
           child: Row(
             children: [
+              Text(
+                'Profile',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               const Spacer(),
               IconButton(
+                key: const ValueKey('profile-settings-button'),
                 tooltip: 'Settings',
-                onPressed:
-                    onSettingsTap ??
-                    () => _showNotConnected(context, 'Settings'),
+                onPressed: onSettingsTap,
                 icon: const Icon(Icons.settings_outlined),
               ),
             ],
@@ -64,9 +52,10 @@ class ProfilePage extends StatelessWidget {
         ),
         Expanded(
           child: SingleChildScrollView(
+            key: const ValueKey('profile-scroll-view'),
             padding: EdgeInsets.fromLTRB(
               FixbackSizes.pagePadding,
-              FixbackSizes.space2,
+              FixbackSizes.space3,
               FixbackSizes.pagePadding,
               FixbackSizes.space8 +
                   FixbackSizes.space6 +
@@ -76,34 +65,33 @@ class ProfilePage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildIdentity(context, theme, fixback),
+                _ProfileIdentity(username: username, levelLabel: levelLabel),
+                const SizedBox(height: FixbackSizes.space5),
+                _ProfileStatisticsRow(statistics: statistics),
                 const SizedBox(height: FixbackSizes.space5),
                 Divider(color: fixback.borderSubtle, height: 1),
                 const SizedBox(height: FixbackSizes.space4),
                 Row(
                   children: [
                     Expanded(
-                      child: _ContributionCard(
-                        icon: Icons.article_outlined,
-                        label: 'Postingan',
-                        value: postCount?.toString() ?? '—',
+                      child: Text(
+                        'Post History',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: FixbackSizes.space3),
-                    Expanded(
-                      child: _ContributionCard(
-                        icon: Icons.location_on_outlined,
-                        label: 'Lokasi',
-                        value: locationCount?.toString() ?? '—',
+                    Text(
+                      posts.isEmpty ? '' : posts.length.toString(),
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: fixback.textSecondary,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: FixbackSizes.space5),
-                Divider(color: fixback.borderSubtle, height: 1),
-                const SizedBox(height: FixbackSizes.space4),
+                const SizedBox(height: FixbackSizes.space3),
                 if (posts.isEmpty)
-                  const _EmptyPostHistory()
+                  _EmptyPostHistory(onCreatePostTap: onCreatePostTap)
                 else
                   ...posts.map(
                     (post) => Padding(
@@ -113,10 +101,6 @@ class ProfilePage extends StatelessWidget {
                       child: _ProfilePostCard(post: post),
                     ),
                   ),
-                const SizedBox(height: FixbackSizes.space5),
-                Divider(color: fixback.borderSubtle, height: 1),
-                const SizedBox(height: FixbackSizes.space4),
-                _buildLogoutAction(context),
               ],
             ),
           ),
@@ -124,56 +108,30 @@ class ProfilePage extends StatelessWidget {
       ],
     );
   }
+}
 
-  Widget _buildLogoutAction(BuildContext context) {
+class _ProfileIdentity extends StatelessWidget {
+  const _ProfileIdentity({
+    required this.username,
+    required this.levelLabel,
+  });
+
+  final String username;
+  final String? levelLabel;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = FixbackColors.of(context);
-
-    return SizedBox(
-      width: double.infinity,
-      child: OutlinedButton.icon(
-        key: const ValueKey('profile-logout-button'),
-        onPressed: isLoggingOut ? null : onLogoutTap,
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size.fromHeight(48),
-          foregroundColor: theme.colorScheme.error,
-          side: BorderSide(color: colors.borderSubtle),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
-          ),
-          textStyle: FixbackTypography.labelLargeStyle.copyWith(
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.45,
-          ),
-        ),
-        icon: isLoggingOut
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.logout_outlined),
-        label: Text(isLoggingOut ? 'LOGGING OUT' : 'LOG OUT'),
-      ),
-    );
-  }
-
-  // Displays identity details without inventing verification or location data.
-  Widget _buildIdentity(
-    BuildContext context,
-    ThemeData theme,
-    FixbackColors fixback,
-  ) {
-    final initials = _initialsFromName(displayName);
+    final fixback = FixbackColors.of(context);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         AppUserAvatar(
-          size: 84,
+          size: 76,
           backgroundColor: fixback.surfaceContainer,
           child: Text(
-            initials,
+            _initialsFromUsername(username),
             style: theme.textTheme.headlineMedium?.copyWith(
               color: theme.colorScheme.onSurface,
               fontWeight: FontWeight.w700,
@@ -186,30 +144,21 @@ class ProfilePage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                displayName,
+                username.startsWith('@') ? username : '@$username',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: FixbackSizes.space1),
-              Text(
-                username,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: fixback.textSecondary,
-                ),
-              ),
               if (levelLabel != null && levelLabel!.trim().isNotEmpty) ...[
                 const SizedBox(height: FixbackSizes.space2),
                 Container(
+                  key: const ValueKey('profile-level-badge'),
                   padding: const EdgeInsets.symmetric(
                     horizontal: FixbackSizes.space3,
                     vertical: FixbackSizes.space1,
                   ),
-                  key: const ValueKey('profile-level-badge'),
                   decoration: BoxDecoration(
                     color: theme.colorScheme.primaryContainer,
                     borderRadius: BorderRadius.circular(
@@ -231,16 +180,256 @@ class ProfilePage extends StatelessWidget {
       ],
     );
   }
+}
 
-  // Gives unavailable actions visible feedback without pretending they work.
-  void _showNotConnected(BuildContext context, String featureName) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('$featureName belum tersedia.')));
+class _ProfileStatisticsRow extends StatelessWidget {
+  const _ProfileStatisticsRow({required this.statistics});
+
+  final ProfileStatistics statistics;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fixback = FixbackColors.of(context);
+
+    final items = <_StatisticDefinition>[
+      _StatisticDefinition(
+        icon: Icons.article_outlined,
+        label: 'Posts',
+        color: theme.colorScheme.primary,
+        snapshot: statistics.posts,
+      ),
+      _StatisticDefinition(
+        icon: Icons.volunteer_activism_outlined,
+        label: 'Contributions',
+        color: fixback.success,
+        snapshot: statistics.contributions,
+      ),
+      _StatisticDefinition(
+        icon: Icons.people_outline_rounded,
+        label: 'Connections',
+        color: theme.colorScheme.secondary,
+        snapshot: statistics.connections,
+      ),
+      _StatisticDefinition(
+        icon: Icons.verified_outlined,
+        label: 'Impact',
+        color: fixback.info,
+        snapshot: statistics.impact,
+      ),
+    ];
+
+    return SizedBox(
+      height: 132,
+      child: ListView.separated(
+        key: const ValueKey('profile-statistics-list'),
+        scrollDirection: Axis.horizontal,
+        itemCount: items.length,
+        separatorBuilder: (_, _) =>
+            const SizedBox(width: FixbackSizes.space3),
+        itemBuilder: (context, index) => _ProfileStatisticCard(
+          definition: items[index],
+        ),
+      ),
+    );
   }
 }
 
-/// Minimal data model for a post preview on the Profile page.
-/// Replace the preview values with the canonical Post feature data later.
+class _StatisticDefinition {
+  const _StatisticDefinition({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.snapshot,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final ProfileStatisticSnapshot snapshot;
+}
+
+class _ProfileStatisticCard extends StatelessWidget {
+  const _ProfileStatisticCard({required this.definition});
+
+  final _StatisticDefinition definition;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fixback = FixbackColors.of(context);
+    final trend = definition.snapshot.trend;
+    final trendColor = switch (trend) {
+      ProfileStatisticTrend.up => fixback.success,
+      ProfileStatisticTrend.down => fixback.warning,
+      ProfileStatisticTrend.neutral => fixback.textSecondary,
+      ProfileStatisticTrend.newActivity => theme.colorScheme.primary,
+      ProfileStatisticTrend.unavailable => fixback.textSecondary,
+    };
+    final trendIcon = switch (trend) {
+      ProfileStatisticTrend.up => Icons.trending_up_rounded,
+      ProfileStatisticTrend.down => Icons.trending_down_rounded,
+      ProfileStatisticTrend.neutral => Icons.trending_flat_rounded,
+      ProfileStatisticTrend.newActivity => Icons.fiber_new_rounded,
+      ProfileStatisticTrend.unavailable => Icons.remove_rounded,
+    };
+
+    return Container(
+      key: ValueKey<String>('profile-stat-${definition.label.toLowerCase()}'),
+      width: 148,
+      padding: const EdgeInsets.all(FixbackSizes.space3),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(FixbackSizes.cardRadius),
+        border: Border.all(color: fixback.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: definition.color.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(
+                    FixbackSizes.radiusMedium,
+                  ),
+                ),
+                child: Icon(
+                  definition.icon,
+                  size: 19,
+                  color: definition.color,
+                ),
+              ),
+              const Spacer(),
+              Icon(trendIcon, size: 14, color: trendColor),
+              const SizedBox(width: 2),
+              Flexible(
+                child: Text(
+                  definition.snapshot.indicatorLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: trendColor,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const Spacer(),
+          Text(
+            definition.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: fixback.textSecondary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: FixbackSizes.space1),
+          Text(
+            definition.snapshot.totalCount?.toString() ?? '—',
+            maxLines: 1,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+              height: 1.1,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyPostHistory extends StatelessWidget {
+  const _EmptyPostHistory({required this.onCreatePostTap});
+
+  final VoidCallback? onCreatePostTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fixback = FixbackColors.of(context);
+
+    return Container(
+      key: const ValueKey('profile-empty-post-history'),
+      width: double.infinity,
+      constraints: const BoxConstraints(minHeight: 250),
+      padding: const EdgeInsets.symmetric(
+        horizontal: FixbackSizes.space5,
+        vertical: FixbackSizes.space6,
+      ),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        border: Border.all(color: fixback.borderSubtle),
+        borderRadius: BorderRadius.circular(FixbackSizes.radiusXLarge),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 64,
+            height: 64,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primary.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(FixbackSizes.radiusLarge),
+            ),
+            child: Icon(
+              Icons.photo_library_outlined,
+              size: 32,
+              color: theme.colorScheme.primary,
+            ),
+          ),
+          const SizedBox(height: FixbackSizes.space4),
+          Text(
+            'Share your first post',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: FixbackSizes.space2),
+          Text(
+            'Your posts will appear here.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: fixback.textSecondary,
+            ),
+          ),
+          const SizedBox(height: FixbackSizes.space4),
+          SizedBox(
+            height: 44,
+            child: FilledButton.icon(
+              key: const ValueKey('profile-create-post-button'),
+              onPressed: onCreatePostTap,
+              icon: const Icon(Icons.add_rounded, size: 19),
+              label: const Text('Create Post'),
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: FixbackSizes.space4,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(
+                    FixbackSizes.radiusMedium,
+                  ),
+                ),
+                textStyle: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class ProfilePost {
   const ProfilePost({
     required this.title,
@@ -255,108 +444,6 @@ class ProfilePost {
   final String dateLabel;
   final String? locationLabel;
   final String? statusLabel;
-}
-
-class _ContributionCard extends StatelessWidget {
-  const _ContributionCard({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fixback = FixbackColors.of(context);
-
-    return Container(
-      constraints: const BoxConstraints(minHeight: 112),
-      padding: const EdgeInsets.all(FixbackSizes.cardPadding),
-      decoration: BoxDecoration(
-        color: fixback.surfaceContainer,
-        borderRadius: BorderRadius.circular(FixbackSizes.cardRadius),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 30, color: theme.colorScheme.primary),
-          const SizedBox(width: FixbackSizes.space3),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  value,
-                  style: theme.textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: FixbackSizes.space1),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: fixback.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EmptyPostHistory extends StatelessWidget {
-  const _EmptyPostHistory();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fixback = FixbackColors.of(context);
-
-    return Container(
-      width: double.infinity,
-      constraints: const BoxConstraints(minHeight: 270),
-      padding: const EdgeInsets.symmetric(
-        horizontal: FixbackSizes.space5,
-        vertical: FixbackSizes.space7,
-      ),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        border: Border.all(color: fixback.borderSubtle),
-        borderRadius: BorderRadius.circular(FixbackSizes.radiusXLarge),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.post_add_outlined, size: 58, color: fixback.textSecondary),
-          const SizedBox(height: FixbackSizes.space4),
-          Text(
-            'Kamu belum punya postingan',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: FixbackSizes.space2),
-          Text(
-            'Postingan yang kamu buat akan muncul di sini.',
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: fixback.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _ProfilePostCard extends StatelessWidget {
@@ -450,24 +537,22 @@ class _PostMetadata extends StatelessWidget {
         const SizedBox(width: FixbackSizes.space1),
         Text(
           label,
-          style: Theme.of(context).textTheme.labelSmall
-              ?.copyWith(color: fixback.textSecondary),
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: fixback.textSecondary,
+          ),
         ),
       ],
     );
   }
 }
 
-// Creates a short avatar fallback without requiring an uploaded profile photo.
-String _initialsFromName(String name) {
-  final parts = name
-      .trim()
-      .split(RegExp(r'\s+'))
-      .where((part) => part.isNotEmpty);
-  if (parts.isEmpty) return '?';
-
-  final selected = parts
-      .take(2)
-      .map((part) => String.fromCharCode(part.runes.first));
-  return selected.join().toUpperCase();
+String _initialsFromUsername(String username) {
+  final normalized = username.trim().replaceFirst(RegExp(r'^@'), '');
+  if (normalized.isEmpty) return '?';
+  final parts = normalized.split(RegExp(r'[._\s-]+'));
+  final first = parts.first;
+  if (parts.length > 1 && parts[1].isNotEmpty) {
+    return '${first[0]}${parts[1][0]}'.toUpperCase();
+  }
+  return first[0].toUpperCase();
 }
