@@ -5,14 +5,22 @@ import 'package:user/app/shell/widgets/app_menu_header.dart';
 import 'package:user/app/shell/widgets/app_user_avatar.dart';
 import 'package:user/features/experience/data/experience_snapshot.dart';
 import 'package:user/features/experience/presentation/widgets/recent_experience_indicator.dart';
+import 'package:user/features/profile/presentation/models/profile_photo_cooldown.dart';
 import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 import 'package:user/features/profile/presentation/models/profile_post.dart';
+import 'package:user/features/profile/presentation/widgets/current_account_avatar.dart';
 import 'package:user/features/profile/presentation/widgets/profile_statistics_row.dart';
 
 class ProfilePage extends StatelessWidget {
   const ProfilePage({
     super.key,
     required this.username,
+    this.userID,
+    this.photoCooldown,
+    this.currentAccountPhotoChange,
+    this.refreshProfilePhotoCooldown,
+    this.onProfilePhotoCooldownChanged,
+    this.isActive = false,
     this.levelLabel = 'Level —',
     this.locationLabel = 'Unset',
     this.statistics = const ProfileStatistics.unavailable(),
@@ -23,6 +31,12 @@ class ProfilePage extends StatelessWidget {
   });
 
   final String username;
+  final String? userID;
+  final ProfilePhotoCooldown? photoCooldown;
+  final Future<ProfilePhotoChangeResult> Function()? currentAccountPhotoChange;
+  final Future<ProfilePhotoCooldown> Function()? refreshProfilePhotoCooldown;
+  final ValueChanged<ProfilePhotoCooldown>? onProfilePhotoCooldownChanged;
+  final bool isActive;
   final String? levelLabel;
   final String locationLabel;
   final ProfileStatistics statistics;
@@ -34,6 +48,39 @@ class ProfilePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fixback = FixbackColors.of(context);
+    final normalizedUsername = username.trim().replaceFirst(RegExp(r'^@'), '');
+    final resolvedLevelLabel = experience == null
+        ? levelLabel
+        : 'Level ${experience!.level}';
+    final levelNumber = experience?.level ?? _levelFromLabel(resolvedLevelLabel);
+
+    final Widget avatar;
+    if (userID != null &&
+        photoCooldown != null &&
+        currentAccountPhotoChange != null &&
+        refreshProfilePhotoCooldown != null) {
+      avatar = CurrentAccountAvatar(
+        userID: userID!,
+        username: normalizedUsername,
+        cooldown: photoCooldown!,
+        refreshCooldown: refreshProfilePhotoCooldown!,
+        changePhoto: currentAccountPhotoChange!,
+        isActive: isActive,
+        onCooldownChanged: onProfilePhotoCooldownChanged,
+      );
+    } else {
+      avatar = AppUserAvatar(
+        size: 76,
+        backgroundColor: fixback.surfaceContainer,
+        child: Text(
+          _initialsFromUsername(normalizedUsername),
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+            color: Theme.of(context).colorScheme.onSurface,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
+    }
 
     return Column(
       children: [
@@ -74,11 +121,11 @@ class ProfilePage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _ProfileIdentity(
+                  avatar: avatar,
                   username: username,
                   locationLabel: locationLabel,
-                  levelLabel: experience == null
-                      ? levelLabel
-                      : 'Level ${experience!.level}',
+                  levelLabel: resolvedLevelLabel,
+                  levelNumber: levelNumber,
                   recentReward: experience?.recentReward,
                 ),
                 const SizedBox(height: FixbackSizes.space5),
@@ -127,15 +174,19 @@ class ProfilePage extends StatelessWidget {
 
 class _ProfileIdentity extends StatelessWidget {
   const _ProfileIdentity({
+    required this.avatar,
     required this.username,
     required this.locationLabel,
     required this.levelLabel,
+    required this.levelNumber,
     required this.recentReward,
   });
 
+  final Widget avatar;
   final String username;
   final String locationLabel;
   final String? levelLabel;
+  final int levelNumber;
   final RecentExperienceReward? recentReward;
 
   @override
@@ -143,21 +194,18 @@ class _ProfileIdentity extends StatelessWidget {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
     final normalizedUsername = username.trim().replaceFirst(RegExp(r'^@'), '');
+    final badgeBackground = FixbackLevelBadgeTokens.backgroundColor(
+      levelNumber,
+      theme.brightness,
+    );
+    final badgeForeground = FixbackLevelBadgeTokens.foregroundColor(
+      theme.brightness,
+    );
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        AppUserAvatar(
-          size: 76,
-          backgroundColor: fixback.surfaceContainer,
-          child: Text(
-            _initialsFromUsername(normalizedUsername),
-            style: theme.textTheme.headlineMedium?.copyWith(
-              color: theme.colorScheme.onSurface,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
+        avatar,
         const SizedBox(width: FixbackSizes.space4),
         Expanded(
           child: Column(
@@ -206,7 +254,7 @@ class _ProfileIdentity extends StatelessWidget {
                         vertical: FixbackSizes.space1,
                       ),
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.primaryContainer,
+                        color: badgeBackground,
                         borderRadius: BorderRadius.circular(
                           FixbackSizes.radiusPill,
                         ),
@@ -214,7 +262,7 @@ class _ProfileIdentity extends StatelessWidget {
                       child: Text(
                         levelLabel!,
                         style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.onPrimaryContainer,
+                          color: badgeForeground,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -415,6 +463,12 @@ class _PostMetadata extends StatelessWidget {
       ],
     );
   }
+}
+
+int _levelFromLabel(String? label) {
+  if (label == null) return 1;
+  final match = RegExp(r'\d+').firstMatch(label);
+  return int.tryParse(match?.group(0) ?? '') ?? 1;
 }
 
 String _initialsFromUsername(String username) {

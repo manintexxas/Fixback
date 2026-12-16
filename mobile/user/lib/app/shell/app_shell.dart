@@ -9,6 +9,7 @@ import 'package:user/features/activity/presentation/pages/activity_page.dart';
 import 'package:user/features/home/presentation/pages/home_page.dart';
 import 'package:user/features/maps/presentation/pages/maps_page.dart';
 import 'package:user/features/message/presentation/pages/message_page.dart';
+import 'package:user/features/profile/presentation/models/profile_photo_cooldown.dart';
 import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 import 'package:user/features/profile/presentation/pages/profile_page.dart';
 import 'package:user/features/profile/presentation/pages/settings_page.dart';
@@ -21,12 +22,14 @@ class AppShell extends StatefulWidget {
     required this.onLogoutTap,
     required this.loadCurrentAccount,
     required this.loadExperienceSnapshot,
+    this.changeProfilePhoto,
     super.key,
   });
 
   final Future<bool> Function() onLogoutTap;
   final Future<AuthAccount> Function() loadCurrentAccount;
   final Future<ExperienceSnapshot> Function() loadExperienceSnapshot;
+  final Future<ProfilePhotoChangeResult> Function()? changeProfilePhoto;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -69,6 +72,22 @@ class _AppShellState extends State<AppShell> {
       if (!mounted) return;
       setState(() => _isLoadingCurrentAccount = false);
     }
+  }
+
+  Future<ProfilePhotoCooldown> _refreshProfilePhotoCooldown() async {
+    final account = await widget.loadCurrentAccount();
+    if (mounted) {
+      setState(() => _currentAccount = account);
+    }
+    return account.photoCooldown;
+  }
+
+  void _handleProfilePhotoCooldownChanged(ProfilePhotoCooldown cooldown) {
+    final account = _currentAccount;
+    if (account == null) return;
+    setState(() {
+      _currentAccount = account.copyWith(photoCooldown: cooldown);
+    });
   }
 
   Future<void> _loadExperienceSnapshot() async {
@@ -146,6 +165,13 @@ class _AppShellState extends State<AppShell> {
                       (_isLoadingCurrentAccount
                           ? 'Loading account…'
                           : 'Account unavailable'),
+                  userID: _currentAccount?.userID,
+                  photoCooldown: _currentAccount?.photoCooldown,
+                  currentAccountPhotoChange: widget.changeProfilePhoto,
+                  refreshProfilePhotoCooldown: _refreshProfilePhotoCooldown,
+                  onProfilePhotoCooldownChanged:
+                      _handleProfilePhotoCooldownChanged,
+                  isActive: _selectedIndex == 4,
                   statistics: _currentAccount?.statistics ??
                       const ProfileStatistics.unavailable(),
                   experience: _experienceSnapshot,

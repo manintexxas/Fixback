@@ -35,39 +35,24 @@ const (
 func openAuthPersistenceTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 
-	databaseURL := strings.TrimSpace(
-		os.Getenv(authPersistenceTestDatabaseEnv),
-	)
-
+	databaseURL := strings.TrimSpace(os.Getenv(authPersistenceTestDatabaseEnv))
 	if databaseURL == "" {
 		t.Skip(
 			"PostgreSQL integration tests skipped: " +
-				authPersistenceTestDatabaseEnv +
-				" is not configured",
+				authPersistenceTestDatabaseEnv + " is not configured",
 		)
 	}
 
 	config, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
-		t.Fatalf(
-			"parse PostgreSQL integration test configuration: %v",
-			err,
-		)
+		t.Fatalf("parse PostgreSQL integration test configuration: %v", err)
 	}
-
 	if config.ConnConfig == nil {
 		t.Fatal("PostgreSQL connection configuration is unavailable")
 	}
 
-	databaseName := strings.TrimSpace(
-		config.ConnConfig.Database,
-	)
-
-	if databaseName == "" ||
-		!strings.HasSuffix(
-			strings.ToLower(databaseName),
-			"_test",
-		) {
+	databaseName := strings.TrimSpace(config.ConnConfig.Database)
+	if databaseName == "" || !strings.HasSuffix(strings.ToLower(databaseName), "_test") {
 		t.Fatalf(
 			"unsafe integration database name %q: database name must end with _test",
 			databaseName,
@@ -75,7 +60,6 @@ func openAuthPersistenceTestPool(t *testing.T) *pgxpool.Pool {
 	}
 
 	host := strings.TrimSpace(config.ConnConfig.Host)
-
 	if !isAuthPersistenceTestLoopbackHost(host) {
 		t.Fatalf(
 			"unsafe integration database host %q: only localhost and loopback IP addresses are allowed",
@@ -87,20 +71,12 @@ func openAuthPersistenceTestPool(t *testing.T) *pgxpool.Pool {
 	config.MaxConns = 8
 	config.MinConns = 0
 
-	pool, err := pgxpool.NewWithConfig(
-		context.Background(),
-		config,
-	)
+	pool, err := pgxpool.NewWithConfig(context.Background(), config)
 	if err != nil {
-		t.Fatalf(
-			"create PostgreSQL integration test pool: %v",
-			err,
-		)
+		t.Fatalf("create PostgreSQL integration test pool: %v", err)
 	}
 
-	t.Cleanup(func() {
-		pool.Close()
-	})
+	t.Cleanup(func() { pool.Close() })
 
 	ctx, cancel := context.WithTimeout(
 		context.Background(),
@@ -109,24 +85,13 @@ func openAuthPersistenceTestPool(t *testing.T) *pgxpool.Pool {
 	defer cancel()
 
 	if err := pool.Ping(ctx); err != nil {
-		t.Fatalf(
-			"ping PostgreSQL integration test database: %v",
-			err,
-		)
+		t.Fatalf("ping PostgreSQL integration test database: %v", err)
 	}
 
 	var connectedDatabase string
-
-	if err := pool.QueryRow(
-		ctx,
-		`SELECT current_database()`,
-	).Scan(&connectedDatabase); err != nil {
-		t.Fatalf(
-			"read connected PostgreSQL database name: %v",
-			err,
-		)
+	if err := pool.QueryRow(ctx, `SELECT current_database()`).Scan(&connectedDatabase); err != nil {
+		t.Fatalf("read connected PostgreSQL database name: %v", err)
 	}
-
 	if !strings.EqualFold(connectedDatabase, databaseName) {
 		t.Fatalf(
 			"connected database mismatch: configured=%q connected=%q",
@@ -135,12 +100,7 @@ func openAuthPersistenceTestPool(t *testing.T) *pgxpool.Pool {
 		)
 	}
 
-	assertAuthPersistenceTestSchema(
-		t,
-		ctx,
-		pool,
-	)
-
+	assertAuthPersistenceTestSchema(t, ctx, pool)
 	return pool
 }
 
@@ -149,34 +109,24 @@ func isAuthPersistenceTestLoopbackHost(host string) bool {
 	if strings.EqualFold(host, "localhost") {
 		return true
 	}
-
 	ip := net.ParseIP(host)
-
 	return ip != nil && ip.IsLoopback()
 }
 
 // authPersistenceTestContext returns a bounded context for test operations.
-//
 // The context is canceled automatically when the test finishes.
 func authPersistenceTestContext(t *testing.T) context.Context {
 	t.Helper()
-
 	ctx, cancel := context.WithTimeout(
 		context.Background(),
 		authPersistenceTestQueryTimeout,
 	)
-
 	t.Cleanup(cancel)
-
 	return ctx
 }
 
-// assertAuthPersistenceTestSchema verifies the required database tables.
-//
-// Schema creation and migrations are intentionally external operations.
-// Trigger behavior and lifecycle constraints will be verified by the
-// integration scenarios themselves.
-
+// assertAuthPersistenceTestSchema verifies required tables and the current
+// profile-photo cooldown migration. Migrations remain an external operation.
 func assertAuthPersistenceTestSchema(
 	t *testing.T,
 	ctx context.Context,
@@ -193,35 +143,30 @@ func assertAuthPersistenceTestSchema(
 		"public.user_experience_fixture_runs",
 		"public.user_experience_rewards",
 		"public.user_experience_notifications",
+		"public.user_profile_statistics",
+		"public.user_profile_season_statistics",
 	}
 
 	for _, table := range requiredTables {
 		var exists bool
-
-		err := pool.QueryRow(
+		if err := pool.QueryRow(
 			ctx,
 			`SELECT to_regclass($1) IS NOT NULL`,
 			table,
-		).Scan(&exists)
-
-		if err != nil {
-			t.Fatalf(
-				"check required integration test table %s: %v",
-				table,
-				err,
-			)
+		).Scan(&exists); err != nil {
+			t.Fatalf("check required integration test table %s: %v", table, err)
 		}
-
 		if !exists {
 			t.Fatalf(
-				"required table %s is missing; apply authentication migrations first",
+				"required table %s is missing; apply the database migrations first",
 				table,
 			)
 		}
 	}
-}
 
-
+	// Keep this migration assertion inside the helper. In the current main
+	// branch it was accidentally left after the function's closing brace,
+	// which made the Go package fail to parse before tests could start.
 	var photoCooldownColumnExists bool
 	if err := pool.QueryRow(
 		ctx,
@@ -245,19 +190,13 @@ func newAuthPersistenceTestUUID(t *testing.T) string {
 	t.Helper()
 
 	var value [16]byte
-
 	if _, err := rand.Read(value[:]); err != nil {
-		t.Fatalf(
-			"generate integration test UUID: %v",
-			err,
-		)
+		t.Fatalf("generate integration test UUID: %v", err)
 	}
-
 	value[6] = (value[6] & 0x0f) | 0x40
 	value[8] = (value[8] & 0x3f) | 0x80
 
 	encoded := hex.EncodeToString(value[:])
-
 	return fmt.Sprintf(
 		"%s-%s-%s-%s-%s",
 		encoded[0:8],
@@ -271,25 +210,17 @@ func newAuthPersistenceTestUUID(t *testing.T) string {
 // newAuthPersistenceTestUsername returns a unique lowercase username.
 func newAuthPersistenceTestUsername(t *testing.T) string {
 	t.Helper()
-
-	id := strings.ReplaceAll(
-		newAuthPersistenceTestUUID(t),
-		"-",
-		"",
-	)
-
+	id := strings.ReplaceAll(newAuthPersistenceTestUUID(t), "-", "")
 	return "it" + id[:16]
 }
 
 // registerAuthPersistenceCleanup registers cleanup for test-owned data.
-//
 // Call this after opening the pool so cleanup executes before pool.Close().
 func registerAuthPersistenceCleanup(
 	t *testing.T,
 	cleanup func(context.Context) error,
 ) {
 	t.Helper()
-
 	if cleanup == nil {
 		t.Fatal("integration test cleanup function is nil")
 	}
@@ -300,12 +231,8 @@ func registerAuthPersistenceCleanup(
 			authPersistenceTestCleanupTimeout,
 		)
 		defer cancel()
-
 		if err := cleanup(ctx); err != nil {
-			t.Errorf(
-				"clean up PostgreSQL integration test data: %v",
-				err,
-			)
+			t.Errorf("clean up PostgreSQL integration test data: %v", err)
 		}
 	})
 }

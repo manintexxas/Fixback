@@ -9,7 +9,7 @@ void main() {
     (name: 'light', theme: FixbackTheme.light),
     (name: 'dark', theme: FixbackTheme.dark),
   ]) {
-    testWidgets('Profile level badge uses primary tokens in ${appearance.name} mode', (
+    testWidgets('Profile level badge uses Level tokens in ${appearance.name} mode', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -31,16 +31,18 @@ void main() {
         const ValueKey('profile-level-badge'),
       );
       final badge = tester.widget<Container>(badgeFinder);
-      final context = tester.element(badgeFinder);
-      final scheme = Theme.of(context).colorScheme;
+      final brightness = appearance.theme.brightness;
 
       expect(
         (badge.decoration as BoxDecoration).color,
-        scheme.primaryContainer,
+        FixbackLevelBadgeTokens.backgroundColor(3, brightness),
       );
 
       final label = tester.widget<Text>(find.text('Level 3'));
-      expect(label.style?.color, scheme.onPrimaryContainer);
+      expect(
+        label.style?.color,
+        FixbackLevelBadgeTokens.foregroundColor(brightness),
+      );
     });
   }
 }

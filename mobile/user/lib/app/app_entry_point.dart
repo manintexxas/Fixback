@@ -6,11 +6,17 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/features/auth/application/auth_controller.dart';
 import 'package:user/app/shell/app_shell.dart';
 import 'package:user/features/auth/presentation/coordinator/auth_coordinator.dart';
+import 'package:user/features/profile/data/profile_photo_api.dart';
 
 class AppEntryPoint extends StatefulWidget {
-  const AppEntryPoint({required this.controller, super.key});
+  const AppEntryPoint({
+    required this.controller,
+    this.profilePhotoApi,
+    super.key,
+  });
 
   final AuthController controller;
+  final ProfilePhotoApi? profilePhotoApi;
 
   @override
   State<AppEntryPoint> createState() => _AppEntryPointState();
@@ -24,7 +30,6 @@ class _AppEntryPointState extends State<AppEntryPoint> {
   @override
   void initState() {
     super.initState();
-
     unawaited(widget.controller.restoreSession());
   }
 
@@ -87,6 +92,7 @@ class _AppEntryPointState extends State<AppEntryPoint> {
           onLogoutTap: _confirmAndLogout,
           loadCurrentAccount: widget.controller.loadCurrentAccount,
           loadExperienceSnapshot: widget.controller.loadExperienceSnapshot,
+          changeProfilePhoto: widget.profilePhotoApi?.changePhoto,
         );
 
       case AuthStatus.unavailable:

@@ -6,6 +6,7 @@ import 'core/config/app_config.dart';
 import 'core/network/api_client.dart';
 import 'features/auth/application/auth_controller.dart';
 import 'features/auth/data/auth_repository.dart';
+import 'features/profile/data/profile_photo_api.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,7 +21,17 @@ void main() {
     secureStorage: FlutterSecureStorage(),
   );
 
+  final profilePhotoApi = ProfilePhotoApi(
+    apiClient: apiClient,
+    accessTokenProvider: authRepository.currentAccessToken,
+  );
+
   final authController = AuthController(repository: authRepository);
 
-  runApp(FixbackApp(authController: authController));
+  runApp(
+    FixbackApp(
+      authController: authController,
+      profilePhotoApi: profilePhotoApi,
+    ),
+  );
 }

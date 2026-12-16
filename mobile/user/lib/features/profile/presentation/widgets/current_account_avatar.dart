@@ -1,0 +1,800 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:ui' show FontFeature;
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:fixback_tokens/fixback_tokens.dart';
+
+import 'package:user/app/shell/widgets/app_user_avatar.dart';
+import 'package:user/core/network/api_exception.dart';
+import 'package:user/features/auth/presentation/shared/widgets/auth_anchored_dialog.dart';
+import 'package:user/features/auth/presentation/shared/widgets/auth_floating_notification.dart';
+import 'package:user/features/auth/presentation/shared/widgets/auth_icon_action_button.dart';
+import 'package:user/features/profile/data/profile_photo_store.dart';
+import 'package:user/features/profile/presentation/models/profile_photo_cooldown.dart';
+
+class CurrentAccountAvatar extends StatefulWidget {
+  const CurrentAccountAvatar({
+    required this.userID,
+    required this.username,
+    required this.cooldown,
+    required this.refreshCooldown,
+    required this.changePhoto,
+    required this.isActive,
+    this.onCooldownChanged,
+    super.key,
+  });
+
+  final String userID;
+  final String username;
+  final ProfilePhotoCooldown cooldown;
+  final Future<ProfilePhotoCooldown> Function() refreshCooldown;
+  final Future<ProfilePhotoChangeResult> Function() changePhoto;
+  final bool isActive;
+  final ValueChanged<ProfilePhotoCooldown>? onCooldownChanged;
+
+  @override
+  State<CurrentAccountAvatar> createState() => _CurrentAccountAvatarState();
+}
+
+class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
+  static const double _avatarSize = 76;
+
+  final GlobalKey _avatarAnchorKey = GlobalKey();
+  final ImagePicker _imagePicker = ImagePicker();
+  final ProfilePhotoStore _photoStore = ProfilePhotoStore.instance;
+
+  late ProfilePhotoCooldown _cooldown;
+  bool _isWorking = false;
+  bool _isRecoveringLostPhoto = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _cooldown = widget.cooldown;
+    unawaited(_loadPhotoSafely());
+    if (widget.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_recoverLostProfilePhoto());
+      });
+    }
+  }
+
+
+  Future<void> _loadPhotoSafely() async {
+    try {
+      await _photoStore.loadPhoto(widget.userID);
+    } catch (_) {
+      // A local-storage read failure falls back to the account initials.
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant CurrentAccountAvatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.userID != widget.userID) {
+      unawaited(_loadPhotoSafely());
+    }
+
+    if (!oldWidget.isActive && widget.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_recoverLostProfilePhoto());
+      });
+    }
+
+    if (oldWidget.cooldown != widget.cooldown) {
+      _cooldown = widget.cooldown;
+    }
+  }
+
+  Future<void> _handleTap() async {
+    if (_isWorking) return;
+
+    setState(() => _isWorking = true);
+    File? stagedPhoto;
+    try {
+      // Refresh only when the cached state says a cooldown is active. This
+      // handles an open app that remains running past the 14-day deadline.
+      if (!_cooldown.canChange) {
+        _cooldown = await widget.refreshCooldown();
+        widget.onCooldownChanged?.call(_cooldown);
+        if (!mounted) return;
+        if (!_cooldown.canChange) {
+          await _showCooldownDialog(_cooldown);
+          return;
+        }
+      }
+
+      final source = await _choosePhotoSource();
+      if (!mounted || source == null) return;
+
+      // Persist an intent marker before opening the external camera/gallery.
+      // If Android kills MainActivity, the marker scopes retrieveLostData to
+      // this Profile flow instead of consuming a result from another feature.
+      await _photoStore.markPickerRequest(widget.userID);
+      XFile? selectedPhoto;
+      try {
+        selectedPhoto = await _imagePicker.pickImage(
+          source: source,
+          maxWidth: 1600,
+          maxHeight: 1600,
+          imageQuality: 90,
+        );
+      } finally {
+        await _photoStore.clearPickerRequest(widget.userID);
+      }
+      if (!mounted || selectedPhoto == null) return;
+
+      stagedPhoto = await _photoStore.stagePhoto(
+        widget.userID,
+        selectedPhoto.path,
+      );
+      final confirmed = await _showPhotoConfirmation(stagedPhoto);
+      if (!mounted || confirmed != true) return;
+
+      await _saveStagedPhoto(stagedPhoto);
+      stagedPhoto = null;
+    } on ApiException catch (error) {
+      if (mounted) {
+        _showNotification(
+          title: 'Profile photo unavailable',
+          message: _messageForApiError(error),
+          tone: AuthNotificationTone.error,
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        _showNotification(
+          title: 'Profile photo unavailable',
+          message: 'We could not open or save that photo. Please try again.',
+          tone: AuthNotificationTone.error,
+        );
+      }
+    } finally {
+      if (stagedPhoto != null) {
+        try {
+          await _photoStore.discardStagedPhoto(widget.userID);
+        } catch (_) {
+          // Keep a cleanup failure from masking the selection result.
+        }
+      }
+      if (mounted) setState(() => _isWorking = false);
+    }
+  }
+
+  Future<void> _recoverLostProfilePhoto() async {
+    if (_isWorking || _isRecoveringLostPhoto) return;
+    _isRecoveringLostPhoto = true;
+    setState(() => _isWorking = true);
+
+    File? stagedPhoto;
+    try {
+      if (!await _photoStore.hasPendingPickerRequest(widget.userID)) return;
+
+      final lostData = await _imagePicker.retrieveLostData();
+      await _photoStore.clearPickerRequest(widget.userID);
+      if (lostData.isEmpty) return;
+
+      final files = lostData.files;
+      if (files == null || files.isEmpty) {
+        if (lostData.exception != null && mounted) {
+          _showNotification(
+            title: 'Photo selection interrupted',
+            message: 'Open Profile and choose your photo again.',
+            tone: AuthNotificationTone.warning,
+          );
+        }
+        return;
+      }
+
+      stagedPhoto = await _photoStore.stagePhoto(
+        widget.userID,
+        files.first.path,
+      );
+      if (!mounted) return;
+
+      final confirmed = await _showPhotoConfirmation(stagedPhoto);
+      if (!mounted || confirmed != true) return;
+
+      await _saveStagedPhoto(stagedPhoto);
+      stagedPhoto = null;
+    } catch (_) {
+      if (mounted) {
+        _showNotification(
+          title: 'Photo selection interrupted',
+          message: 'Open Profile and choose your photo again.',
+          tone: AuthNotificationTone.warning,
+        );
+      }
+    } finally {
+      if (stagedPhoto != null) {
+        try {
+          await _photoStore.discardStagedPhoto(widget.userID);
+        } catch (_) {
+          // Ignore a secondary cleanup error.
+        }
+      }
+      _isRecoveringLostPhoto = false;
+      if (mounted) setState(() => _isWorking = false);
+    }
+  }
+
+  String _messageForApiError(ApiException error) {
+    switch (error.code) {
+      case 'request_timeout':
+        return 'The request timed out. Your current photo has not been changed.';
+      case 'network_unavailable':
+        return 'Check your connection and try again. Your current photo is unchanged.';
+      case 'unauthorized':
+        return 'Your session is no longer available. Sign in again to continue.';
+      case 'profile_photo_change_unavailable':
+        return 'The photo change could not be confirmed. Please try again.';
+      default:
+        return 'We could not save your profile photo. Please try again.';
+    }
+  }
+
+  Future<ImageSource?> _choosePhotoSource() async {
+    final platform = Theme.of(context).platform;
+
+    if (platform == TargetPlatform.iOS || platform == TargetPlatform.macOS) {
+      return showCupertinoModalPopup<ImageSource>(
+        context: context,
+        builder: (dialogContext) => CupertinoActionSheet(
+          title: const Text('Profile Photo'),
+          message: const Text('Choose where to get your photo.'),
+          actions: [
+            CupertinoActionSheetAction(
+              onPressed: () => Navigator.of(dialogContext).pop(ImageSource.camera),
+              child: const Text('Take Photo'),
+            ),
+            CupertinoActionSheetAction(
+              onPressed: () => Navigator.of(dialogContext).pop(ImageSource.gallery),
+              child: const Text('Upload Photo'),
+            ),
+          ],
+          cancelButton: CupertinoActionSheetAction(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+        ),
+      );
+    }
+
+    return showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('Take Photo'),
+                onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Upload Photo'),
+                onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
+              ),
+              const SizedBox(height: FixbackSizes.space2),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  FixbackSizes.space4,
+                  0,
+                  FixbackSizes.space4,
+                  FixbackSizes.space3,
+                ),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 44,
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(sheetContext).pop(),
+                    child: const Text('CANCEL'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<bool?> _showPhotoConfirmation(File photo) {
+    return showAuthAnchoredDialog<bool>(
+      context: context,
+      cardAnchorKey: _avatarAnchorKey,
+      builder: (dialogContext) {
+        final colors = FixbackColors.of(dialogContext);
+        final theme = Theme.of(dialogContext);
+
+        return AuthAnchoredDialog(
+          icon: Icons.photo_camera_back_outlined,
+          foregroundColor: colors.info,
+          iconBackground: colors.infoContainer,
+          title: 'Use This Photo?',
+          description:
+              'This will become your profile photo on this device. '
+              'You can change it again after 14 days.',
+          headerAction: AuthIconActionButton(
+            icon: Icons.close_rounded,
+            tooltip: 'Close photo confirmation',
+            semanticLabel: 'Close photo confirmation',
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+          ),
+          extra: ClipRRect(
+            borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+            child: SizedBox(
+              width: double.infinity,
+              height: 188,
+              child: Image.file(
+                photo,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) => ColoredBox(
+                  color: colors.surfaceContainer,
+                  child: Icon(
+                    Icons.broken_image_outlined,
+                    color: colors.textSecondary,
+                    size: 36,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          actions: Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 44,
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(false),
+                    child: const Text('CANCEL'),
+                  ),
+                ),
+              ),
+              const SizedBox(width: FixbackSizes.space2),
+              Expanded(
+                child: SizedBox(
+                  height: 44,
+                  child: FilledButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(true),
+                    child: Text(
+                      'SAVE PHOTO',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: theme.colorScheme.onPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showCooldownDialog(ProfilePhotoCooldown cooldown) async {
+    final deadline = cooldown.nextAvailableAt;
+    final colors = FixbackColors.of(context);
+
+    await showAuthAnchoredDialog<void>(
+      context: context,
+      cardAnchorKey: _avatarAnchorKey,
+      builder: (dialogContext) {
+        final localDeadline = deadline?.toLocal();
+        final dateText = localDeadline == null
+            ? 'Your profile photo is available to change now.'
+            : '${MaterialLocalizations.of(dialogContext).formatMediumDate(localDeadline)} '
+                  'at ${MaterialLocalizations.of(dialogContext).formatTimeOfDay(TimeOfDay.fromDateTime(localDeadline))}.';
+
+        return AuthAnchoredDialog(
+          icon: Icons.lock_clock_rounded,
+          foregroundColor: colors.warning,
+          iconBackground: colors.warningContainer,
+          title: 'Profile Photo On Cooldown',
+          description:
+              'You can change your profile photo once every 14 days. '
+              'Your next available change is $dateText',
+          headerAction: AuthIconActionButton(
+            icon: Icons.close_rounded,
+            tooltip: 'Close cooldown information',
+            semanticLabel: 'Close cooldown information',
+            onPressed: () => Navigator.of(dialogContext).pop(),
+          ),
+          extra: deadline == null
+              ? const SizedBox.shrink()
+              : ProfilePhotoCooldownCountdown(cooldown: cooldown),
+          actions: SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('GOT IT'),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _saveStagedPhoto(File stagedPhoto) async {
+    var serverAccepted = false;
+    try {
+      // The local image has already been staged before the server consumes
+      // the 14-day window. No image bytes or local path are sent to the API.
+      final result = await widget.changePhoto();
+      if (!result.changed) {
+        await _photoStore.discardStagedPhoto(widget.userID);
+        if (!mounted) return;
+        _cooldown = result.cooldown;
+        widget.onCooldownChanged?.call(_cooldown);
+        await _showCooldownDialog(result.cooldown);
+        return;
+      }
+
+      // Complete local activation even if the Profile page is disposed while
+      // the server request is in flight.
+      serverAccepted = true;
+      try {
+        await _photoStore.activateStagedPhoto(widget.userID);
+      } on FileSystemException {
+        // The server accepted the change. Keep the staged image available in
+        // the current session instead of reverting to the previous photo.
+        _photoStore.publishPhoto(widget.userID, stagedPhoto);
+      }
+
+      if (!mounted) return;
+      _cooldown = result.cooldown;
+      widget.onCooldownChanged?.call(_cooldown);
+      _showNotification(
+        title: 'Profile Photo Updated',
+        message: 'Your profile photo has been changed on this device.',
+        tone: AuthNotificationTone.success,
+      );
+    } catch (_) {
+      if (!serverAccepted) {
+        try {
+          await _photoStore.discardStagedPhoto(widget.userID);
+        } catch (_) {
+          // A failed cleanup must not mask the original change failure.
+        }
+      }
+      rethrow;
+    }
+  }
+
+  void _showNotification({
+    required String title,
+    required String message,
+    required AuthNotificationTone tone,
+  }) {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 4),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          padding: EdgeInsets.zero,
+          content: AuthFloatingNotification(
+            data: AuthNotificationData(
+              title: title,
+              message: message,
+              tone: tone,
+            ),
+            visible: true,
+            onDismiss: messenger.hideCurrentSnackBar,
+          ),
+        ),
+      );
+  }
+
+  String _initials() {
+    final value = widget.username.trim().replaceFirst(RegExp(r'^@'), '');
+    if (value.isEmpty) return '?';
+    final parts = value.split(RegExp(r'[._\s-]+'));
+    if (parts.length > 1 && parts[1].isNotEmpty) {
+      return '${parts.first[0]}${parts[1][0]}'.toUpperCase();
+    }
+    return parts.first[0].toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = FixbackColors.of(context);
+    final theme = Theme.of(context);
+    final photo = _photoStore.listenableFor(widget.userID);
+
+    return ValueListenableBuilder<File?>(
+      valueListenable: photo,
+      builder: (context, file, child) {
+        return SizedBox(
+          key: _avatarAnchorKey,
+          width: _avatarSize,
+          height: _avatarSize,
+          child: Semantics(
+            button: true,
+            label: 'Change profile photo',
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: _isWorking ? null : _handleTap,
+                borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    AppUserAvatar(
+                      size: _avatarSize,
+                      backgroundColor: colors.surfaceContainer,
+                      child: file == null
+                          ? Text(
+                              _initials(),
+                              style: theme.textTheme.headlineMedium?.copyWith(
+                                color: theme.colorScheme.onSurface,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            )
+                          : Image.file(
+                              file,
+                              width: _avatarSize,
+                              height: _avatarSize,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) =>
+                                  Center(
+                                child: Text(
+                                  _initials(),
+                                  style: theme.textTheme.headlineMedium
+                                      ?.copyWith(
+                                    color: theme.colorScheme.onSurface,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                    ),
+                    Positioned(
+                      right: -4,
+                      bottom: -4,
+                      child: Container(
+                        width: 27,
+                        height: 27,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surface,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: colors.borderSubtle),
+                        ),
+                        child: _isWorking
+                            ? const SizedBox(
+                                width: 13,
+                                height: 13,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.8,
+                                ),
+                              )
+                            : Icon(
+                                Icons.photo_camera_outlined,
+                                size: 15,
+                                color: colors.textSecondary,
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class ProfilePhotoCooldownCountdown extends StatefulWidget {
+  const ProfilePhotoCooldownCountdown({
+    required this.cooldown,
+    super.key,
+  });
+
+  final ProfilePhotoCooldown cooldown;
+
+  @override
+  State<ProfilePhotoCooldownCountdown> createState() =>
+      _ProfilePhotoCooldownCountdownState();
+}
+
+class _ProfilePhotoCooldownCountdownState
+    extends State<ProfilePhotoCooldownCountdown> {
+  Timer? _timer;
+  late Stopwatch _elapsedSinceSync;
+
+  int _remainingMinutes = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _elapsedSinceSync = Stopwatch()..start();
+    _updateRemaining();
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (!mounted) return;
+      setState(_updateRemaining);
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant ProfilePhotoCooldownCountdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.cooldown.serverNow != widget.cooldown.serverNow ||
+        oldWidget.cooldown.nextAvailableAt != widget.cooldown.nextAvailableAt) {
+      _elapsedSinceSync
+        ..reset()
+        ..start();
+      _updateRemaining();
+    }
+  }
+
+  void _updateRemaining() {
+    final deadline = widget.cooldown.nextAvailableAt;
+    if (deadline == null) {
+      _remainingMinutes = 0;
+      return;
+    }
+
+    // Continue from the server's timestamp instead of trusting the device's
+    // wall-clock date. Local time is used only to measure elapsed duration.
+    final elapsed = _elapsedSinceSync.elapsed;
+    final estimatedServerNow = widget.cooldown.serverNow.add(elapsed);
+    final remaining = deadline.difference(estimatedServerNow);
+    _remainingMinutes = remaining <= Duration.zero
+        ? 0
+        : (remaining.inSeconds / 60).ceil();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = FixbackColors.of(context);
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
+
+    if (_remainingMinutes <= 0) {
+      return Text(
+        'Available now',
+        style: theme.textTheme.labelLarge?.copyWith(
+          color: colors.success,
+          fontWeight: FontWeight.w700,
+        ),
+      );
+    }
+
+    final days = _remainingMinutes ~/ (24 * 60);
+    final hours = (_remainingMinutes % (24 * 60)) ~/ 60;
+    final minutes = _remainingMinutes % 60;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: FixbackSizes.space3,
+        vertical: FixbackSizes.space3,
+      ),
+      decoration: BoxDecoration(
+        color: colors.warningContainer,
+        borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'TIME REMAINING',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: colors.warning,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.35,
+            ),
+          ),
+          const SizedBox(height: FixbackSizes.space2),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _RollingTimeUnit(
+                value: days,
+                suffix: 'd',
+                duration: disableAnimations
+                    ? Duration.zero
+                    : const Duration(milliseconds: 180),
+              ),
+              const SizedBox(width: FixbackSizes.space3),
+              _RollingTimeUnit(
+                value: hours,
+                suffix: 'h',
+                duration: disableAnimations
+                    ? Duration.zero
+                    : const Duration(milliseconds: 180),
+              ),
+              const SizedBox(width: FixbackSizes.space3),
+              _RollingTimeUnit(
+                value: minutes,
+                suffix: 'm',
+                duration: disableAnimations
+                    ? Duration.zero
+                    : const Duration(milliseconds: 180),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _RollingTimeUnit extends StatelessWidget {
+  const _RollingTimeUnit({
+    required this.value,
+    required this.suffix,
+    required this.duration,
+  });
+
+  final int value;
+  final String suffix;
+  final Duration duration;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final textStyle = theme.textTheme.titleMedium?.copyWith(
+      fontWeight: FontWeight.w800,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final display = value.toString().padLeft(2, '0');
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AnimatedSwitcher(
+          duration: duration,
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) => ClipRect(
+            child: FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.5),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            ),
+          ),
+          child: Text(
+            display,
+            key: ValueKey(display),
+            style: textStyle,
+          ),
+        ),
+        const SizedBox(width: 3),
+        Text(suffix, style: theme.textTheme.labelMedium),
+      ],
+    );
+  }
+}

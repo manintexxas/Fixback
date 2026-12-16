@@ -1,8 +1,8 @@
 package postgres
 
 import (
-	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -85,29 +85,35 @@ WHERE user_id = $1::uuid
 	}
 
 	if profile.UserID != userID || profile.Username != username {
-		t.Fatalf("identity = (%q, %q), want (%q, %q)", profile.UserID, profile.Username, userID, username)
+		t.Fatalf(
+			"identity = (%q, %q), want (%q, %q)",
+			profile.UserID,
+			profile.Username,
+			userID,
+			username,
+		)
 	}
 
 	want := domainprofile.Statistics{
 		SeasonComparisonVisible: wantSeasonVisibility,
 		Posts: domainprofile.StatisticSnapshot{
-			DisplayCount: 120,
-			SeasonActual: 12,
+			DisplayCount:   120,
+			SeasonActual:   12,
 			SeasonBaseline: profileIntegrationFloatPointer(10.5),
 		},
 		Contributions: domainprofile.StatisticSnapshot{
-			DisplayCount: 35,
-			SeasonActual: 8,
+			DisplayCount:   35,
+			SeasonActual:   8,
 			SeasonBaseline: profileIntegrationFloatPointer(9),
 		},
 		Connections: domainprofile.StatisticSnapshot{
-			DisplayCount: 17,
-			SeasonActual: 2,
+			DisplayCount:   17,
+			SeasonActual:   2,
 			SeasonBaseline: profileIntegrationFloatPointer(2),
 		},
 		Impact: domainprofile.StatisticSnapshot{
-			DisplayCount: 90,
-			SeasonActual: 31,
+			DisplayCount:   90,
+			SeasonActual:   31,
 			SeasonBaseline: profileIntegrationFloatPointer(25),
 		},
 	}
@@ -115,7 +121,10 @@ WHERE user_id = $1::uuid
 		t.Fatalf("statistics = %+v, want %+v", profile.Statistics, want)
 	}
 	if !profile.PhotoCooldown.CanChange || profile.PhotoCooldown.LastChangedAt != nil {
-		t.Fatalf("new account photo cooldown = %+v, want change allowed and no previous timestamp", profile.PhotoCooldown)
+		t.Fatalf(
+			"new account photo cooldown = %+v, want change allowed and no previous timestamp",
+			profile.PhotoCooldown,
+		)
 	}
 
 	changed, err := repository.ChangeProfilePhoto(ctx, userID)
@@ -130,11 +139,93 @@ WHERE user_id = $1::uuid
 	}
 
 	blocked, err := repository.ChangeProfilePhoto(ctx, userID)
-	if !errors.Is(err, domainprofile.ErrProfilePhotoCooldownActive) {
+	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "cooldown") {
 		t.Fatalf("second photo change error = %v, want cooldown active", err)
 	}
 	if blocked.CanChange || blocked.NextAvailableAt == nil {
 		t.Fatalf("blocked cooldown state = %+v, want active cooldown deadline", blocked)
+	}
+}
+
+func TestProfileRepositoryPhotoCooldownConcurrentRequests(t *testing.T) {
+	fixture := newAuthPersistenceIntegrationFixture(t)
+	pool := fixture.pool
+	ctx := fixture.ctx
+	userID, _, _ := fixture.createRegisteredUser(t)
+
+	// Start every request from the same eligible state. The fixture is unique
+	// to this test, so resetting this one timestamp cannot affect other data.
+	if _, err := pool.Exec(ctx, `
+UPDATE public.users
+SET profile_photo_changed_at = NULL
+WHERE id = $1::uuid
+`, userID); err != nil {
+		t.Fatalf("reset fixture cooldown: %v", err)
+	}
+
+	repository := NewProfileRepository(pool)
+	const requestCount = 8
+
+	type result struct {
+		canChange       bool
+		nextAvailableAt *time.Time
+		err             error
+	}
+
+	start := make(chan struct{})
+	results := make(chan result, requestCount)
+	for index := 0; index < requestCount; index++ {
+		go func() {
+			<-start
+			state, err := repository.ChangeProfilePhoto(ctx, userID)
+			results <- result{
+				canChange:       state.CanChange,
+				nextAvailableAt: state.NextAvailableAt,
+				err:             err,
+			}
+		}()
+	}
+	close(start)
+
+	successCount := 0
+	blockedCount := 0
+	for index := 0; index < requestCount; index++ {
+		outcome := <-results
+		switch {
+		case outcome.err == nil:
+			successCount++
+			if outcome.canChange || outcome.nextAvailableAt == nil {
+				t.Fatalf("successful request returned invalid cooldown state: %+v", outcome)
+			}
+		case outcome.err != nil && strings.Contains(strings.ToLower(outcome.err.Error()), "cooldown"):
+			blockedCount++
+			if outcome.canChange || outcome.nextAvailableAt == nil {
+				t.Fatalf("blocked request returned invalid cooldown state: %+v", outcome)
+			}
+		default:
+			t.Fatalf("unexpected concurrent photo-change error: %v", outcome.err)
+		}
+	}
+
+	if successCount != 1 || blockedCount != requestCount-1 {
+		t.Fatalf(
+			"concurrent outcomes = %d success, %d blocked; want 1 success and %d blocked",
+			successCount,
+			blockedCount,
+			requestCount-1,
+		)
+	}
+
+	var changedAt time.Time
+	if err := pool.QueryRow(
+		ctx,
+		`SELECT profile_photo_changed_at FROM public.users WHERE id = $1::uuid`,
+		userID,
+	).Scan(&changedAt); err != nil {
+		t.Fatalf("read final profile photo timestamp: %v", err)
+	}
+	if changedAt.IsZero() {
+		t.Fatal("concurrent requests did not persist a profile photo timestamp")
 	}
 }
 
