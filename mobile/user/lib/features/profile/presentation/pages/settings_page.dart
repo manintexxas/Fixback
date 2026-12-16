@@ -333,14 +333,22 @@ class _SettingsPageState extends State<SettingsPage>
                     label: 'Choose Username',
                     placeholder: 'Enter new username',
                     helperText: helper,
-                    helperColor: validationError || serverError
+                    helperColor: validationError ||
+                            serverError ||
+                            (normalized.isNotEmpty &&
+                                (!AuthValidators.isUsernameLengthValid(normalized) ||
+                                    normalized == widget.currentUsername.toLowerCase()))
                         ? theme.colorScheme.error
                         : normalized.isNotEmpty &&
                                 AuthValidators.isUsernameLengthValid(normalized) &&
                                 normalized != widget.currentUsername.toLowerCase()
                             ? colors.success
                             : colors.textSecondary,
-                    semanticBorderColor: validationError || serverError
+                    semanticBorderColor: validationError ||
+                            serverError ||
+                            (normalized.isNotEmpty &&
+                                (!AuthValidators.isUsernameLengthValid(normalized) ||
+                                    normalized == widget.currentUsername.toLowerCase()))
                         ? theme.colorScheme.error
                         : normalized.isNotEmpty &&
                                 AuthValidators.isUsernameLengthValid(normalized) &&
@@ -485,11 +493,11 @@ class _SettingsPageState extends State<SettingsPage>
                 label: label,
                 placeholder: hint,
                 helperText: helper,
-                helperColor: helper != null &&
-                        helper.toLowerCase().contains('match') &&
-                        !valid
-                    ? theme.colorScheme.error
-                    : null,
+                helperColor: helper == null || controller.text.isEmpty
+                    ? null
+                    : valid
+                        ? colors.success
+                        : theme.colorScheme.error,
                 semanticBorderColor: showSemanticState && controller.text.isNotEmpty
                     ? valid
                         ? colors.success
@@ -777,6 +785,7 @@ class _SettingsPageState extends State<SettingsPage>
     String provinceQuery = '';
     String regencyQuery = '';
     bool loadingRegencies = false;
+    bool regencyLoadFailed = false;
     bool isSaving = false;
     bool isSuccess = false;
 
@@ -837,6 +846,7 @@ class _SettingsPageState extends State<SettingsPage>
                       selectedRegency = null;
                       regencies = const [];
                       loadingRegencies = true;
+                      regencyLoadFailed = false;
                       regencyQuery = '';
                     });
                     try {
@@ -846,10 +856,14 @@ class _SettingsPageState extends State<SettingsPage>
                       setDialogState(() {
                         regencies = loaded;
                         loadingRegencies = false;
+                        regencyLoadFailed = false;
                       });
                     } catch (_) {
                       if (!dialogContext.mounted) return;
-                      setDialogState(() => loadingRegencies = false);
+                      setDialogState(() {
+                        loadingRegencies = false;
+                        regencyLoadFailed = true;
+                      });
                     }
                   },
                   helperText: provinceQuery.trim().isNotEmpty &&
@@ -895,15 +909,18 @@ class _SettingsPageState extends State<SettingsPage>
                     }),
                     helperText: selectedProvince == null
                         ? 'Select a province first.'
-                        : regencyQuery.trim().isNotEmpty &&
+                        : regencyLoadFailed
+                            ? 'City / regency list could not be loaded. Select the province again.'
+                            : regencyQuery.trim().isNotEmpty &&
                                 selectedRegency == null &&
                                 !regencies.any((item) => item.name.toLowerCase().contains(regencyQuery.trim().toLowerCase()))
                             ? 'City / regency not found.'
                             : 'Select a city or regency from the list.',
-                    helperColor: selectedProvince != null &&
+                    helperColor: regencyLoadFailed ||
+                            (selectedProvince != null &&
                             regencyQuery.trim().isNotEmpty &&
                             selectedRegency == null &&
-                            !regencies.any((item) => item.name.toLowerCase().contains(regencyQuery.trim().toLowerCase()))
+                            !regencies.any((item) => item.name.toLowerCase().contains(regencyQuery.trim().toLowerCase())))
                         ? theme.colorScheme.error
                         : null,
                   ),

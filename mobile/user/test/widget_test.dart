@@ -472,6 +472,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(logoutButton);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('LOG OUT').last);
+    await tester.pumpAndSettle();
 
     expect(find.text('Authenticated Profile'), findsOneWidget);
     expect(find.text('Settings'), findsNothing);
