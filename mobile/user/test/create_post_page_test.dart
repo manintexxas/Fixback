@@ -24,7 +24,7 @@ void main() {
     expect(find.text('Create Post'), findsOneWidget);
     expect(find.byKey(const ValueKey('create-post-caption-input')), findsOneWidget);
     expect(find.byKey(const ValueKey('create-post-add-photo-button')), findsOneWidget);
-    expect(find.text('Post publishing is not connected yet.'), findsOneWidget);
+    expect(find.textContaining('Post publishing is not connected yet.'), findsOneWidget);
 
     final publishButton = find.byKey(
       const ValueKey('create-post-publish-button'),
