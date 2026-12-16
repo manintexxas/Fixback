@@ -231,14 +231,14 @@ class _ProfileStatisticsRow extends StatelessWidget {
       ),
       _StatisticDefinition(
         icon: Icons.volunteer_activism_outlined,
-        label: 'Contributions',
+        label: 'Contrib.',
         color: fixback.success,
         snapshot: statistics.contributions,
       ),
       _StatisticDefinition(
-        icon: Icons.groups_outlined,
+        icon: Icons.groups_rounded,
         label: 'Connections',
-        color: theme.colorScheme.secondary,
+        color: theme.colorScheme.primary,
         snapshot: statistics.connections,
       ),
       _StatisticDefinition(
@@ -249,35 +249,20 @@ class _ProfileStatisticsRow extends StatelessWidget {
       ),
     ];
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        const gap = FixbackSizes.space3;
-        final cardWidth = (constraints.maxWidth * 0.46)
-            .clamp(164.0, 196.0)
-            .toDouble();
-        const cardHeight = 136.0;
-
-        return SizedBox(
-          height: cardHeight,
-          child: SingleChildScrollView(
-            key: const ValueKey('profile-statistics-list'),
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (var index = 0; index < items.length; index++) ...[
-                  SizedBox(
-                    width: cardWidth,
-                    height: cardHeight,
-                    child: _ProfileStatisticCard(definition: items[index]),
-                  ),
-                  if (index < items.length - 1)
-                    const SizedBox(width: gap),
-                ],
-              ],
+    return SizedBox(
+      key: const ValueKey('profile-statistics-list'),
+      height: 112,
+      child: Row(
+        children: [
+          for (var index = 0; index < items.length; index++) ...[
+            Expanded(
+              child: _ProfileStatisticCard(definition: items[index]),
             ),
-          ),
-        );
-      },
+            if (index < items.length - 1)
+              const SizedBox(width: FixbackSizes.space1),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -325,66 +310,86 @@ class _ProfileStatisticCard extends StatelessWidget {
       key: ValueKey<String>(
         'profile-stat-' + definition.label.toLowerCase(),
       ),
-      padding: const EdgeInsets.all(FixbackSizes.space3),
+      padding: const EdgeInsets.symmetric(
+        horizontal: FixbackSizes.space1,
+        vertical: FixbackSizes.space2,
+      ),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(FixbackSizes.cardRadius),
+        borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
         border: Border.all(color: fixback.borderSubtle),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                width: 32,
-                height: 32,
+                width: 25,
+                height: 25,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: definition.color.withValues(alpha: 0.10),
+                  color: definition.color.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(
-                    FixbackSizes.radiusMedium,
+                    FixbackSizes.radiusSmall,
                   ),
                 ),
                 child: Icon(
                   definition.icon,
-                  size: 19,
+                  size: 18,
                   color: definition.color,
                 ),
               ),
-              const Spacer(),
-              Icon(trendIcon, size: 14, color: trendColor),
               const SizedBox(width: FixbackSizes.space1),
               Flexible(
-                child: Text(
-                  definition.snapshot.indicatorLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: trendColor,
-                    fontWeight: FontWeight.w700,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(trendIcon, size: 11, color: trendColor),
+                      const SizedBox(width: 1),
+                      Text(
+                        definition.snapshot.indicatorLabel,
+                        maxLines: 1,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: trendColor,
+                          fontSize: 8,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ],
           ),
-          const Spacer(),
-          Text(
-            definition.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: fixback.textSecondary,
-              fontWeight: FontWeight.w600,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              definition.snapshot.totalCount?.toString() ?? '—',
+              maxLines: 1,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                height: 1,
+              ),
             ),
           ),
-          const SizedBox(height: FixbackSizes.space1),
-          Text(
-            definition.snapshot.totalCount?.toString() ?? '—',
-            maxLines: 1,
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: FontWeight.w700,
-              height: 1.05,
+          SizedBox(
+            width: double.infinity,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                definition.label,
+                maxLines: 1,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: fixback.textSecondary,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ),
         ],
