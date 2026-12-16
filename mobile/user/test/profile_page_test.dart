@@ -70,10 +70,20 @@ void main() {
 
     final firstRect = tester.getRect(cards[0]);
     for (var index = 1; index < cards.length; index++) {
+      final previousRect = tester.getRect(cards[index - 1]);
       final currentRect = tester.getRect(cards[index]);
       expect(currentRect.top, firstRect.top);
-      expect(currentRect.left, greaterThan(tester.getRect(cards[index - 1]).left));
+      expect(
+        currentRect.left - previousRect.right,
+        FixbackSizes.space2,
+      );
     }
+
+    final postsLabel = tester.getTopLeft(find.text('Posts'));
+    final postsCount = tester.getTopLeft(find.text('12'));
+    final postsRect = tester.getRect(cards[0]);
+    expect(postsLabel.dx, postsRect.left + FixbackSizes.space2);
+    expect(postsCount.dx, postsLabel.dx);
 
     expect(find.text('20%'), findsOneWidget);
     expect(find.text('11%'), findsOneWidget);
