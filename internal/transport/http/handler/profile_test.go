@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	domainprofile "FB/internal/domain/profile"
 	"FB/internal/domain/identity"
 	"FB/internal/platform/security/token"
 	httpmiddleware "FB/internal/transport/http/middleware"
@@ -19,12 +20,12 @@ import (
 const profileTestUserID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 
 type profileReaderStub struct {
-	account identity.User
+	account domainprofile.CurrentProfile
 	err     error
 	userID  string
 }
 
-func (s *profileReaderStub) FindActiveByID(_ context.Context, userID string) (identity.User, error) {
+func (s *profileReaderStub) FindActiveProfileByID(_ context.Context, userID string) (domainprofile.CurrentProfile, error) {
 	s.userID = userID
 	return s.account, s.err
 }
@@ -57,10 +58,15 @@ func newProfileTestRouter(
 
 func TestProfileCurrentAccountReturnsAuthenticatedAccount(t *testing.T) {
 	reader := &profileReaderStub{
-		account: identity.User{
-			ID:       profileTestUserID,
+		account: domainprofile.CurrentProfile{
+			UserID:   profileTestUserID,
 			Username: "endruw",
-			Status:   identity.AccountStatusActive,
+			Statistics: domainprofile.Statistics{
+				Posts: domainprofile.StatisticSnapshot{
+					DisplayCount: 50,
+					SeasonActual: 12,
+				},
+			},
 		},
 	}
 	verifier := profileTokenVerifierStub{
@@ -92,6 +98,12 @@ func TestProfileCurrentAccountReturnsAuthenticatedAccount(t *testing.T) {
 	}
 	if payload.Data.Username != "endruw" {
 		t.Fatalf("username = %q, want endruw", payload.Data.Username)
+	}
+	if payload.Data.Statistics.Posts.DisplayCount != 50 {
+		t.Fatalf("display count = %d, want 50", payload.Data.Statistics.Posts.DisplayCount)
+	}
+	if payload.Data.Statistics.Posts.SeasonActual != 12 {
+		t.Fatalf("Season Actual = %d, want 12", payload.Data.Statistics.Posts.SeasonActual)
 	}
 }
 
