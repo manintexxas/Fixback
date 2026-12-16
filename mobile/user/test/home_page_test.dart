@@ -119,7 +119,7 @@ void main() {
       of: detailScroll,
       matching: find.byType(AspectRatio),
     );
-    expect(tester.widget<AspectRatio>(expandedImage).aspectRatio, 16 / 9);
+    expect(tester.widget<AspectRatio>(expandedImage).aspectRatio, 16 / 10);
 
     expect(
       find.descendant(of: detailScroll, matching: find.byTooltip('Like')),
