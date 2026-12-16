@@ -37,6 +37,10 @@ extension _AuthCoordinatorForgotAccountHandlers on _AuthCoordinatorState {
     _dismissNotification();
 
     _forgotAccountRecoveryGrant = '';
+    if (widget.closeWhenRecoveryEnds) {
+      Navigator.of(context).maybePop();
+      return;
+    }
     _setCoordinatorState(() {
       _authView = _forgotAccountReturnView;
     });
@@ -91,6 +95,10 @@ extension _AuthCoordinatorForgotAccountHandlers on _AuthCoordinatorState {
     _dismissNotification();
 
     _forgotAccountRecoveryGrant = '';
+    if (widget.closeWhenRecoveryEnds) {
+      Navigator.of(context).maybePop();
+      return;
+    }
     _setCoordinatorState(() {
       _authView = _forgotAccountReturnView;
     });
@@ -132,6 +140,10 @@ extension _AuthCoordinatorForgotAccountHandlers on _AuthCoordinatorState {
     _dismissNotification();
 
     _forgotAccountRecoveryGrant = '';
+    if (widget.closeWhenRecoveryEnds) {
+      Navigator.of(context).maybePop();
+      return;
+    }
     _setCoordinatorState(() {
       _authView = _forgotAccountReturnView;
     });
@@ -147,6 +159,11 @@ extension _AuthCoordinatorForgotAccountHandlers on _AuthCoordinatorState {
 
     _forgotAccountRecoveryGrant = '';
     _forgotAccountEmail = '';
+    widget.onRecoveryCompleted?.call();
+    if (widget.closeWhenRecoveryEnds) {
+      Navigator.of(context).maybePop();
+      return;
+    }
     _setCoordinatorState(() {
       _authView = _AuthView.login;
     });
@@ -155,6 +172,10 @@ extension _AuthCoordinatorForgotAccountHandlers on _AuthCoordinatorState {
   // Account Not Found -> Create Account -> Registration Layer 1.
   void _handleForgotAccountCreateAccount(String email) {
     if (_isSubmitting) return;
+    if (widget.closeWhenRecoveryEnds) {
+      Navigator.of(context).maybePop();
+      return;
+    }
 
     _dismissNotification();
 

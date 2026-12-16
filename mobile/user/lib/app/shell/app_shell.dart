@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
-import 'package:user/core/location/location_access_dialog.dart';
 import 'package:user/core/location/location_permission_service.dart';
 import 'package:user/features/auth/data/auth_account.dart';
 import 'package:user/features/experience/data/experience_snapshot.dart';
@@ -13,7 +12,12 @@ import 'package:user/features/activity/presentation/pages/activity_page.dart';
 import 'package:user/features/home/presentation/pages/home_page.dart';
 import 'package:user/features/maps/presentation/pages/maps_page.dart';
 import 'package:user/features/message/presentation/pages/message_page.dart';
+import 'package:user/features/profile/presentation/models/profile_location_cooldown.dart';
 import 'package:user/features/profile/presentation/models/profile_photo_cooldown.dart';
+import 'package:user/features/profile/data/profile_location_api.dart';
+import 'package:user/features/auth/application/auth_controller.dart';
+import 'package:user/features/auth/presentation/coordinator/auth_coordinator.dart';
+import 'package:user/features/auth/presentation/shared/widgets/auth_floating_notification.dart';
 import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 import 'package:user/features/profile/presentation/pages/profile_page.dart';
 import 'package:user/features/profile/presentation/pages/settings_page.dart';
@@ -26,6 +30,8 @@ class AppShell extends StatefulWidget {
     required this.onLogoutTap,
     required this.loadCurrentAccount,
     required this.loadExperienceSnapshot,
+    required this.authController,
+    this.updateProfileLocation,
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
     this.changeProfilePhoto,
@@ -35,6 +41,9 @@ class AppShell extends StatefulWidget {
   final Future<bool> Function() onLogoutTap;
   final Future<AuthAccount> Function() loadCurrentAccount;
   final Future<ExperienceSnapshot> Function() loadExperienceSnapshot;
+  final AuthController authController;
+  final Future<ProfileLocationUpdateResult> Function(String locationLabel)?
+      updateProfileLocation;
   final ThemeMode themeMode;
   final Future<void> Function(ThemeMode mode)? onThemeModeChanged;
   final Future<ProfilePhotoChangeResult> Function()? changeProfilePhoto;
@@ -98,6 +107,44 @@ class _AppShellState extends State<AppShell> {
     });
   }
 
+  Future<ProfileLocationUpdateResult> _updateProfileLocation(
+    String locationLabel,
+  ) async {
+    final update = widget.updateProfileLocation;
+    if (update == null) {
+      throw StateError('Profile location updates are not configured.');
+    }
+
+    final result = await update(locationLabel);
+    if (mounted) {
+      final account = _currentAccount;
+      if (account != null) {
+        setState(() {
+          _currentAccount = account.copyWith(
+            locationLabel: result.locationLabel,
+            locationCooldown: result.cooldown,
+          );
+        });
+      }
+    }
+    return result;
+  }
+
+  void _openAccountRecovery() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => AuthCoordinator(
+          authController: widget.authController,
+          startWithForgotAccount: true,
+          closeWhenRecoveryEnds: true,
+          onRecoveryCompleted: () {
+            unawaited(_loadCurrentAccount());
+          },
+        ),
+      ),
+    );
+  }
+
   Future<void> _loadExperienceSnapshot() async {
     try {
       final snapshot = await widget.loadExperienceSnapshot();
@@ -129,42 +176,79 @@ class _AppShellState extends State<AppShell> {
     if (index == 4) unawaited(_loadExperienceSnapshot());
   }
 
-  void _showPermissionMessage(String message) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(message)),
-    );
-  }
+  Future<AuthNotificationData> _manageDeviceLocationPermission() async {
+    try {
+      final access = await LocationPermissionService().requestForegroundAccess();
+      if (access == ForegroundLocationAccess.available) {
+        return const AuthNotificationData(
+          title: 'Location access allowed',
+          message: 'FIXBACK can use foreground location when a feature needs it.',
+          tone: AuthNotificationTone.success,
+        );
+      }
 
-  Future<void> _manageDeviceLocationPermission() async {
-    final access = await LocationPermissionService().requestForegroundAccess();
-    if (!mounted) return;
+      final message = switch (access) {
+        ForegroundLocationAccess.permissionDenied =>
+          'Location access was denied. Allow it in your device settings.',
+        ForegroundLocationAccess.permissionPermanentlyDenied =>
+          'Location access is blocked. Enable it in your device settings.',
+        ForegroundLocationAccess.serviceDisabled =>
+          'Device location services are turned off. Turn them on to use GPS features.',
+        ForegroundLocationAccess.available =>
+          'Foreground location access is available.',
+      };
 
-    if (access == ForegroundLocationAccess.available) {
-      _showPermissionMessage('Foreground location access is available.');
-      return;
-    }
+      if (access == ForegroundLocationAccess.permissionPermanentlyDenied &&
+          !kIsWeb) {
+        await Geolocator.openAppSettings();
+      }
 
-    await showLocationAccessGuidance(context, access);
-  }
-
-  Future<void> _openDevicePermissionSettings(String permissionName) async {
-    if (kIsWeb) {
-      _showPermissionMessage(
-        'Manage $permissionName access in your browser site settings.',
+      return AuthNotificationData(
+        title: access == ForegroundLocationAccess.serviceDisabled
+            ? 'Location services are off'
+            : 'Location access blocked',
+        message: message,
+        tone: AuthNotificationTone.warning,
       );
-      return;
+    } catch (_) {
+      return const AuthNotificationData(
+        title: 'Permission request failed',
+        message: 'FIXBACK could not check location access. Please try again.',
+        tone: AuthNotificationTone.error,
+      );
+    }
+  }
+
+  Future<AuthNotificationData> _openDevicePermissionSettings(
+    String permissionName,
+  ) async {
+    if (kIsWeb) {
+      return AuthNotificationData(
+        title: 'Browser permission settings',
+        message: 'Manage $permissionName access in your browser site settings.',
+        tone: AuthNotificationTone.info,
+      );
     }
 
     try {
       final opened = await Geolocator.openAppSettings();
-      if (!mounted || opened) return;
-      _showPermissionMessage(
-        'Unable to open app settings. Manage $permissionName access manually.',
+      if (opened) {
+        return AuthNotificationData(
+          title: '$permissionName settings opened',
+          message: 'Review the $permissionName permission for FIXBACK there.',
+          tone: AuthNotificationTone.info,
+        );
+      }
+      return const AuthNotificationData(
+        title: 'Settings unavailable',
+        message: 'The device could not open app settings.',
+        tone: AuthNotificationTone.error,
       );
     } catch (_) {
-      if (!mounted) return;
-      _showPermissionMessage(
-        'Unable to open app settings. Manage $permissionName access manually.',
+      return const AuthNotificationData(
+        title: 'Settings unavailable',
+        message: 'FIXBACK could not open device settings. Please try again.',
+        tone: AuthNotificationTone.error,
       );
     }
   }
@@ -181,6 +265,14 @@ class _AppShellState extends State<AppShell> {
               _openDevicePermissionSettings('camera'),
           onManagePhotosPermission: () =>
               _openDevicePermissionSettings('photos'),
+          currentLocation: _currentAccount?.locationLabel ?? '',
+          locationCooldown: _currentAccount?.locationCooldown ??
+              ProfileLocationCooldown.initial(),
+          onSetLocation: widget.updateProfileLocation == null
+              ? null
+              : _updateProfileLocation,
+          onChangeUsername: _openAccountRecovery,
+          onChangePassword: _openAccountRecovery,
         ),
       ),
     );
@@ -228,6 +320,9 @@ class _AppShellState extends State<AppShell> {
                   refreshProfilePhotoCooldown: _refreshProfilePhotoCooldown,
                   onProfilePhotoCooldownChanged:
                       _handleProfilePhotoCooldownChanged,
+                  locationLabel: (_currentAccount?.locationLabel ?? '').isEmpty
+                      ? 'Unset'
+                      : _currentAccount!.locationLabel,
                   isActive: _selectedIndex == 4,
                   statistics: _currentAccount?.statistics ??
                       const ProfileStatistics.unavailable(),

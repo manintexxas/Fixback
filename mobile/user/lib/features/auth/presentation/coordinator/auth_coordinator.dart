@@ -35,12 +35,18 @@ class AuthCoordinator extends StatefulWidget {
   const AuthCoordinator({
     this.authController,
     this.registrationAccountCreator,
+    this.startWithForgotAccount = false,
+    this.closeWhenRecoveryEnds = false,
+    this.onRecoveryCompleted,
     super.key,
   });
 
   final AuthController? authController;
 
   final RegistrationAccountCreator? registrationAccountCreator;
+  final bool startWithForgotAccount;
+  final bool closeWhenRecoveryEnds;
+  final VoidCallback? onRecoveryCompleted;
 
   @override
   State<AuthCoordinator> createState() => _AuthCoordinatorState();
@@ -93,6 +99,9 @@ class _AuthCoordinatorState extends State<AuthCoordinator>
   @override
   void initState() {
     super.initState();
+    if (widget.startWithForgotAccount) {
+      _authView = _AuthView.forgotAccount;
+    }
     WidgetsBinding.instance.addObserver(this);
   }
 
