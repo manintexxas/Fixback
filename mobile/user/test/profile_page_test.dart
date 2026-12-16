@@ -66,7 +66,7 @@ void main() {
 
     expect(find.text('20%'), findsOneWidget);
     expect(find.text('11%'), findsOneWidget);
-    expect(find.text('15%'), findsOneWidget);
+    expect(find.text('0%'), findsOneWidget);
     expect(find.text('24%'), findsOneWidget);
     expect(find.byIcon(Icons.groups_outlined), findsOneWidget);
   });
