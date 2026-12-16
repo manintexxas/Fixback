@@ -33,7 +33,7 @@ void main() {
     await _pumpHome(tester);
 
     expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Search accounts...'), findsOneWidget);
+    expect(find.text('Search'), findsOneWidget);
     expect(
       tester.getSize(find.byKey(const ValueKey('home-header'))).height,
       64,
@@ -52,7 +52,7 @@ void main() {
     expect(find.text('Choose from photos'), findsOneWidget);
   });
 
-  testWidgets('Tapping post content does not expand; Expand opens inline', (
+  testWidgets('Tapping post content does not open detail; Expand opens full-screen detail', (
     tester,
   ) async {
     _setPhoneViewport(tester);
@@ -70,7 +70,14 @@ void main() {
     await tester.tap(expandButton);
     await tester.pumpAndSettle();
 
-    expect(find.text('POST DETAIL'), findsOneWidget);
+    final detailScreen = find.byKey(_postKey('home-post-detail-screen'));
+    final detailScroll = find.byKey(_postKey('home-post-detail-scroll'));
+    expect(detailScreen, findsOneWidget);
+    expect(find.text('POST DETAIL'), findsNothing);
+    expect(
+      find.byKey(_postKey('home-post-detail-close')),
+      findsOneWidget,
+    );
     expect(find.text('Comments (24)'), findsOneWidget);
     expect(
       find.byKey(_postKey('home-post-comment-input')),
@@ -78,37 +85,37 @@ void main() {
     );
 
     final expandedImage = find.descendant(
-      of: postCard,
+      of: detailScroll,
       matching: find.byType(AspectRatio),
     );
     expect(tester.widget<AspectRatio>(expandedImage).aspectRatio, 16 / 9);
 
     expect(
-      find.descendant(of: postCard, matching: find.byTooltip('Like')),
+      find.descendant(of: detailScroll, matching: find.byTooltip('Like')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: postCard, matching: find.byTooltip('Comment')),
+      find.descendant(of: detailScroll, matching: find.byTooltip('Comment')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: postCard, matching: find.byTooltip('Share')),
+      find.descendant(of: detailScroll, matching: find.byTooltip('Share')),
       findsOneWidget,
     );
 
-    final closeButton = find.byKey(_postKey('home-post-close-button'));
+    final closeButton = find.byKey(_postKey('home-post-detail-close'));
     await tester.ensureVisible(closeButton);
     await tester.tap(closeButton);
     await tester.pumpAndSettle();
 
-    expect(find.text('POST DETAIL'), findsNothing);
+    expect(detailScreen, findsNothing);
     expect(
       find.byKey(_postKey('home-post-expand-button')),
       findsOneWidget,
     );
   });
 
-  testWidgets('Expanded post remains in the Home feed scroll context', (
+  testWidgets('Post detail opens full screen and returns to the Home feed', (
     tester,
   ) async {
     _setPhoneViewport(tester);
@@ -119,8 +126,16 @@ void main() {
     await tester.tap(expandButton);
     await tester.pumpAndSettle();
 
-    final feed = find.byKey(const ValueKey('home-feed-scroll-view'));
-    expect(feed, findsOneWidget);
+    expect(
+      find.byKey(_postKey('home-post-detail-screen')),
+      findsOneWidget,
+    );
+    expect(find.text('POST DETAIL'), findsNothing);
+
+    await tester.tap(
+      find.byKey(_postKey('home-post-detail-close')),
+    );
+    await tester.pumpAndSettle();
 
     final nextPostCard = find.byKey(
       const ValueKey('home-post-card-@dimaspratama'),
@@ -131,7 +146,6 @@ void main() {
     expect(nextPostCard, findsOneWidget);
     expect(find.text('Dimas Pratama'), findsOneWidget);
     expect(find.text('Alya Nabila'), findsOneWidget);
-    expect(find.text('POST DETAIL'), findsOneWidget);
   });
 
   testWidgets('Comment action expands and focuses the comment input', (
@@ -145,7 +159,10 @@ void main() {
     await tester.tap(commentButton);
     await tester.pumpAndSettle();
 
-    expect(find.text('POST DETAIL'), findsOneWidget);
+    expect(
+      find.byKey(_postKey('home-post-detail-screen')),
+      findsOneWidget,
+    );
     expect(
       find.byKey(_postKey('home-post-comment-input')),
       findsOneWidget,
@@ -229,6 +246,44 @@ void main() {
     expect(find.text('18'), findsOneWidget);
   });
 
+  testWidgets('Post context field is blank and freshness remains metadata', (
+    tester,
+  ) async {
+    _setPhoneViewport(tester);
+    await _pumpHome(tester);
+
+    final field = find.byKey(
+      _postKey('home-post-context-indicator'),
+    );
+    expect(field, findsOneWidget);
+    expect(
+      find.descendant(
+        of: field,
+        matching: find.byType(Text),
+      ),
+      findsNothing,
+    );
+    expect(find.text('2h ago'), findsOneWidget);
+    expect(
+      find.byKey(_postKey('home-post-connect')),
+      findsOneWidget,
+    );
+
+    final image = find.byKey(_postKey('home-post-image'));
+    expect(image, findsOneWidget);
+    expect(
+      find.descendant(
+        of: image,
+        matching: find.byType(Text),
+      ),
+      findsNothing,
+    );
+
+    final fieldContainer = tester.widget<Container>(field);
+    final decoration = fieldContainer.decoration as BoxDecoration;
+    expect(decoration.color, isNotNull);
+  });
+
   testWidgets('Profile viewer shows username, Connect and contribution level', (
     tester,
   ) async {
@@ -241,9 +296,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Maya Putri'), findsOneWidget);
-    expect(find.text('@mayaputri'), findsOneWidget);
-    expect(find.text('Connect'), findsOneWidget);
-    expect(find.text('Level 1'), findsNWidgets(3));
+    expect(find.text('@mayaputri'), findsNWidgets(2));
+    expect(find.text('Connect'), findsNWidgets(2));
+    expect(find.text('Level 1'), findsOneWidget);
     expect(find.text('Posts'), findsOneWidget);
     expect(find.text('Locations'), findsOneWidget);
     expect(find.text('See Profile'), findsOneWidget);
