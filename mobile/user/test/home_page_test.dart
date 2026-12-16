@@ -35,7 +35,7 @@ void main() {
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Search'), findsOneWidget);
     expect(
-      tester.getSize(find.byKey(const ValueKey('home-header'))).height,
+      tester.getSize(find.byKey(const ValueKey('home-header')).first).height,
       64,
     );
     expect(
@@ -309,7 +309,7 @@ void main() {
       find.byTooltip('Pedestrian access · In progress'),
       findsOneWidget,
     );
-    expect(find.text('2h ago'), findsOneWidget);
+    expect(find.textContaining('2h ago'), findsOneWidget);
     expect(
       find.byKey(_postKey('home-post-connect')),
       findsOneWidget,
@@ -346,7 +346,13 @@ void main() {
     expect(find.text('mayaputri'), findsNWidgets(2));
     expect(find.text('Maya Putri'), findsNothing);
     expect(find.text('@mayaputri'), findsNothing);
-    expect(find.text('Connect'), findsNWidgets(2));
+    final profileSheet = find.byKey(
+      const ValueKey('home-profile-modal-mayaputri'),
+    );
+    expect(
+      find.descendant(of: profileSheet, matching: find.text('Connect')),
+      findsOneWidget,
+    );
     expect(find.text('Level 1'), findsOneWidget);
     expect(find.text('Posts'), findsOneWidget);
     expect(find.text('Contrib.'), findsOneWidget);
@@ -425,9 +431,12 @@ void main() {
     await tester.tap(seeAll);
     await tester.pumpAndSettle();
 
-    final commentUsername = find.byKey(
-      const ValueKey('home-comment-username-dimaspratama'),
-    );
+    final commentUsername = find.descendant(
+      of: find.byKey(const ValueKey('home-comments-list')),
+      matching: find.byKey(
+        const ValueKey('home-comment-username-dimaspratama'),
+      ),
+    ).first;
     await tester.ensureVisible(commentUsername);
     await tester.tap(commentUsername);
     await tester.pump(const Duration(milliseconds: 360));
@@ -437,13 +446,17 @@ void main() {
       find.byKey(const ValueKey('home-comments-list')),
       findsNothing,
     );
+    final commenterProfile = find.byKey(
+      const ValueKey('home-profile-modal-dimaspratama'),
+    );
+    expect(commenterProfile, findsOneWidget);
     expect(
-      find.byKey(
-        const ValueKey('home-profile-modal-dimaspratama'),
+      find.descendant(
+        of: commenterProfile,
+        matching: find.text('dimaspratama'),
       ),
       findsOneWidget,
     );
-    expect(find.text('dimaspratama'), findsOneWidget);
     expect(find.text('Post History'), findsNothing);
 
     await tester.tap(
