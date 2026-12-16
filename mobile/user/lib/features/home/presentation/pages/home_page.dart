@@ -9,8 +9,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:user/core/location/location_access_dialog.dart';
 import 'package:user/core/location/location_permission_service.dart';
 import 'package:user/features/home/presentation/data/home_preview_posts.dart';
-import 'package:user/features/home/presentation/widgets/home_preview_post_card.dart';
 import 'package:user/features/home/presentation/widgets/home_post_composer_card.dart';
+import 'package:user/features/home/presentation/widgets/home_preview_post_card.dart';
 
 enum _ComposerAction { takePhoto, uploadPhoto }
 
