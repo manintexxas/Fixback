@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:typed_data';
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -10,8 +12,12 @@ import 'package:image_picker/image_picker.dart';
 import 'package:user/core/location/location_access_dialog.dart';
 import 'package:user/core/location/location_permission_service.dart';
 import 'package:user/features/home/presentation/data/home_preview_posts.dart';
+import 'package:user/features/home/presentation/data/home_profile_previews.dart';
+import 'package:user/features/home/presentation/models/home_preview_post.dart';
+import 'package:user/features/home/presentation/models/home_profile_preview.dart';
 import 'package:user/features/home/presentation/widgets/home_post_composer_card.dart';
 import 'package:user/features/home/presentation/widgets/home_preview_post_card.dart';
+import 'package:user/features/home/presentation/widgets/home_profile_motion.dart';
 
 enum _ComposerAction { takePhoto, uploadPhoto }
 
@@ -26,7 +32,8 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage>
+    with TickerProviderStateMixin {
   static const double _photoPopoverWidth = 240;
   static const double _photoPopoverHeight = 128;
 
@@ -40,9 +47,31 @@ class _HomePageState extends State<HomePage> {
   bool _isPickingPhoto = false;
   int _lastComposerRequest = 0;
 
+  final GlobalKey _explorationHostKey = GlobalKey();
+  final HomeProfileSheetController _profileSheetController =
+      HomeProfileSheetController();
+  late final AnimationController _postTransitionController;
+  late final AnimationController _profileTransitionController;
+
+  HomePreviewPostData? _activePost;
+  HomeProfilePreviewData? _activeProfile;
+  HomeProfilePreviewData? _profileCheckpoint;
+  Rect? _postSourceRect;
+  bool _isProfileClosing = false;
+
   @override
   void initState() {
     super.initState();
+    _postTransitionController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1120),
+      reverseDuration: const Duration(milliseconds: 980),
+    );
+    _profileTransitionController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 520),
+      reverseDuration: const Duration(milliseconds: 420),
+    );
     _lastComposerRequest = widget.composerRequest?.value ?? 0;
     widget.composerRequest?.addListener(_handleComposerRequest);
   }
@@ -69,6 +98,8 @@ class _HomePageState extends State<HomePage> {
     widget.composerRequest?.removeListener(_handleComposerRequest);
     _removePhotoSourcePopover();
     _accountSearchController.dispose();
+    _postTransitionController.dispose();
+    _profileTransitionController.dispose();
     super.dispose();
   }
 
@@ -199,62 +230,315 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  double get _sourceCardContentOpacity {
+    final progress = _postTransitionController.value;
+    if (progress >= 0.18) return 0;
+    final fade = (progress / 0.18).clamp(0.0, 1.0);
+    return 1 - Curves.easeInCubic.transform(fade);
+  }
+
+  void _openProfile(HomeProfilePreviewData profile) {
+    if (_activeProfile == profile) return;
+    setState(() => _activeProfile = profile);
+    unawaited(_profileTransitionController.forward(from: 0));
+  }
+
+  void _openPostDetail(
+    HomePreviewPostData post, {
+    bool focusComments = false,
+    Rect? sourceRect,
+  }) {
+    if (_activePost != null) return;
+    setState(() {
+      _activePost = post;
+      _postSourceRect = sourceRect;
+      _profileCheckpoint = null;
+    });
+    unawaited(_postTransitionController.forward(from: 0));
+  }
+
+  Future<void> _openHistoryPost(
+    HomeProfileHistoryItem item,
+    Rect? sourceRect,
+  ) async {
+    final profile = _activeProfile;
+    if (profile == null || _activePost != null) return;
+
+    setState(() {
+      _profileCheckpoint = profile;
+      _activePost = item.detailPost;
+      _postSourceRect = sourceRect;
+    });
+    _postTransitionController.value = 0;
+    await _postTransitionController.animateTo(
+      0.18,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+    if (!mounted) return;
+
+    setState(() => _activeProfile = null);
+    await _postTransitionController.forward();
+  }
+
+  Future<void> _closeProfile() async {
+    if (_isProfileClosing || _activeProfile == null) return;
+    _isProfileClosing = true;
+    await _profileTransitionController.reverse();
+    if (!mounted) return;
+    setState(() => _activeProfile = null);
+    _isProfileClosing = false;
+  }
+
+  Future<void> _closePostToHome() async {
+    if (_activePost == null) return;
+    await _postTransitionController.reverse();
+    if (!mounted) return;
+    setState(() {
+      _activePost = null;
+      _activeProfile = null;
+      _profileCheckpoint = null;
+      _postSourceRect = null;
+    });
+  }
+
+  Future<void> _handlePostBack() async {
+    if (_activePost == null) return;
+    final checkpoint = _profileCheckpoint;
+    if (checkpoint == null) {
+      await _closePostToHome();
+      return;
+    }
+
+    await _postTransitionController.reverse();
+    if (!mounted) return;
+    setState(() {
+      _activePost = null;
+      _postSourceRect = null;
+      _profileCheckpoint = null;
+      _activeProfile = checkpoint;
+    });
+    unawaited(_profileTransitionController.forward(from: 0));
+  }
+
+  Rect _postSourceRectInHost(Size hostSize) {
+    final source = _postSourceRect;
+    final hostObject = _explorationHostKey.currentContext?.findRenderObject();
+    if (source == null || hostObject is! RenderBox || !hostObject.hasSize) {
+      return Offset.zero & hostSize;
+    }
+    final origin = hostObject.localToGlobal(Offset.zero);
+    return source.shift(Offset(-origin.dx, -origin.dy));
+  }
+
+  Widget _buildPostExpansionLayer(Size hostSize) {
+    final post = _activePost!;
+    final value = _postTransitionController.value;
+    final hostRect = Offset.zero & hostSize;
+    final sourceRect = _postSourceRectInHost(hostSize);
+    final morphValue = Interval(0.18, 0.82).transform(value);
+    final morph = Curves.easeInOutCubic.transform(morphValue);
+    final rect = Rect.lerp(sourceRect, hostRect, morph)!;
+    final radius = lerpDouble(FixbackSizes.cardRadius, 0, morph)!;
+    final surfaceOpacity = Interval(
+      0,
+      0.18,
+      curve: Curves.easeOutCubic,
+    ).transform(value);
+    final detailOpacity = Interval(
+      0.82,
+      1,
+      curve: Curves.easeOutCubic,
+    ).transform(value);
+    final theme = Theme.of(context);
+    final fixback = FixbackColors.of(context);
+
+    return Positioned(
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: Material(
+          color: theme.colorScheme.surface.withValues(alpha: surfaceOpacity),
+          elevation: lerpDouble(2, 0, morph)!,
+          shadowColor: fixback.shadow.withValues(alpha: 0.18),
+          child: Opacity(
+            opacity: detailOpacity,
+            child: HomePreviewPostCard.detail(
+              key: ValueKey<String>(
+                'home-exploration-post-${post.transitionTag}',
+              ),
+              post: post,
+              onOpenProfile: _openProfile,
+              onBackDetail: _handlePostBack,
+              onCloseDetail: _closePostToHome,
+              focusCommentsOnOpen: false,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProfileOverlay() {
+    final animation = CurvedAnimation(
+      parent: _profileTransitionController,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    final theme = Theme.of(context);
+    final profile = _activeProfile!;
+
+    return Positioned.fill(
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              key: const ValueKey('home-profile-host-backdrop'),
+              behavior: HitTestBehavior.opaque,
+              onTap: _profileSheetController.handleBack,
+              child: AnimatedBuilder(
+                animation: animation,
+                builder: (context, child) => ColoredBox(
+                  color: theme.colorScheme.scrim.withValues(
+                    alpha: 0.36 * animation.value,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.bottomCenter,
+            child: SafeArea(
+              top: false,
+              child: FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 0.12),
+                    end: Offset.zero,
+                  ).animate(animation),
+                  child: HomeProfileBottomSheet(
+                    key: ValueKey<String>(
+                      'home-profile-modal-${profile.username}',
+                    ),
+                    profile: profile,
+                    initiallyExpanded: false,
+                    onBack: _closeProfile,
+                    onOpenPost: _openHistoryPost,
+                    controller: _profileSheetController,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final fixback = FixbackColors.of(context);
 
-    return Column(
-      children: [
-        _HomeHeader(
-          controller: _accountSearchController,
-          onSearchSubmitted: _searchAccounts,
-        ),
-        Expanded(
-          child: SingleChildScrollView(
-            key: const ValueKey('home-feed-scroll-view'),
-            padding: EdgeInsets.fromLTRB(
-              FixbackSizes.pagePadding,
-              FixbackSizes.space3,
-              FixbackSizes.pagePadding,
-              FixbackSizes.space8 +
-                  FixbackSizes.space6 +
-                  FixbackSizes.space7 +
-                  MediaQuery.viewPaddingOf(context).bottom,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                HomePostComposerCard(
-                  addButtonKey: _composerAddButtonKey,
-                  onAddTap: _showPhotoSourcePopover,
-                  isBusy: _isPickingPhoto,
-                ),
-                if (_isPickingPhoto) ...[
-                  const SizedBox(height: FixbackSizes.space2),
-                  const LinearProgressIndicator(),
-                ],
-                if (_selectedPhoto != null) ...[
-                  const SizedBox(height: FixbackSizes.space3),
-                  _SelectedPhotoPreview(
-                    photo: _selectedPhoto!,
-                    onRemove: () => setState(() => _selectedPhoto = null),
+    return PopScope<Object?>(
+      canPop: _activeProfile == null && _activePost == null,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        if (_activeProfile != null) {
+          _profileSheetController.handleBack();
+        } else if (_activePost != null) {
+          unawaited(_handlePostBack());
+        }
+      },
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          return AnimatedBuilder(
+            animation: Listenable.merge([
+              _postTransitionController,
+              _profileTransitionController,
+            ]),
+            builder: (context, child) {
+              final sourceOpacity = _sourceCardContentOpacity;
+              return Stack(
+                key: _explorationHostKey,
+                fit: StackFit.expand,
+                clipBehavior: Clip.hardEdge,
+                children: [
+                  Column(
+                    children: [
+                      _HomeHeader(
+                        controller: _accountSearchController,
+                        onSearchSubmitted: _searchAccounts,
+                      ),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          key: const ValueKey('home-feed-scroll-view'),
+                          padding: EdgeInsets.fromLTRB(
+                            FixbackSizes.pagePadding,
+                            FixbackSizes.space3,
+                            FixbackSizes.pagePadding,
+                            FixbackSizes.space8 +
+                                FixbackSizes.space6 +
+                                FixbackSizes.space7 +
+                                MediaQuery.viewPaddingOf(context).bottom,
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              HomePostComposerCard(
+                                addButtonKey: _composerAddButtonKey,
+                                onAddTap: _showPhotoSourcePopover,
+                                isBusy: _isPickingPhoto,
+                              ),
+                              if (_isPickingPhoto) ...[
+                                const SizedBox(height: FixbackSizes.space2),
+                                const LinearProgressIndicator(),
+                              ],
+                              if (_selectedPhoto != null) ...[
+                                const SizedBox(height: FixbackSizes.space3),
+                                _SelectedPhotoPreview(
+                                  photo: _selectedPhoto!,
+                                  onRemove: () =>
+                                      setState(() => _selectedPhoto = null),
+                                ),
+                              ],
+                              const SizedBox(height: FixbackSizes.space4),
+                              Divider(color: fixback.borderSubtle, height: 1),
+                              const SizedBox(height: FixbackSizes.space4),
+                              for (final post in homePreviewPosts) ...[
+                                HomePreviewPostCard(
+                                  key: ValueKey<String>(
+                                    'home-preview-post-${post.username}',
+                                  ),
+                                  post: post,
+                                  onOpenProfile: _openProfile,
+                                  onExpandPost: _openPostDetail,
+                                  cardContentOpacity:
+                                      _activePost?.transitionTag ==
+                                          post.transitionTag
+                                      ? sourceOpacity
+                                      : 1,
+                                ),
+                                const SizedBox(height: FixbackSizes.space4),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
+                  if (_activePost != null)
+                    _buildPostExpansionLayer(constraints.biggest),
+                  if (_activeProfile != null) _buildProfileOverlay(),
                 ],
-                const SizedBox(height: FixbackSizes.space4),
-                Divider(color: fixback.borderSubtle, height: 1),
-                const SizedBox(height: FixbackSizes.space4),
-                for (final post in homePreviewPosts) ...[
-                  HomePreviewPostCard(
-                    key: ValueKey<String>('home-preview-post-${post.username}'),
-                    post: post,
-                  ),
-                  const SizedBox(height: FixbackSizes.space4),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ],
+              );
+            },
+          );
+        },
+      ),
     );
   }
 }
