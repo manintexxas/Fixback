@@ -91,6 +91,32 @@ func (resumeTestProtector) Encrypt(domainotp.Challenge, int64, string) (domainot
 	}, nil
 }
 
+func TestRegistrationAndRecoveryOTPErrorMappingPreservesLockCooldown(t *testing.T) {
+	const retryAfter = 47 * time.Second
+
+	t.Run("registration mapping keeps typed lock error", func(t *testing.T) {
+		mapped := mapRegistrationOTPError(domainotp.NewChallengeLockedError(retryAfter))
+		var lockError *domainotp.ChallengeLockedError
+		if !errors.As(mapped, &lockError) {
+			t.Fatalf("mapped error %T does not preserve ChallengeLockedError", mapped)
+		}
+		if lockError.RetryAfter != retryAfter {
+			t.Fatalf("retry after = %s, want %s", lockError.RetryAfter, retryAfter)
+		}
+	})
+
+	t.Run("recovery mapping keeps typed lock error", func(t *testing.T) {
+		mapped := mapRecoveryOTPError(domainotp.NewChallengeLockedError(retryAfter))
+		var lockError *domainotp.ChallengeLockedError
+		if !errors.As(mapped, &lockError) {
+			t.Fatalf("mapped error %T does not preserve ChallengeLockedError", mapped)
+		}
+		if lockError.RetryAfter != retryAfter {
+			t.Fatalf("retry after = %s, want %s", lockError.RetryAfter, retryAfter)
+		}
+	})
+}
+
 func TestOTPChallengeStartOrResumeHonorsVerificationLockCooldown(t *testing.T) {
 	repository := newResumeTestRepository()
 	service, err := NewOTPChallengeService(

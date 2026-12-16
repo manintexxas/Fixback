@@ -364,6 +364,12 @@ func (s *RecoveryAccountService) UpdateCredentials(
 }
 
 func mapRecoveryOTPError(err error) error {
+	// Keep RetryAfter intact for the HTTP 429 response consumed by Flutter.
+	var lockError *domainotp.ChallengeLockedError
+	if errors.As(err, &lockError) {
+		return err
+	}
+
 	known := []error{
 		domainotp.ErrInvalidChallengeRequest,
 		domainotp.ErrChallengeNotFound,

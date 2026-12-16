@@ -208,6 +208,13 @@ func (s *RegistrationFlowService) Complete(ctx context.Context, request Registra
 }
 
 func mapRegistrationOTPError(err error) error {
+	// Preserve the typed lock error so the HTTP layer can return the remaining
+	// server-enforced cooldown instead of degrading it to a plain 409 conflict.
+	var lockError *domainotp.ChallengeLockedError
+	if errors.As(err, &lockError) {
+		return err
+	}
+
 	known := []error{
 		domainotp.ErrInvalidChallengeRequest,
 		domainotp.ErrChallengeNotFound,
