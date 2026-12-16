@@ -5,6 +5,7 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/app/shell/widgets/app_user_avatar.dart';
 import 'package:user/features/home/presentation/models/home_profile_preview.dart';
 import 'package:user/features/profile/presentation/widgets/profile_statistics_row.dart';
+import 'package:user/features/profile/presentation/widgets/profile_identity_header.dart';
 
 class HomeProfileSheetController {
   VoidCallback? _onBack;
@@ -390,8 +391,23 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _ProfileIdentityStrip(profile: widget.profile),
-                    const SizedBox(height: FixbackSizes.space3),
+                    ProfileIdentityHeader(
+                      avatar: AppUserAvatar(
+                        size: 48,
+                        backgroundColor: fixback.surfaceContainer,
+                        child: Text(
+                          widget.profile.initials,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      username: widget.profile.username,
+                      locationLabel: widget.profile.locationLabel,
+                      levelLabel: widget.profile.levelLabel,
+                      isOwner: false,
+                    ),
+                    const SizedBox(height: FixbackSizes.space4),
                     ProfileStatisticsRow(
                       statistics: widget.profile.statistics,
                       compact: true,
@@ -499,76 +515,6 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
           ),
         ],
       ),
-    );
-  }
-}
-
-class _ProfileIdentityStrip extends StatelessWidget {
-  const _ProfileIdentityStrip({required this.profile});
-
-  final HomeProfilePreviewData profile;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fixback = FixbackColors.of(context);
-
-    return Row(
-      children: [
-        AppUserAvatar(
-          size: 48,
-          backgroundColor: fixback.surfaceContainer,
-          child: Text(
-            profile.initials,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-        const SizedBox(width: FixbackSizes.space3),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                profile.username,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                profile.locationLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: fixback.textSecondary,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: FixbackSizes.space2),
-        Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: FixbackSizes.space2,
-            vertical: FixbackSizes.space2,
-          ),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.primary.withValues(alpha: 0.10),
-            borderRadius: BorderRadius.circular(FixbackSizes.radiusSmall),
-          ),
-          child: Text(
-            profile.levelLabel,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.primary,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-      ],
     );
   }
 }

@@ -28,6 +28,7 @@ func (experienceHandlerStub) ListNotifications(context.Context, string, int) ([]
 func (experienceHandlerStub) CreateFixtureRun(context.Context, string, string) (string, error) {
 	return "fixture-id", nil
 }
+func (experienceHandlerStub) ApplyLevelFixture(context.Context, string, string, int64, int64) error { return nil }
 func (experienceHandlerStub) CleanupFixtureRun(context.Context, string, string) error { return nil }
 func (experienceHandlerStub) AwardPhotoPost(context.Context, string, string, bool, string, string) ([]domainExperience.RewardResult, error) {
 	return nil, nil
@@ -84,5 +85,26 @@ func TestExperienceFixtureRoutesOnlyRegisterInDevelopment(t *testing.T) {
 	development.ServeHTTP(devResponse, devRequest)
 	if devResponse.Code != http.StatusCreated {
 		t.Fatalf("development fixture route status = %d body=%s, want %d", devResponse.Code, devResponse.Body.String(), http.StatusCreated)
+	}
+}
+
+func TestExperienceSetLevelFixtureIsDevelopmentOnly(t *testing.T) {
+	production := newExperienceHandlerForTest(t, "production")
+	prodRequest := httptest.NewRequest(http.MethodPost, "/v1/dev/experience/fixture-runs/fixture-id/set-level", strings.NewReader(`{"target_level":100}`))
+	prodRequest.Header.Set("Authorization", "Bearer valid")
+	prodRequest.Header.Set("Content-Type", "application/json")
+	prodResponse := httptest.NewRecorder()
+	production.ServeHTTP(prodResponse, prodRequest)
+	if prodResponse.Code != http.StatusNotFound { t.Fatalf("production status = %d, want 404", prodResponse.Code) }
+
+	development := newExperienceHandlerForTest(t, "development")
+	request := httptest.NewRequest(http.MethodPost, "/v1/dev/experience/fixture-runs/fixture-id/set-level", strings.NewReader(`{"target_level":100}`))
+	request.Header.Set("Authorization", "Bearer valid")
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	development.ServeHTTP(response, request)
+	if response.Code != http.StatusOK { t.Fatalf("development status = %d body=%s, want 200", response.Code, response.Body.String()) }
+	if !strings.Contains(response.Body.String(), `"total_exp":49500`) || !strings.Contains(response.Body.String(), `"level":100`) {
+		t.Fatalf("response = %s, want Level 100 / 49,500 EXP", response.Body.String())
 	}
 }

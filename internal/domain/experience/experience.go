@@ -8,6 +8,8 @@ import (
 
 type ActivityType string
 
+const MaximumLevel int64 = 100
+
 const (
 	ActivityPhotoPost     ActivityType = "PHOTO_POST"
 	ActivityConnectPoint  ActivityType = "CONNECT_POINT"
@@ -36,6 +38,7 @@ var (
 	ErrTotalExpOverflow    = errors.New("total experience exceeds supported range")
 	ErrFixtureRunNotFound  = errors.New("experience fixture run not found")
 	ErrFixtureScenarioMismatch = errors.New("experience fixture scenario does not match activity")
+	ErrInvalidLevel = errors.New("invalid experience level")
 )
 
 func PolicyFor(activity ActivityType) (Policy, error) {
@@ -87,6 +90,26 @@ func totalEXPRequiredForLevel(level int64) (int64, bool) {
 	return 5 * previous * level, true
 }
 
+func TotalEXPRequiredForLevel(level int64) (int64, bool) {
+	return totalEXPRequiredForLevel(level)
+}
+
+func SnapshotForTotalEXP(totalEXP int64) Snapshot {
+	if totalEXP < 0 { totalEXP = 0 }
+	level := LevelForTotalEXP(totalEXP)
+	levelStart, ok := totalEXPRequiredForLevel(level)
+	if !ok { levelStart = totalEXP }
+	required := RequiredEXPForNextLevel(level)
+	if required > math.MaxInt64-levelStart { required = math.MaxInt64-levelStart }
+	return Snapshot{
+		Level: level,
+		TotalEXP: totalEXP,
+		ProgressEXP: totalEXP-levelStart,
+		RequiredEXP: required,
+		NextLevelTotalEXP: levelStart+required,
+	}
+}
+
 func RequiredEXPForNextLevel(level int64) int64 {
 	if level < 1 {
 		level = 1
@@ -116,8 +139,18 @@ type RecentReward struct {
 }
 
 type Snapshot struct {
-	Level        int64         `json:"level"`
-	RecentReward *RecentReward `json:"recent_reward"`
+	Level             int64         `json:"level"`
+	TotalEXP          int64         `json:"total_exp"`
+	ProgressEXP       int64         `json:"progress_exp"`
+	RequiredEXP       int64         `json:"required_exp"`
+	NextLevelTotalEXP int64         `json:"next_level_total_exp"`
+	RecentReward      *RecentReward `json:"recent_reward"`
+}
+
+type LevelFixtureResult struct {
+	FixtureRunID string `json:"fixture_run_id"`
+	Level int64 `json:"level"`
+	TotalEXP int64 `json:"total_exp"`
 }
 
 type Notification struct {

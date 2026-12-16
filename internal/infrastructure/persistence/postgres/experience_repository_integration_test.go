@@ -244,6 +244,33 @@ func resultForUser(t *testing.T, results []domainExperience.RewardResult, userID
 	return domainExperience.RewardResult{}
 }
 
+func TestExperienceLevelFixtureOverridesAndCleansUpWithoutTouchingRewards(t *testing.T) {
+	fixture := newAuthPersistenceIntegrationFixture(t)
+	userID, _, _ := fixture.createRegisteredUser(t)
+	service, err := appExperience.NewService(NewExperienceRepository(fixture.pool))
+	if err != nil { t.Fatal(err) }
+	if _, err := service.AwardPhotoPost(fixture.ctx, userID, "real-before-fixture", true, "", ""); err != nil {
+		t.Fatalf("create real reward: %v", err)
+	}
+	runID, err := service.CreateFixtureRun(fixture.ctx, userID, "SET_LEVEL")
+	if err != nil { t.Fatalf("create Level fixture run: %v", err) }
+	result, err := service.SetLevelFixture(fixture.ctx, runID, userID, 100)
+	if err != nil { t.Fatalf("set Level fixture: %v", err) }
+	if result.Level != 100 || result.TotalEXP != 49500 { t.Fatalf("fixture result = %+v", result) }
+	snapshot, err := service.FindSnapshot(fixture.ctx, userID)
+	if err != nil { t.Fatal(err) }
+	if snapshot.Level != 100 || snapshot.TotalEXP != 49500 || snapshot.ProgressEXP != 0 ||
+		snapshot.RequiredEXP != 1000 || snapshot.NextLevelTotalEXP != 50500 || snapshot.RecentReward != nil {
+		t.Fatalf("fixture snapshot = %+v", snapshot)
+	}
+	if err := service.CleanupFixtureRun(fixture.ctx, runID, userID); err != nil { t.Fatal(err) }
+	after, err := service.FindSnapshot(fixture.ctx, userID)
+	if err != nil { t.Fatal(err) }
+	if after.Level != 1 || after.TotalEXP != 5 || after.RecentReward == nil || after.RecentReward.RewardEXP != 5 {
+		t.Fatalf("snapshot after fixture cleanup = %+v, want original +5 real EXP", after)
+	}
+}
+
 func TestExperienceRepositoryFixtureCleanupIsOwnerScoped(t *testing.T) {
 	fixture := newAuthPersistenceIntegrationFixture(t)
 	ownerID, _, _ := fixture.createRegisteredUser(t)

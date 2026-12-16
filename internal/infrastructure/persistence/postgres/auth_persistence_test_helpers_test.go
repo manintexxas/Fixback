@@ -125,8 +125,8 @@ func authPersistenceTestContext(t *testing.T) context.Context {
 	return ctx
 }
 
-// assertAuthPersistenceTestSchema verifies required tables and the current
-// profile-photo cooldown migration. Migrations remain an external operation.
+// assertAuthPersistenceTestSchema verifies required auth, experience, and
+// profile-photo schema. Migrations remain an external operation.
 func assertAuthPersistenceTestSchema(
 	t *testing.T,
 	ctx context.Context,
@@ -143,6 +143,7 @@ func assertAuthPersistenceTestSchema(
 		"public.user_experience_fixture_runs",
 		"public.user_experience_rewards",
 		"public.user_experience_notifications",
+		"public.user_experience_level_fixtures",
 		"public.user_profile_statistics",
 		"public.user_profile_season_statistics",
 	}

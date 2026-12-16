@@ -30,6 +30,7 @@ type Repository interface {
 	FindSnapshot(ctx context.Context, userID string) (domainExperience.Snapshot, error)
 	ListNotifications(ctx context.Context, userID string, limit int) ([]domainExperience.Notification, error)
 	CreateFixtureRun(ctx context.Context, creatorUserID, scenario string) (string, error)
+	ApplyLevelFixture(ctx context.Context, fixtureRunID, userID string, targetLevel, totalEXP int64) error
 	CleanupFixtureRun(ctx context.Context, fixtureRunID, creatorUserID string) error
 }
 
@@ -167,11 +168,26 @@ func (s *Service) ListNotifications(ctx context.Context, userID string, limit in
 
 func (s *Service) CreateFixtureRun(ctx context.Context, creatorUserID, scenario string) (string, error) {
 	switch scenario {
-	case "PHOTO_POST", "CONNECT_POINT", "MAP_CONTRIBUTOR":
+	case "PHOTO_POST", "CONNECT_POINT", "MAP_CONTRIBUTOR", "SET_LEVEL":
 	default:
 		return "", domainExperience.ErrInvalidActivity
 	}
 	return s.repository.CreateFixtureRun(ctx, creatorUserID, scenario)
+}
+
+func (s *Service) SetLevelFixture(ctx context.Context, fixtureRunID, userID string, targetLevel int64) (domainExperience.LevelFixtureResult, error) {
+	if strings.TrimSpace(fixtureRunID) == "" || strings.TrimSpace(userID) == "" {
+		return domainExperience.LevelFixtureResult{}, domainExperience.ErrFixtureRunNotFound
+	}
+	if targetLevel < 1 || targetLevel > domainExperience.MaximumLevel {
+		return domainExperience.LevelFixtureResult{}, domainExperience.ErrInvalidLevel
+	}
+	totalEXP, ok := domainExperience.TotalEXPRequiredForLevel(targetLevel)
+	if !ok { return domainExperience.LevelFixtureResult{}, domainExperience.ErrInvalidLevel }
+	if err := s.repository.ApplyLevelFixture(ctx, fixtureRunID, userID, targetLevel, totalEXP); err != nil {
+		return domainExperience.LevelFixtureResult{}, err
+	}
+	return domainExperience.LevelFixtureResult{FixtureRunID: fixtureRunID, Level: targetLevel, TotalEXP: totalEXP}, nil
 }
 
 func (s *Service) CleanupFixtureRun(ctx context.Context, fixtureRunID, creatorUserID string) error {

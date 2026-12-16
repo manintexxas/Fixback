@@ -228,27 +228,32 @@ func (r *ExperienceRepository) FindSnapshot(
 		return domainExperience.Snapshot{}, errors.New("experience repository database pool is nil")
 	}
 	var totalEXP int64
+	var hasLevelFixture bool
 	if err := r.pool.QueryRow(ctx, `
-SELECT COALESCE(SUM(reward_exp), 0)
-FROM public.user_experience_rewards
-WHERE user_id = $1::uuid
-  AND reward_status = 'GRANTED'
-`, userID).Scan(&totalEXP); err != nil {
+SELECT COALESCE(level_fixture.total_exp_override, earned.total_exp),
+       level_fixture.user_id IS NOT NULL
+FROM (SELECT $1::uuid AS user_id) AS account
+LEFT JOIN public.user_experience_level_fixtures AS level_fixture
+       ON level_fixture.user_id = account.user_id
+CROSS JOIN LATERAL (
+    SELECT COALESCE(SUM(reward_exp), 0) AS total_exp
+    FROM public.user_experience_rewards
+    WHERE user_id = account.user_id AND reward_status = 'GRANTED'
+) AS earned
+`, userID).Scan(&totalEXP, &hasLevelFixture); err != nil {
 		return domainExperience.Snapshot{}, fmt.Errorf("read account EXP balance: %w", err)
 	}
+	snapshot := domainExperience.SnapshotForTotalEXP(totalEXP)
+	if hasLevelFixture { return snapshot, nil }
 
-	snapshot := domainExperience.Snapshot{Level: domainExperience.LevelForTotalEXP(totalEXP)}
 	var recent domainExperience.RecentReward
 	err := r.pool.QueryRow(ctx, `
 SELECT activity_type, reward_exp, created_at
 FROM public.user_experience_rewards
-WHERE user_id = $1::uuid
-  AND reward_status = 'GRANTED'
-ORDER BY created_at DESC, id DESC
-LIMIT 1
+WHERE user_id = $1::uuid AND reward_status = 'GRANTED'
+ORDER BY created_at DESC, id DESC LIMIT 1
 `, userID).Scan(&recent.Activity, &recent.RewardEXP, &recent.CreatedAt)
-	if err == nil {
-		snapshot.RecentReward = &recent
+	if err == nil { snapshot.RecentReward = &recent
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return domainExperience.Snapshot{}, fmt.Errorf("read recent EXP reward: %w", err)
 	}
@@ -321,6 +326,51 @@ RETURNING id::text
 		return "", fmt.Errorf("create EXP fixture run: %w", err)
 	}
 	return id, nil
+}
+
+func (r *ExperienceRepository) ApplyLevelFixture(
+	ctx context.Context, fixtureRunID, userID string, targetLevel, totalEXP int64,
+) error {
+	if r == nil || r.pool == nil { return errors.New("experience repository database pool is nil") }
+	if targetLevel < 1 || targetLevel > domainExperience.MaximumLevel || totalEXP < 0 {
+		return domainExperience.ErrInvalidLevel
+	}
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil { return fmt.Errorf("begin Level fixture transaction: %w", err) }
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var scenario string
+	err = tx.QueryRow(ctx, `
+SELECT scenario FROM public.user_experience_fixture_runs
+WHERE id = $1::uuid AND created_by_user_id = $2::uuid
+FOR KEY SHARE
+`, fixtureRunID, userID).Scan(&scenario)
+	if errors.Is(err, pgx.ErrNoRows) { return domainExperience.ErrFixtureRunNotFound }
+	if err != nil { return fmt.Errorf("verify Level fixture ownership: %w", err) }
+	if scenario != "SET_LEVEL" { return domainExperience.ErrFixtureScenarioMismatch }
+
+	var activeUserID string
+	err = tx.QueryRow(ctx, `
+SELECT id::text FROM public.users
+WHERE id = $1::uuid AND status = 'ACTIVE' AND deleted_at IS NULL
+FOR UPDATE
+`, userID).Scan(&activeUserID)
+	if errors.Is(err, pgx.ErrNoRows) { return domainExperience.ErrUserNotFound }
+	if err != nil { return fmt.Errorf("lock Level fixture account: %w", err) }
+
+	_, err = tx.Exec(ctx, `
+INSERT INTO public.user_experience_level_fixtures (
+    fixture_run_id, user_id, target_level, total_exp_override
+) VALUES ($1::uuid, $2::uuid, $3, $4)
+ON CONFLICT (user_id) DO UPDATE
+SET fixture_run_id = EXCLUDED.fixture_run_id,
+    target_level = EXCLUDED.target_level,
+    total_exp_override = EXCLUDED.total_exp_override,
+    created_at = CURRENT_TIMESTAMP
+`, fixtureRunID, userID, targetLevel, totalEXP)
+	if err != nil { return fmt.Errorf("apply Level fixture override: %w", err) }
+	if err := tx.Commit(ctx); err != nil { return fmt.Errorf("commit Level fixture transaction: %w", err) }
+	return nil
 }
 
 func (r *ExperienceRepository) CleanupFixtureRun(

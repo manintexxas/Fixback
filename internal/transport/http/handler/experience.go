@@ -18,6 +18,7 @@ type experienceService interface {
 	FindSnapshot(context.Context, string) (domainExperience.Snapshot, error)
 	ListNotifications(context.Context, string, int) ([]domainExperience.Notification, error)
 	CreateFixtureRun(context.Context, string, string) (string, error)
+	SetLevelFixture(context.Context, string, string, int64) (domainExperience.LevelFixtureResult, error)
 	CleanupFixtureRun(context.Context, string, string) error
 	AwardPhotoPost(context.Context, string, string, bool, string, string) ([]domainExperience.RewardResult, error)
 	AwardConnectPoint(context.Context, string, string, bool, string, string) ([]domainExperience.RewardResult, error)
@@ -46,6 +47,7 @@ func (h *ExperienceHandler) RegisterRoutes(engine *gin.Engine) {
 
 	dev := engine.Group("/v1/dev/experience", auth)
 	dev.POST("/fixture-runs", h.createFixtureRun)
+	dev.POST("/fixture-runs/:runID/set-level", h.setLevelFixture)
 	dev.POST("/fixture-runs/:runID/photo-post", h.fixturePhotoPost)
 	dev.POST("/fixture-runs/:runID/connect-point", h.fixtureConnectPoint)
 	dev.POST("/fixture-runs/:runID/map-contributor", h.fixtureMapContributor)
@@ -119,6 +121,22 @@ func (h *ExperienceHandler) fixtureMapContributor(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"data": results})
 }
 
+type setLevelFixtureRequest struct {
+	TargetLevel int64 `json:"target_level" binding:"required,min=1,max=100"`
+}
+
+func (h *ExperienceHandler) setLevelFixture(c *gin.Context) {
+	principal, ok := httpMiddleware.PrincipalFromContext(c)
+	if !ok { c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"}); return }
+	var request setLevelFixtureRequest
+	if err := c.ShouldBindJSON(&request); err != nil { c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"}); return }
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
+	defer cancel()
+	result, err := h.service.SetLevelFixture(ctx, c.Param("runID"), principal.UserID, request.TargetLevel)
+	if err != nil { h.fail(c, ctx, "experience.fixture.set_level_failed", err); return }
+	c.JSON(http.StatusOK, gin.H{"data": result})
+}
+
 func (h *ExperienceHandler) cleanupFixtureRun(c *gin.Context) {
 	principal, _ := httpMiddleware.PrincipalFromContext(c)
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second); defer cancel()
@@ -138,6 +156,8 @@ func (h *ExperienceHandler) fail(c *gin.Context, ctx context.Context, event stri
 		c.JSON(http.StatusUnprocessableEntity, gin.H{"error":"report_not_complete"})
 	case errors.Is(err, domainExperience.ErrFixtureScenarioMismatch):
 		c.JSON(http.StatusBadRequest, gin.H{"error":"fixture_scenario_mismatch"})
+	case errors.Is(err, domainExperience.ErrInvalidLevel):
+		c.JSON(http.StatusBadRequest, gin.H{"error":"invalid_level"})
 	case errors.Is(err, domainExperience.ErrInvalidRecipient), errors.Is(err, domainExperience.ErrInvalidActivity), errors.Is(err, domainExperience.ErrUnsupportedActivity):
 		c.JSON(http.StatusBadRequest, gin.H{"error":"invalid_experience_activity"})
 	case errors.Is(err, context.Canceled):

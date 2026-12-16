@@ -2,9 +2,17 @@ class ExperienceSnapshot {
   const ExperienceSnapshot({
     required this.level,
     required this.recentReward,
+    this.totalExp = 0,
+    this.progressExp = 0,
+    this.requiredExp = 10,
+    this.nextLevelTotalExp = 10,
   });
 
   final int level;
+  final int totalExp;
+  final int progressExp;
+  final int requiredExp;
+  final int nextLevelTotalExp;
   final RecentExperienceReward? recentReward;
 
   factory ExperienceSnapshot.fromApiResponse(
@@ -21,10 +29,30 @@ class ExperienceSnapshot {
       throw const FormatException('Invalid experience level.');
     }
 
+    final rawTotalEXP = data['total_exp'];
+    final rawProgressEXP = data['progress_exp'];
+    final rawRequiredEXP = data['required_exp'];
+    final rawNextLevelTotalEXP = data['next_level_total_exp'];
+    if (rawTotalEXP is! num ||
+        rawProgressEXP is! num ||
+        rawRequiredEXP is! num ||
+        rawNextLevelTotalEXP is! num ||
+        rawTotalEXP < 0 ||
+        rawProgressEXP < 0 ||
+        rawRequiredEXP <= 0 ||
+        rawNextLevelTotalEXP < rawTotalEXP ||
+        rawProgressEXP > rawRequiredEXP) {
+      throw const FormatException('Invalid EXP progress snapshot.');
+    }
+
     final rawRecentReward = data['recent_reward'];
     if (rawRecentReward == null) {
       return ExperienceSnapshot(
         level: rawLevel.toInt(),
+        totalExp: rawTotalEXP.toInt(),
+        progressExp: rawProgressEXP.toInt(),
+        requiredExp: rawRequiredEXP.toInt(),
+        nextLevelTotalExp: rawNextLevelTotalEXP.toInt(),
         recentReward: null,
       );
     }
@@ -34,6 +62,10 @@ class ExperienceSnapshot {
 
     return ExperienceSnapshot(
       level: rawLevel.toInt(),
+      totalExp: rawTotalEXP.toInt(),
+      progressExp: rawProgressEXP.toInt(),
+      requiredExp: rawRequiredEXP.toInt(),
+      nextLevelTotalExp: rawNextLevelTotalEXP.toInt(),
       recentReward: RecentExperienceReward.fromJson(
         Map<String, dynamic>.from(rawRecentReward),
       ),

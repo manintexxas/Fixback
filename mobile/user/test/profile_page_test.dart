@@ -54,10 +54,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Profile'), findsOneWidget);
-    expect(find.text('endruw'), findsOneWidget);
-    expect(find.text('@endruw'), findsNothing);
+    expect(find.byKey(const ValueKey('profile-identity-username')), findsOneWidget);
+    final handle = tester.widget<Text>(find.byKey(const ValueKey('profile-identity-username')));
+    expect(handle.textSpan!.toPlainText(), '@endruw');
     expect(find.text('Jakarta · Jakarta Timur'), findsOneWidget);
-    expect(find.text('Level 3'), findsOneWidget);
+    expect(find.text('LEVEL'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
     expect(find.text('Post History'), findsOneWidget);
 
     final header = tester.widget<Container>(
@@ -271,7 +273,7 @@ void main() {
     expect(createPostTapCount, 1);
   });
 
-  testWidgets('Profile shows the latest EXP reward beside Level', (
+  testWidgets('Profile shows total EXP and progress without a separate reward label', (
     tester,
   ) async {
     final now = DateTime.now();
@@ -283,7 +285,11 @@ void main() {
           body: ProfilePage(
             username: 'endruw',
             experience: ExperienceSnapshot(
-              level: 3,
+              level: 5,
+              totalExp: 120,
+              progressExp: 20,
+              requiredExp: 50,
+              nextLevelTotalExp: 150,
               recentReward: RecentExperienceReward(
                 activity: 'PHOTO_POST',
                 rewardExp: 5,
@@ -296,13 +302,12 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Level 3'), findsOneWidget);
-    expect(find.text('+5 EXP · 2 menit yang lalu'), findsOneWidget);
-    expect(find.textContaining('Total EXP'), findsNothing);
-    expect(
-      find.byKey(const ValueKey('profile-recent-exp-indicator')),
-      findsOneWidget,
-    );
+    expect(find.text('LEVEL'), findsOneWidget);
+    expect(find.text('5'), findsOneWidget);
+    expect(find.text('120 EXP / 150'), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-level-inner-border')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-recent-exp-indicator')), findsNothing);
+    expect(find.textContaining('+5 EXP'), findsNothing);
   });
 
   testWidgets('Profile Settings action invokes navigation callback', (

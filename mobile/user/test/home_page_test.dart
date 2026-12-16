@@ -355,9 +355,11 @@ void main() {
     await tester.tap(username);
     await tester.pumpAndSettle();
 
-    expect(find.text('mayaputri'), findsNWidgets(2));
+    expect(find.text('mayaputri'), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-identity-username')), findsOneWidget);
     expect(find.text('Maya Putri'), findsNothing);
-    expect(find.text('@mayaputri'), findsNothing);
+    final profileHandle = tester.widget<Text>(find.byKey(const ValueKey('profile-identity-username')));
+    expect(profileHandle.textSpan!.toPlainText(), '@mayaputri');
     final profileSheet = find.byKey(
       const ValueKey('home-profile-modal-mayaputri'),
     );
@@ -365,7 +367,10 @@ void main() {
       find.descendant(of: profileSheet, matching: find.text('Connect')),
       findsOneWidget,
     );
-    expect(find.text('Level 1'), findsOneWidget);
+    expect(find.text('LEVEL'), findsOneWidget);
+    expect(find.text('1'), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-level-inner-border')), findsOneWidget);
+    expect(find.byKey(const ValueKey('profile-level-exp-total')), findsNothing);
     expect(find.text('Posts'), findsOneWidget);
     expect(find.text('Contrib.'), findsOneWidget);
     expect(find.text('Connections'), findsOneWidget);
@@ -462,13 +467,15 @@ void main() {
       const ValueKey('home-profile-modal-dimaspratama'),
     );
     expect(commenterProfile, findsOneWidget);
-    expect(
+    final commenterHandle = tester.widget<Text>(
       find.descendant(
         of: commenterProfile,
-        matching: find.text('dimaspratama'),
+        matching: find.byKey(
+          const ValueKey('profile-identity-username'),
+        ),
       ),
-      findsOneWidget,
     );
+    expect(commenterHandle.textSpan!.toPlainText(), '@dimaspratama');
     expect(find.text('Post History'), findsNothing);
 
     await tester.tap(

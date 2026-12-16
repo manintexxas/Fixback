@@ -1,0 +1,429 @@
+import 'dart:math' as math;
+import 'dart:ui' show FontFeature;
+
+import 'package:flutter/material.dart';
+import 'package:fixback_tokens/fixback_tokens.dart';
+
+import 'package:user/features/experience/data/experience_snapshot.dart';
+
+/// Shared Bento identity header for the account Profile and Profile Seen.
+/// The avatar remains outside the outer identity border. Only the owner's
+/// Profile receives private EXP progress; other-user previews show Level only.
+class ProfileIdentityHeader extends StatelessWidget {
+  const ProfileIdentityHeader({
+    required this.avatar,
+    required this.username,
+    required this.locationLabel,
+    required this.isOwner,
+    this.level,
+    this.levelLabel,
+    this.experience,
+    super.key,
+  });
+
+  final Widget avatar;
+  final String username;
+  final String locationLabel;
+  final bool isOwner;
+  final int? level;
+  final String? levelLabel;
+  final ExperienceSnapshot? experience;
+
+  int get _resolvedLevel {
+    if (level != null) return level!.clamp(1, 100).toInt();
+    final match = RegExp(r'\d+').firstMatch(levelLabel ?? '');
+    return (int.tryParse(match?.group(0) ?? '') ?? 1).clamp(1, 100).toInt();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = FixbackColors.of(context);
+    final normalizedUsername =
+        username.trim().replaceFirst(RegExp(r'^@'), '');
+    final canUseHandle = normalizedUsername.isNotEmpty &&
+        !normalizedUsername.contains(RegExp(r'\s'));
+
+    final outerSurface = Color.lerp(
+      theme.colorScheme.surface,
+      colors.surfaceContainer,
+      theme.brightness == Brightness.dark ? 0.42 : 0.30,
+    )!;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        avatar,
+        const SizedBox(width: FixbackSizes.space3),
+        Expanded(
+          child: Container(
+            key: const ValueKey('profile-identity-outer-border'),
+            padding: const EdgeInsets.all(FixbackSizes.space3),
+            decoration: BoxDecoration(
+              color: outerSurface,
+              borderRadius: BorderRadius.circular(FixbackSizes.radiusLarge),
+              border: Border.all(color: colors.borderSubtle, width: 1),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            if (canUseHandle)
+                              TextSpan(
+                                text: '@',
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: Color.lerp(
+                                    colors.textSecondary,
+                                    theme.colorScheme.primary,
+                                    0.52,
+                                  ),
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            TextSpan(
+                              text: normalizedUsername.isEmpty
+                                  ? 'Username'
+                                  : normalizedUsername,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: theme.colorScheme.onSurface,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                        key: const ValueKey('profile-identity-username'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: FixbackSizes.space2),
+                      Container(
+                        height: 34,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: FixbackSizes.space2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Color.lerp(
+                            theme.colorScheme.surface,
+                            colors.surfaceContainer,
+                            theme.brightness == Brightness.dark ? 0.46 : 0.62,
+                          ),
+                          borderRadius: BorderRadius.circular(
+                            FixbackSizes.radiusMedium,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.location_on_outlined,
+                              size: 15,
+                              color: colors.textSecondary,
+                            ),
+                            const SizedBox(width: FixbackSizes.space1),
+                            Expanded(
+                              child: Text(
+                                locationLabel.trim().isEmpty
+                                    ? 'Unset'
+                                    : locationLabel,
+                                key: const ValueKey('profile-identity-location'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.textSecondary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: FixbackSizes.space2),
+                ProfileLevelPanel(
+                  level: _resolvedLevel,
+                  compact: !isOwner,
+                  showProgress: isOwner && experience != null,
+                  totalEXP: experience?.totalExp ?? 0,
+                  progressEXP: experience?.progressExp ?? 0,
+                  requiredEXP: experience?.requiredExp ?? 10,
+                  nextLevelTotalEXP: experience?.nextLevelTotalExp ?? 10,
+                  recentReward: experience?.recentReward,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Tier-coloured inner Bento module. Public Profile Seen uses the compact
+/// Level-only state, while the account owner sees EXP and the reward segment.
+class ProfileLevelPanel extends StatefulWidget {
+  const ProfileLevelPanel({
+    required this.level,
+    required this.compact,
+    required this.showProgress,
+    this.totalEXP = 0,
+    this.progressEXP = 0,
+    this.requiredEXP = 10,
+    this.nextLevelTotalEXP = 10,
+    this.recentReward,
+    super.key,
+  });
+
+  final int level;
+  final bool compact;
+  final bool showProgress;
+  final int totalEXP;
+  final int progressEXP;
+  final int requiredEXP;
+  final int nextLevelTotalEXP;
+  final RecentExperienceReward? recentReward;
+
+  @override
+  State<ProfileLevelPanel> createState() => _ProfileLevelPanelState();
+}
+
+class _ProfileLevelPanelState extends State<ProfileLevelPanel>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _rewardController;
+  double _rewardBaseProgress = 0;
+  double _rewardSegment = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _rewardController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 760),
+    )..value = 1;
+  }
+
+  @override
+  void didUpdateWidget(covariant ProfileLevelPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.showProgress ||
+        !oldWidget.showProgress ||
+        oldWidget.totalEXP == widget.totalEXP ||
+        widget.totalEXP <= oldWidget.totalEXP) {
+      return;
+    }
+
+    final previousRewardAt = oldWidget.recentReward?.createdAt;
+    final latestRewardAt = widget.recentReward?.createdAt;
+    final receivedNewReward = latestRewardAt != null &&
+        (previousRewardAt == null || latestRewardAt.isAfter(previousRewardAt));
+
+    if (receivedNewReward && widget.requiredEXP > 0) {
+      if (oldWidget.level == widget.level) {
+        final progressGain = math.max(
+          0,
+          widget.progressEXP - oldWidget.progressEXP,
+        );
+        final rewardAmount = math.min(
+          progressGain,
+          widget.recentReward!.rewardExp,
+        );
+        _rewardBaseProgress = oldWidget.progressEXP.toDouble();
+        _rewardSegment = rewardAmount.toDouble();
+      } else if (widget.level > oldWidget.level) {
+        // When a reward crosses a Level threshold, animate its overflow
+        // within the new Level's bar before merging it into the base fill.
+        _rewardBaseProgress = 0;
+        _rewardSegment = widget.progressEXP.toDouble();
+      }
+      if (_rewardSegment > 0) {
+        if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
+          _rewardController.value = 1;
+        } else {
+          _rewardController.forward(from: 0);
+        }
+        return;
+      }
+    }
+
+    _rewardSegment = 0;
+    _rewardController.value = 1;
+  }
+
+  @override
+  void dispose() {
+    _rewardController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final level = widget.level.clamp(1, 100).toInt();
+    final levelFill = FixbackLevelBadgeTokens.backgroundColor(
+      level,
+      theme.brightness,
+    );
+    final levelBorder = FixbackLevelBadgeTokens.borderColor(
+      level,
+      theme.brightness,
+    );
+    final foreground = FixbackLevelBadgeTokens.foregroundColor(
+      theme.brightness,
+    );
+    final colors = FixbackColors.of(context);
+    final panelSurface = Color.lerp(
+      theme.colorScheme.surface,
+      levelFill,
+      theme.brightness == Brightness.dark ? 0.18 : 0.12,
+    )!;
+
+    return Container(
+      key: const ValueKey('profile-level-inner-border'),
+      width: widget.compact ? 76 : 118,
+      padding: const EdgeInsets.symmetric(
+        horizontal: FixbackSizes.space2,
+        vertical: FixbackSizes.space2,
+      ),
+      decoration: BoxDecoration(
+        color: panelSurface,
+        borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+        border: Border.all(color: levelBorder, width: 1.15),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'LEVEL',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: foreground.withValues(alpha: 0.78),
+              fontSize: 9,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.7,
+            ),
+          ),
+          const SizedBox(height: 1),
+          Text(
+            level.toString(),
+            key: const ValueKey('profile-level-number'),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.headlineSmall?.copyWith(
+              color: foreground,
+              fontWeight: FontWeight.w900,
+              fontSize: widget.showProgress ? 25 : 23,
+              height: 1.05,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          if (widget.showProgress) ...[
+            const SizedBox(height: FixbackSizes.space2),
+            _buildProgressBar(
+              context,
+              baseColor: Color.lerp(levelFill, foreground, 0.28)!,
+              rewardColor: Color.lerp(levelFill, foreground, 0.58)!,
+              emptyColor: colors.borderSubtle.withValues(alpha: 0.52),
+            ),
+            const SizedBox(height: FixbackSizes.space1),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '${widget.totalEXP} EXP / ${widget.nextLevelTotalEXP}',
+                key: const ValueKey('profile-level-exp-total'),
+                maxLines: 1,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.textSecondary,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProgressBar(
+    BuildContext context, {
+    required Color baseColor,
+    required Color rewardColor,
+    required Color emptyColor,
+  }) {
+    final requiredProgress = math.max(1, widget.requiredEXP).toDouble();
+    final totalProgress =
+        widget.progressEXP.clamp(0, widget.requiredEXP).toDouble();
+
+    return AnimatedBuilder(
+      animation: _rewardController,
+      builder: (context, child) {
+        final rewardIsActive =
+            _rewardSegment > 0 && _rewardController.value < 1;
+        final baseProgress =
+            rewardIsActive ? _rewardBaseProgress : totalProgress;
+        final rewardProgress = rewardIsActive
+            ? _rewardSegment *
+                Curves.easeOutCubic.transform(_rewardController.value)
+            : 0.0;
+        final baseFraction =
+            (baseProgress / requiredProgress).clamp(0.0, 1.0).toDouble();
+        final rewardFraction = (rewardProgress / requiredProgress)
+            .clamp(0.0, 1.0 - baseFraction)
+            .toDouble();
+
+        return Semantics(
+          label:
+              'Level ${widget.level} progress, ${widget.progressEXP} of ${widget.requiredEXP} EXP',
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(FixbackSizes.radiusPill),
+            child: SizedBox(
+              height: 7,
+              width: double.infinity,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = constraints.maxWidth;
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ColoredBox(color: emptyColor),
+                      if (baseFraction > 0)
+                        Positioned(
+                          left: 0,
+                          top: 0,
+                          bottom: 0,
+                          width: width * baseFraction,
+                          child: ColoredBox(
+                            key: const ValueKey('profile-level-progress-base-segment'),
+                            color: baseColor,
+                          ),
+                        ),
+                      if (rewardFraction > 0)
+                        Positioned(
+                          left: width * baseFraction,
+                          top: 0,
+                          bottom: 0,
+                          width: width * rewardFraction,
+                          child: ColoredBox(
+                            key: const ValueKey('profile-level-progress-reward-segment'),
+                            color: rewardColor,
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

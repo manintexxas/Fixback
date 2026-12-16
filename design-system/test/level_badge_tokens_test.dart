@@ -4,6 +4,19 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 
 void main() {
   group('FixbackLevelBadgeTokens', () {
+    test('produces a distinct tier-derived Level border in both appearances', () {
+      for (var level = 1; level <= 100; level++) {
+        final light = FixbackLevelBadgeTokens.borderColor(level, Brightness.light);
+        final dark = FixbackLevelBadgeTokens.borderColor(level, Brightness.dark);
+        expect(light, isNot(FixbackLevelBadgeTokens.backgroundColor(level, Brightness.light)));
+        expect(dark, isNot(FixbackLevelBadgeTokens.backgroundColor(level, Brightness.dark)));
+      }
+      expect(
+        FixbackLevelBadgeTokens.borderColor(1, Brightness.light),
+        isNot(FixbackLevelBadgeTokens.borderColor(100, Brightness.light)),
+      );
+    });
+
     test('contains exactly 100 approved light palette colors', () {
       expect(FixbackLevelBadgeTokens.lightPalette, hasLength(100));
       expect(

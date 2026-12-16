@@ -9,7 +9,7 @@ void main() {
     (name: 'light', theme: FixbackTheme.light),
     (name: 'dark', theme: FixbackTheme.dark),
   ]) {
-    testWidgets('Profile level badge uses Level tokens in ${appearance.name} mode', (
+    testWidgets('Profile Level inner border follows Level tokens in ${appearance.name} mode', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(390, 844);
@@ -27,22 +27,20 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final badgeFinder = find.byKey(
-        const ValueKey('profile-level-badge'),
+      final panelFinder = find.byKey(
+        const ValueKey('profile-level-inner-border'),
       );
-      final badge = tester.widget<Container>(badgeFinder);
+      expect(panelFinder, findsOneWidget);
+      final panel = tester.widget<Container>(panelFinder);
       final brightness = appearance.theme.brightness;
+      final border = (panel.decoration as BoxDecoration).border! as Border;
 
       expect(
-        (badge.decoration as BoxDecoration).color,
-        FixbackLevelBadgeTokens.backgroundColor(3, brightness),
+        border.top.color,
+        FixbackLevelBadgeTokens.borderColor(3, brightness),
       );
-
-      final label = tester.widget<Text>(find.text('Level 3'));
-      expect(
-        label.style?.color,
-        FixbackLevelBadgeTokens.foregroundColor(brightness),
-      );
+      expect(find.text('LEVEL'), findsOneWidget);
+      expect(find.text('3'), findsOneWidget);
     });
   }
 }

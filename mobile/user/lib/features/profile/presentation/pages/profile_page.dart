@@ -4,11 +4,11 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/app/shell/widgets/app_menu_header.dart';
 import 'package:user/app/shell/widgets/app_user_avatar.dart';
 import 'package:user/features/experience/data/experience_snapshot.dart';
-import 'package:user/features/experience/presentation/widgets/recent_experience_indicator.dart';
 import 'package:user/features/profile/presentation/models/profile_photo_cooldown.dart';
 import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 import 'package:user/features/profile/presentation/models/profile_post.dart';
 import 'package:user/features/profile/presentation/widgets/current_account_avatar.dart';
+import 'package:user/features/profile/presentation/widgets/profile_identity_header.dart';
 import 'package:user/features/profile/presentation/widgets/profile_statistics_row.dart';
 
 class ProfilePage extends StatelessWidget {
@@ -120,15 +120,16 @@ class ProfilePage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _ProfileIdentity(
+                ProfileIdentityHeader(
                   avatar: avatar,
                   username: username,
                   locationLabel: locationLabel,
+                  level: levelNumber,
                   levelLabel: resolvedLevelLabel,
-                  levelNumber: levelNumber,
-                  recentReward: experience?.recentReward,
+                  isOwner: true,
+                  experience: experience,
                 ),
-                const SizedBox(height: FixbackSizes.space5),
+                const SizedBox(height: FixbackSizes.space6),
                 ProfileStatisticsRow(statistics: statistics),
                 const SizedBox(height: FixbackSizes.space5),
                 Divider(color: fixback.borderSubtle, height: 1),
@@ -165,114 +166,6 @@ class ProfilePage extends StatelessWidget {
                   ),
               ],
             ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ProfileIdentity extends StatelessWidget {
-  const _ProfileIdentity({
-    required this.avatar,
-    required this.username,
-    required this.locationLabel,
-    required this.levelLabel,
-    required this.levelNumber,
-    required this.recentReward,
-  });
-
-  final Widget avatar;
-  final String username;
-  final String locationLabel;
-  final String? levelLabel;
-  final int levelNumber;
-  final RecentExperienceReward? recentReward;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fixback = FixbackColors.of(context);
-    final normalizedUsername = username.trim().replaceFirst(RegExp(r'^@'), '');
-    final badgeBackground = FixbackLevelBadgeTokens.backgroundColor(
-      levelNumber,
-      theme.brightness,
-    );
-    final badgeForeground = FixbackLevelBadgeTokens.foregroundColor(
-      theme.brightness,
-    );
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        avatar,
-        const SizedBox(width: FixbackSizes.space4),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                normalizedUsername.isEmpty ? 'Username' : normalizedUsername,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: FixbackSizes.space1),
-              Row(
-                children: [
-                  Icon(
-                    Icons.location_on_outlined,
-                    size: 14,
-                    color: fixback.textSecondary,
-                  ),
-                  const SizedBox(width: FixbackSizes.space1),
-                  Expanded(
-                    child: Text(
-                      locationLabel.trim().isEmpty ? 'Unset' : locationLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: fixback.textSecondary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (levelLabel != null && levelLabel!.trim().isNotEmpty) ...[
-                const SizedBox(height: FixbackSizes.space2),
-                Wrap(
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: FixbackSizes.space2,
-                  runSpacing: FixbackSizes.space1,
-                  children: [
-                    Container(
-                      key: const ValueKey('profile-level-badge'),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: FixbackSizes.space3,
-                        vertical: FixbackSizes.space1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: badgeBackground,
-                        borderRadius: BorderRadius.circular(
-                          FixbackSizes.radiusPill,
-                        ),
-                      ),
-                      child: Text(
-                        levelLabel!,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: badgeForeground,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    if (recentReward != null)
-                      RecentExperienceIndicator(reward: recentReward!),
-                  ],
-                ),
-              ],
-            ],
           ),
         ),
       ],

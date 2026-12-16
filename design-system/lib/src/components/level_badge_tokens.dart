@@ -94,6 +94,14 @@ abstract final class FixbackLevelBadgeTokens {
         : _darkForeground;
   }
 
+  /// A tier-specific outline for the Level module, derived from its palette
+  /// entry so each of the 100 Levels has a corresponding border identity.
+  static Color borderColor(int level, Brightness brightness) {
+    final fill = backgroundColor(level, brightness);
+    final foreground = foregroundColor(brightness);
+    return Color.lerp(fill, foreground, brightness == Brightness.light ? 0.24 : 0.30)!;
+  }
+
   /// Exposes the approved light colors for palette inspection and tests.
   static List<Color> get lightPalette => _lightBackgrounds;
 }

@@ -23,6 +23,7 @@ func (r *repositoryStub) GrantBatch(_ context.Context, activity domainExperience
 func (*repositoryStub) FindSnapshot(context.Context, string) (domainExperience.Snapshot, error) { return domainExperience.Snapshot{Level:1}, nil }
 func (*repositoryStub) ListNotifications(context.Context, string, int) ([]domainExperience.Notification, error) { return nil, nil }
 func (*repositoryStub) CreateFixtureRun(context.Context, string, string) (string, error) { return "fixture", nil }
+func (*repositoryStub) ApplyLevelFixture(context.Context, string, string, int64, int64) error { return nil }
 func (*repositoryStub) CleanupFixtureRun(context.Context, string, string) error { return nil }
 
 func TestServiceUsesJakartaDayAndPhotoPolicy(t *testing.T) {
@@ -60,4 +61,18 @@ func TestServiceFixturesNamespaceSyntheticSourceKeys(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if repo.source != "fixture:run-id:photo-post:post-1" { t.Fatalf("fixture source = %q", repo.source) }
 	if repo.fixtureOwnerID != "owner-id" { t.Fatalf("fixture owner = %q", repo.fixtureOwnerID) }
+}
+
+func TestServiceSetLevelFixtureUsesCumulativeThreshold(t *testing.T) {
+	repo := &repositoryStub{}
+	service, err := NewServiceWithClock(repo, time.Now)
+	if err != nil { t.Fatal(err) }
+	result, err := service.SetLevelFixture(context.Background(), "fixture-run", "owner", 100)
+	if err != nil { t.Fatal(err) }
+	if result.Level != 100 || result.TotalEXP != 49500 || result.FixtureRunID != "fixture-run" {
+		t.Fatalf("fixture result = %+v, want Level 100 / 49,500 EXP", result)
+	}
+	if _, err := service.SetLevelFixture(context.Background(), "fixture-run", "owner", 101); err != domainExperience.ErrInvalidLevel {
+		t.Fatalf("Level 101 error = %v, want ErrInvalidLevel", err)
+	}
 }
