@@ -31,6 +31,29 @@ void main() {
       AppMenuHeader.height,
     );
     expect(find.byKey(const ValueKey('activity-filter-field')), findsOneWidget);
+
+    final header = tester.widget<Container>(
+      find.byKey(const ValueKey('activity-header')),
+    );
+    final headerDecoration = header.decoration as BoxDecoration;
+    expect(headerDecoration.border, isNotNull);
+
+    final scrollbar = tester.widget<Scrollbar>(find.byType(Scrollbar));
+    final notificationList = tester.widget<ListView>(
+      find.byKey(const ValueKey('activity-notification-list')),
+    );
+    expect(scrollbar.controller, isNotNull);
+    expect(scrollbar.controller, same(notificationList.controller));
+    expect(scrollbar.controller!.hasClients, isTrue);
+
+    expect(
+      tester.getSize(
+        find.byKey(
+          const ValueKey('activity-accept-connection-request-01'),
+        ),
+      ),
+      const Size(88, 36),
+    );
     expect(
       find.byKey(const ValueKey('activity-notification-scroll-field')),
       findsOneWidget,
