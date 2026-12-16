@@ -99,15 +99,14 @@ void main() {
     expect(segment.color, accent);
     expect(tester.getSize(progressSegment).width, greaterThan(0));
 
-    final panelContext = tester.element(
-      find.byKey(const ValueKey('profile-level-inner-border')),
-    );
-    final colors = FixbackColors.of(panelContext);
-    final expectedTrack = Color.lerp(accent, colors.borderSubtle, 0.78)!;
     final track = tester.widget<ColoredBox>(
       find.byKey(const ValueKey('profile-level-progress-track')),
     );
-    expect(track.color, expectedTrack);
+    expect(
+      track.color,
+      FixbackLevelBadgeTokens.backgroundColor(100, Brightness.light),
+    );
+    expect(track.color, isNot(accent));
     expect(find.byKey(const ValueKey('profile-level-progress-bar')), findsOneWidget);
     expect(find.text('50000 EXP / 50500'), findsOneWidget);
   });
