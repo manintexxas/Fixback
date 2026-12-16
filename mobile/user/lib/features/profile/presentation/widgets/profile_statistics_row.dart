@@ -190,7 +190,7 @@ class _ProfileStatisticCard extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            definition.snapshot.totalCount?.toString() ?? '—',
+            definition.snapshot.displayCount?.toString() ?? '—',
             maxLines: 1,
             textAlign: TextAlign.start,
             style: theme.textTheme.titleMedium?.copyWith(
