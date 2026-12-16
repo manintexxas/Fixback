@@ -313,7 +313,7 @@ void main() {
       tester.widget<AspectRatio>(
         find.descendant(of: image, matching: find.byType(AspectRatio)),
       ).aspectRatio,
-      4 / 3,
+      16 / 10,
     );
     expect(
       find.descendant(
@@ -345,7 +345,42 @@ void main() {
     expect(find.text('Connect'), findsNWidgets(2));
     expect(find.text('Level 1'), findsOneWidget);
     expect(find.text('Posts'), findsOneWidget);
-    expect(find.text('Locations'), findsOneWidget);
+    expect(find.text('Contrib.'), findsOneWidget);
+    expect(find.text('Connections'), findsOneWidget);
+    expect(find.text('Impact'), findsOneWidget);
     expect(find.text('See Profile'), findsOneWidget);
+  });
+
+  testWidgets('View Profile expands the profile sheet to full dummy profile', (
+    tester,
+  ) async {
+    _setPhoneViewport(tester);
+    await _pumpHome(tester);
+
+    final username = find.text('mayaputri').first;
+    await tester.ensureVisible(username);
+    await tester.tap(username);
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey('home-profile-see-profile')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Maya Putri'), findsOneWidget);
+    expect(find.text('PREVIEW DATA'), findsOneWidget);
+    expect(find.text('Post History'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('home-profile-back-to-preview')),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('home-profile-back-to-preview')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('See Profile'), findsOneWidget);
+    expect(find.text('Preview profile data'), findsOneWidget);
   });
 }
