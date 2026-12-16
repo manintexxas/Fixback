@@ -1,8 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
+import 'package:user/core/location/location_access_dialog.dart';
+import 'package:user/core/location/location_permission_service.dart';
 import 'package:user/features/auth/data/auth_account.dart';
 import 'package:user/features/experience/data/experience_snapshot.dart';
 import 'package:user/features/activity/presentation/pages/activity_page.dart';
@@ -22,6 +26,8 @@ class AppShell extends StatefulWidget {
     required this.onLogoutTap,
     required this.loadCurrentAccount,
     required this.loadExperienceSnapshot,
+    this.themeMode = ThemeMode.system,
+    this.onThemeModeChanged,
     this.changeProfilePhoto,
     super.key,
   });
@@ -29,6 +35,8 @@ class AppShell extends StatefulWidget {
   final Future<bool> Function() onLogoutTap;
   final Future<AuthAccount> Function() loadCurrentAccount;
   final Future<ExperienceSnapshot> Function() loadExperienceSnapshot;
+  final ThemeMode themeMode;
+  final Future<void> Function(ThemeMode mode)? onThemeModeChanged;
   final Future<ProfilePhotoChangeResult> Function()? changeProfilePhoto;
 
   @override
@@ -121,10 +129,59 @@ class _AppShellState extends State<AppShell> {
     if (index == 4) unawaited(_loadExperienceSnapshot());
   }
 
+  void _showPermissionMessage(String message) {
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _manageDeviceLocationPermission() async {
+    final access = await LocationPermissionService().requestForegroundAccess();
+    if (!mounted) return;
+
+    if (access == ForegroundLocationAccess.available) {
+      _showPermissionMessage('Foreground location access is available.');
+      return;
+    }
+
+    await showLocationAccessGuidance(context, access);
+  }
+
+  Future<void> _openDevicePermissionSettings(String permissionName) async {
+    if (kIsWeb) {
+      _showPermissionMessage(
+        'Manage $permissionName access in your browser site settings.',
+      );
+      return;
+    }
+
+    try {
+      final opened = await Geolocator.openAppSettings();
+      if (!mounted || opened) return;
+      _showPermissionMessage(
+        'Unable to open app settings. Manage $permissionName access manually.',
+      );
+    } catch (_) {
+      if (!mounted) return;
+      _showPermissionMessage(
+        'Unable to open app settings. Manage $permissionName access manually.',
+      );
+    }
+  }
+
   void _openSettings() {
     Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => SettingsPage(onLogoutTap: widget.onLogoutTap),
+        builder: (_) => SettingsPage(
+          onLogoutTap: widget.onLogoutTap,
+          themeMode: widget.themeMode,
+          onThemeModeChanged: widget.onThemeModeChanged,
+          onManageLocationPermission: _manageDeviceLocationPermission,
+          onManageCameraPermission: () =>
+              _openDevicePermissionSettings('camera'),
+          onManagePhotosPermission: () =>
+              _openDevicePermissionSettings('photos'),
+        ),
       ),
     );
   }
