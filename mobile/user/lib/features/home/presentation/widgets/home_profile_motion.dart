@@ -5,6 +5,7 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/app/shell/widgets/app_user_avatar.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
 import 'package:user/features/home/presentation/models/home_profile_preview.dart';
+import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 
 Future<void> showHomeUserProfileBottomSheet({
   required BuildContext context,
@@ -25,6 +26,7 @@ class HomeProfileModalRoute<T> extends PageRouteBuilder<T> {
     required HomeProfilePreviewData profile,
     required VoidCallback onBack,
     required ValueChanged<HomeProfileHistoryItem> onOpenPost,
+    this.initiallyExpanded = false,
     RouteSettings? settings,
   }) : super(
          settings: settings,
@@ -37,6 +39,7 @@ class HomeProfileModalRoute<T> extends PageRouteBuilder<T> {
          pageBuilder: (context, animation, secondaryAnimation) =>
              _HomeProfileModalPage(
                profile: profile,
+               initiallyExpanded: initiallyExpanded,
                onBack: onBack,
                onOpenPost: onOpenPost,
              ),
@@ -78,16 +81,20 @@ class HomePostContainerTransformRoute<T> extends PageRouteBuilder<T> {
            return child;
          },
        );
+
+  final bool initiallyExpanded;
 }
 
 class _HomeProfileModalPage extends StatelessWidget {
   const _HomeProfileModalPage({
     required this.profile,
+    required this.initiallyExpanded,
     required this.onBack,
     required this.onOpenPost,
   });
 
   final HomeProfilePreviewData profile;
+  final bool initiallyExpanded;
   final VoidCallback onBack;
   final ValueChanged<HomeProfileHistoryItem> onOpenPost;
 
@@ -120,6 +127,7 @@ class _HomeProfileModalPage extends StatelessWidget {
                 top: false,
                 child: HomeProfileBottomSheet(
                   profile: profile,
+                  initiallyExpanded: initiallyExpanded,
                   onBack: onBack,
                   onOpenPost: onOpenPost,
                 ),
@@ -135,12 +143,14 @@ class _HomeProfileModalPage extends StatelessWidget {
 class HomeProfileBottomSheet extends StatefulWidget {
   const HomeProfileBottomSheet({
     required this.profile,
+    required this.initiallyExpanded,
     required this.onBack,
     required this.onOpenPost,
     super.key,
   });
 
   final HomeProfilePreviewData profile;
+  final bool initiallyExpanded;
   final VoidCallback onBack;
   final ValueChanged<HomeProfileHistoryItem> onOpenPost;
 
@@ -162,8 +172,10 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
   @override
   void initState() {
     super.initState();
+    _isExpanded = widget.initiallyExpanded;
     _containerController = AnimationController(
       vsync: this,
+      value: widget.initiallyExpanded ? 1 : 0,
       duration: _containerDuration,
       reverseDuration: const Duration(milliseconds: 600),
     );
@@ -495,8 +507,6 @@ class _ProfileStatisticsStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final fixback = FixbackColors.of(context);
-
     final metrics = <_ProfileMetricData>[
       _ProfileMetricData(
         label: 'Posts',
