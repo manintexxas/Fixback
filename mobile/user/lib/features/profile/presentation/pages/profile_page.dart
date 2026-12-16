@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
+import 'package:user/app/shell/widgets/app_menu_header.dart';
+
 /// Profile tab content displayed inside the existing AppShell.
 ///
 /// This page intentionally does not create its own Scaffold or bottom
@@ -37,14 +39,15 @@ class ProfilePage extends StatelessWidget {
 
     return Column(
       children: [
-        // Keep the page header compact; the AppShell owns the bottom bar.
-        Padding(
+        AppMenuHeader(
+          key: const ValueKey('profile-header'),
           padding: const EdgeInsets.fromLTRB(
             FixbackSizes.pagePadding,
+            0,
             FixbackSizes.space2,
-            FixbackSizes.space2,
-            FixbackSizes.space2,
+            0,
           ),
+          showBottomBorder: false,
           child: Row(
             children: [
               const Spacer(),
