@@ -22,9 +22,14 @@ enum _ComposerAction { takePhoto, uploadPhoto }
 
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, this.composerRequest});
+  const HomePage({
+    super.key,
+    this.composerRequest,
+    this.postDetailExpanded,
+  });
 
   final ValueListenable<int>? composerRequest;
+  final ValueNotifier<bool>? postDetailExpanded;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -42,6 +47,7 @@ class _HomePageState extends State<HomePage>
 
   OverlayEntry? _photoSourceOverlay;
   OverlayEntry? _profileOverlayEntry;
+  OverlayEntry? _historyPostOverlayEntry;
   Uint8List? _selectedPhoto;
   bool _isPickingPhoto = false;
   int _lastComposerRequest = 0;
@@ -51,6 +57,7 @@ class _HomePageState extends State<HomePage>
       HomeProfileSheetController();
   late final AnimationController _postTransitionController;
   late final AnimationController _profileTransitionController;
+  late final AnimationController _historyPostExitController;
 
   HomePreviewPostData? _activePost;
   HomeProfilePreviewData? _activeProfile;
@@ -68,14 +75,19 @@ class _HomePageState extends State<HomePage>
     super.initState();
     _postTransitionController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1120),
-      reverseDuration: const Duration(milliseconds: 980),
+      duration: const Duration(milliseconds: 1320),
+      reverseDuration: const Duration(milliseconds: 1200),
     );
     _profileTransitionController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 520),
-      reverseDuration: const Duration(milliseconds: 420),
+      duration: const Duration(milliseconds: 720),
+      reverseDuration: const Duration(milliseconds: 620),
     );
+    _historyPostExitController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 620),
+      reverseDuration: const Duration(milliseconds: 620),
+    )..value = 1;
     _lastComposerRequest = widget.composerRequest?.value ?? 0;
     widget.composerRequest?.addListener(_handleComposerRequest);
   }
@@ -87,6 +99,13 @@ class _HomePageState extends State<HomePage>
     oldWidget.composerRequest?.removeListener(_handleComposerRequest);
     _lastComposerRequest = widget.composerRequest?.value ?? 0;
     widget.composerRequest?.addListener(_handleComposerRequest);
+  }
+
+  void _setPostDetailExpanded(bool expanded) {
+    final notifier = widget.postDetailExpanded;
+    if (notifier != null && notifier.value != expanded) {
+      notifier.value = expanded;
+    }
   }
 
   void _handleComposerRequest() {
@@ -101,10 +120,15 @@ class _HomePageState extends State<HomePage>
   void dispose() {
     widget.composerRequest?.removeListener(_handleComposerRequest);
     _removePhotoSourcePopover();
+    _removeHistoryPostOverlay();
     _removeProfileOverlay();
+    if (widget.postDetailExpanded?.value == true) {
+      widget.postDetailExpanded!.value = false;
+    }
     _accountSearchController.dispose();
     _postTransitionController.dispose();
     _profileTransitionController.dispose();
+    _historyPostExitController.dispose();
     super.dispose();
   }
 
@@ -270,7 +294,7 @@ class _HomePageState extends State<HomePage>
       },
     );
     _profileOverlayEntry = entry;
-    overlay.insert(entry);
+    overlay.insert(entry, below: _historyPostOverlayEntry);
   }
 
   void _removeProfileOverlay() {
@@ -281,12 +305,88 @@ class _HomePageState extends State<HomePage>
     _profileOverlayEntry = null;
   }
 
+  void _insertHistoryPostOverlay() {
+    if (!mounted || _activePost == null || _historyPostOverlayEntry != null) {
+      return;
+    }
+
+    final overlay = Overlay.of(context, rootOverlay: true);
+    final entry = OverlayEntry(
+      builder: (_) => _buildHistoryPostOverlay(),
+    );
+    _historyPostOverlayEntry = entry;
+    overlay.insert(entry);
+  }
+
+  void _removeHistoryPostOverlay() {
+    final entry = _historyPostOverlayEntry;
+    if (entry == null) return;
+    entry.remove();
+    entry.dispose();
+    _historyPostOverlayEntry = null;
+  }
+
+  Widget _buildHistoryPostOverlay() {
+    final hostObject = _explorationHostKey.currentContext?.findRenderObject();
+    final overlayObject =
+        Overlay.of(context, rootOverlay: true).context.findRenderObject();
+
+    if (hostObject is! RenderBox ||
+        overlayObject is! RenderBox ||
+        !hostObject.hasSize ||
+        !overlayObject.hasSize) {
+      return const SizedBox.shrink();
+    }
+
+    final hostOrigin = hostObject.localToGlobal(Offset.zero);
+    final overlayOrigin = overlayObject.localToGlobal(Offset.zero);
+    final hostOffset = hostOrigin - overlayOrigin;
+    final hostSize = hostObject.size;
+    final exitAnimation = CurvedAnimation(
+      parent: _historyPostExitController,
+      curve: Curves.linear,
+      reverseCurve: Curves.easeInCubic,
+    );
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Positioned(
+          left: hostOffset.dx,
+          top: hostOffset.dy,
+          width: hostSize.width,
+          height: hostSize.height,
+          child: ClipRect(
+            child: FadeTransition(
+              opacity: exitAnimation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.018),
+                  end: Offset.zero,
+                ).animate(exitAnimation),
+                child: AnimatedBuilder(
+                  animation: _postTransitionController,
+                  builder: (context, child) => Stack(
+                    fit: StackFit.expand,
+                    clipBehavior: Clip.hardEdge,
+                    children: [_buildPostExpansionLayer(hostSize)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   void _openPostDetail(
     HomePreviewPostData post, {
     bool focusComments = false,
     Rect? sourceRect,
   }) {
     if (_activePost != null) return;
+    _setPostDetailExpanded(true);
     setState(() {
       _activePost = post;
       _postSourceRect = sourceRect;
@@ -306,6 +406,7 @@ class _HomePageState extends State<HomePage>
     final profile = _activeProfile;
     if (profile == null || _isHistoryPostTransitioning) return;
     _isHistoryPostTransitioning = true;
+    _setPostDetailExpanded(true);
 
     setState(() {
       _profileCheckpoint = profile;
@@ -318,10 +419,12 @@ class _HomePageState extends State<HomePage>
     });
 
     _postTransitionController.value = 0;
+    _historyPostExitController.value = 1;
+    _insertHistoryPostOverlay();
     await Future.wait<void>([
       _profileTransitionController.animateTo(
         0,
-        duration: const Duration(milliseconds: 980),
+        duration: const Duration(milliseconds: 1120),
         curve: Curves.easeInOutCubic,
       ),
       _postTransitionController.forward(),
@@ -356,20 +459,29 @@ class _HomePageState extends State<HomePage>
   }
 
   Future<void> _closePostToHome() async {
-    if (_activePost == null) return;
+    if (_activePost == null || _isHistoryPostTransitioning) return;
 
-    final originPost = _profileOriginPost;
-    if (_profileCheckpoint != null && originPost != null) {
+    if (_profileCheckpoint != null) {
+      _isHistoryPostTransitioning = true;
+      _setPostDetailExpanded(false);
+      await _historyPostExitController.reverse();
+      if (!mounted) return;
+
+      _removeHistoryPostOverlay();
+      _removeProfileOverlay();
       setState(() {
-        _activePost = originPost;
-        _postSourceRect = null;
+        _activePost = null;
+        _activeProfile = null;
         _profileCheckpoint = null;
         _profileCheckpointWasExpanded = false;
         _profileOriginPost = null;
         _profileUnderPost = false;
+        _postSourceRect = null;
         _focusCommentsOnNextPostOpen = false;
       });
-      _postTransitionController.value = 1;
+      _postTransitionController.value = 0;
+      _historyPostExitController.value = 1;
+      _isHistoryPostTransitioning = false;
       return;
     }
 
@@ -385,6 +497,7 @@ class _HomePageState extends State<HomePage>
       _postSourceRect = null;
       _focusCommentsOnNextPostOpen = false;
     });
+    _setPostDetailExpanded(false);
   }
 
   Future<void> _handlePostBack() async {
@@ -408,7 +521,7 @@ class _HomePageState extends State<HomePage>
     await Future.wait<void>([
       _profileTransitionController.animateTo(
         1,
-        duration: const Duration(milliseconds: 980),
+        duration: const Duration(milliseconds: 1120),
         curve: Curves.easeInOutCubic,
       ),
       _postTransitionController.reverse(),
@@ -443,7 +556,7 @@ class _HomePageState extends State<HomePage>
     final value = _postTransitionController.value;
     final hostRect = Offset.zero & hostSize;
     final sourceRect = _postSourceRectInHost(hostSize);
-    final morphValue = Interval(0.18, 0.82).transform(value);
+    final morphValue = Interval(0.06, 0.94).transform(value);
     final morph = Curves.easeInOutCubic.transform(morphValue);
     final rect = Rect.lerp(sourceRect, hostRect, morph)!;
     final radius = lerpDouble(FixbackSizes.cardRadius, 0, morph)!;
@@ -453,8 +566,8 @@ class _HomePageState extends State<HomePage>
       curve: Curves.easeOutCubic,
     ).transform(value);
     final detailOpacity = Interval(
-      0.82,
-      1,
+      0.56,
+      0.92,
       curve: Curves.easeOutCubic,
     ).transform(value);
     final theme = Theme.of(context);
@@ -639,7 +752,7 @@ class _HomePageState extends State<HomePage>
                       ),
                     ],
                   ),
-                  if (_activePost != null)
+                  if (_activePost != null && _profileCheckpoint == null)
                     _buildPostExpansionLayer(constraints.biggest),
                 ],
               );

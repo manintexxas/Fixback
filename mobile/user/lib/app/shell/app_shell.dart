@@ -28,6 +28,7 @@ class _AppShellState extends State<AppShell> {
 
   int _selectedIndex = _homeIndex;
   final ValueNotifier<int> _homeComposerRequest = ValueNotifier<int>(0);
+  final ValueNotifier<bool> _homePostDetailExpanded = ValueNotifier<bool>(false);
   bool _hasUnreadActivity = activityPreviewNotifications.any(
     (notification) => notification.isUnread,
   );
@@ -38,6 +39,7 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     _homeComposerRequest.dispose();
+    _homePostDetailExpanded.dispose();
     super.dispose();
   }
 
@@ -83,7 +85,10 @@ class _AppShellState extends State<AppShell> {
             child: IndexedStack(
               index: _selectedIndex,
               children: [
-                HomePage(composerRequest: _homeComposerRequest),
+                HomePage(
+                  composerRequest: _homeComposerRequest,
+                  postDetailExpanded: _homePostDetailExpanded,
+                ),
                 ActivityPage(onUnreadChanged: _handleActivityUnreadChanged),
                 const MapsPage(),
                 const MessagePage(),
@@ -98,11 +103,41 @@ class _AppShellState extends State<AppShell> {
             left: 0,
             right: 0,
             bottom: bottomInset + FixbackSizes.space3,
-            child: FloatingNavigationDock(
-              selectedIndex: _selectedIndex,
-              hasUnreadActivity: _hasUnreadActivity,
-              hasUnreadMessages: _hasUnreadMessages,
-              onDestinationSelected: _selectTab,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _homePostDetailExpanded,
+              builder: (context, isPostDetailExpanded, child) {
+                final reduceMotion =
+                    MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+                final slideDuration = reduceMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 760);
+                final fadeDuration = reduceMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 640);
+
+                return IgnorePointer(
+                  ignoring: isPostDetailExpanded,
+                  child: AnimatedSlide(
+                    offset: isPostDetailExpanded
+                        ? const Offset(0, 1.3)
+                        : Offset.zero,
+                    duration: slideDuration,
+                    curve: Curves.easeInOutCubic,
+                    child: AnimatedOpacity(
+                      opacity: isPostDetailExpanded ? 0 : 1,
+                      duration: fadeDuration,
+                      curve: Curves.easeInOutCubic,
+                      child: child,
+                    ),
+                  ),
+                );
+              },
+              child: FloatingNavigationDock(
+                selectedIndex: _selectedIndex,
+                hasUnreadActivity: _hasUnreadActivity,
+                hasUnreadMessages: _hasUnreadMessages,
+                onDestinationSelected: _selectTab,
+              ),
             ),
           ),
         ],

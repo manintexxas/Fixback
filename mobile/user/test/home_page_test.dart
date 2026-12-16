@@ -15,11 +15,16 @@ void _setPhoneViewport(WidgetTester tester) {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
-Future<void> _pumpHome(WidgetTester tester) async {
+Future<void> _pumpHome(
+  WidgetTester tester, {
+  ValueNotifier<bool>? postDetailExpanded,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       theme: FixbackTheme.light,
-      home: const Scaffold(body: HomePage()),
+      home: Scaffold(
+        body: HomePage(postDetailExpanded: postDetailExpanded),
+      ),
     ),
   );
   await tester.pumpAndSettle();
@@ -694,6 +699,80 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('Close from commenter history post returns to Home', (
+    tester,
+  ) async {
+    _setPhoneViewport(tester);
+    final postDetailExpanded = ValueNotifier<bool>(false);
+    await _pumpHome(tester, postDetailExpanded: postDetailExpanded);
+
+    final expandButton = find.byKey(_postKey('home-post-expand-button'));
+    await tester.ensureVisible(expandButton);
+    await tester.tap(expandButton);
+    await tester.pumpAndSettle();
+    expect(postDetailExpanded.value, isTrue);
+
+    final seeAll = find.byKey(_postKey('home-see-all-comments'));
+    await tester.ensureVisible(seeAll);
+    await tester.tap(seeAll);
+    await tester.pumpAndSettle();
+
+    final commentUsername = find.descendant(
+      of: find.byKey(const ValueKey('home-comments-list')),
+      matching: find.byKey(
+        const ValueKey('home-comment-username-dimaspratama'),
+      ),
+    ).first;
+    await tester.ensureVisible(commentUsername);
+    await tester.tap(commentUsername);
+    await tester.pump(const Duration(milliseconds: 360));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey('home-profile-see-profile')),
+    );
+    await tester.pumpAndSettle();
+
+    final historyPost = find.text('Streetlight outage near the school').last;
+    await tester.ensureVisible(historyPost);
+    await tester.tap(historyPost);
+    await tester.pumpAndSettle();
+
+    expect(find.text('POST DETAIL'), findsOneWidget);
+    expect(postDetailExpanded.value, isTrue);
+
+    await tester.tap(
+      find.byKey(
+        const ValueKey('home-post-detail-close-dimaspratama'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(
+        const ValueKey('home-profile-modal-dimaspratama'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.byKey(
+        const ValueKey('home-post-detail-screen-dimaspratama'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.byKey(
+        const ValueKey('home-post-detail-screen-mayaputri'),
+      ),
+      findsNothing,
+    );
+    expect(find.byKey(_postKey('home-post-card')), findsOneWidget);
+    expect(postDetailExpanded.value, isFalse);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    postDetailExpanded.dispose();
   });
 
   testWidgets('Root profile overlay blocks taps on the navigation dock', (
