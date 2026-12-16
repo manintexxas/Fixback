@@ -294,7 +294,7 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
 
     return Container(
       key: const ValueKey('profile-level-inner-border'),
-      width: widget.compact ? 64 : 104,
+      width: widget.compact ? 56 : 92,
       padding: EdgeInsets.symmetric(
         horizontal: widget.compact
             ? FixbackSizes.space1
@@ -305,8 +305,8 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
         color: panelSurface,
         borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
         border: Border.all(
-          color: colors.borderSubtle.withValues(alpha: 0.72),
-          width: 0.8,
+          color: colors.borderSubtle.withValues(alpha: 0.64),
+          width: 0.7,
         ),
       ),
       child: Column(
@@ -317,10 +317,10 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
             'LEVEL',
             textAlign: TextAlign.center,
             style: theme.textTheme.labelSmall?.copyWith(
-              color: foreground.withValues(alpha: 0.78),
-              fontSize: widget.compact ? 8 : 8.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.55,
+              color: foreground.withValues(alpha: 0.72),
+              fontSize: widget.compact ? 7.5 : 8,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.4,
             ),
           ),
           const SizedBox(height: 1),
@@ -330,8 +330,8 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
             textAlign: TextAlign.center,
             style: theme.textTheme.headlineSmall?.copyWith(
               color: foreground,
-              fontWeight: FontWeight.w800,
-              fontSize: widget.showProgress ? 22 : 20,
+              fontWeight: FontWeight.w700,
+              fontSize: widget.showProgress ? 19 : 17,
               height: 1,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
@@ -353,8 +353,8 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
                 maxLines: 1,
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: colors.textSecondary,
-                  fontSize: 8.5,
-                  fontWeight: FontWeight.w600,
+                  fontSize: 7.5,
+                  fontWeight: FontWeight.w500,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -398,7 +398,7 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
           child: ClipRRect(
             borderRadius: BorderRadius.circular(FixbackSizes.radiusPill),
             child: SizedBox(
-              height: 6,
+              height: 5,
               width: double.infinity,
               child: LayoutBuilder(
                 builder: (context, constraints) {
