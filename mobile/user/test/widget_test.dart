@@ -151,7 +151,7 @@ void main() {
     expect(tester.widget<FilledButton>(loginButton).onPressed, isNotNull);
   });
 
-  testWidgets('Settings expand preview and handle cancelled logout', (
+  testWidgets('Settings expands account controls and handles cancelled logout', (
     tester,
   ) async {
     var logoutTapCount = 0;
@@ -168,18 +168,27 @@ void main() {
       ),
     );
 
+    expect(find.text('Settings'), findsOneWidget);
     expect(find.text('Account'), findsOneWidget);
-    expect(find.text('See preview'), findsOneWidget);
-    expect(find.byKey(const ValueKey('settings-account-preview')), findsNothing);
+    expect(find.text('Manage'), findsOneWidget);
+    expect(find.text('preview'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('settings-account-expanded')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-close-button')),
+      findsOneWidget,
+    );
 
     await tester.tap(
       find.byKey(const ValueKey('settings-account-expand')),
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Hide preview'), findsOneWidget);
+    expect(find.text('Close'), findsOneWidget);
     expect(
-      find.byKey(const ValueKey('settings-account-preview')),
+      find.byKey(const ValueKey('settings-account-expanded')),
       findsOneWidget,
     );
     expect(
@@ -200,6 +209,45 @@ void main() {
     expect(logoutTapCount, 1);
     expect(find.text('LOG OUT'), findsOneWidget);
     expect(tester.widget<TextButton>(logoutButton).onPressed, isNotNull);
+  });
+
+  testWidgets('Settings close action returns to the previous page', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixbackTheme.light,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: const Center(child: Text('Profile screen')),
+            floatingActionButton: FloatingActionButton(
+              onPressed: () {
+                Navigator.of(context).push<void>(
+                  MaterialPageRoute<void>(
+                    builder: (_) => SettingsPage(
+                      onLogoutTap: () async => false,
+                    ),
+                  ),
+                );
+              },
+              child: const Icon(Icons.settings_outlined),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Settings'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('settings-close-button')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Profile screen'), findsOneWidget);
+    expect(find.text('Settings'), findsNothing);
   });
 
   testWidgets('Settings closes after a successful logout', (tester) async {
