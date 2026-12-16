@@ -59,6 +59,8 @@ void main() {
     expect(find.text(posts[0].description), findsOneWidget);
     expect(find.text(posts[1].description), findsNothing);
 
+    await tester.ensureVisible(secondCard);
+    await tester.pumpAndSettle();
     await tester.tap(secondCard);
     await tester.pumpAndSettle();
     expect(find.text(posts[0].description), findsNothing);
