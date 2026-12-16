@@ -100,6 +100,7 @@ func NewAuthModule(
    CodeTTL: recoverySettings.OTPCodeTTL, MaxAttempts: recoverySettings.OTPMaxAttempts,
    ResendCooldown: recoverySettings.OTPResendCooldown, MaxResends: recoverySettings.OTPMaxResends,
    DeliveryRetryCooldown: recoverySettings.OTPDeliveryRetryCooldown,
+   VerificationLockCooldown: recoverySettings.OTPVerificationLockCooldown,
   }, logger,
  )
  if err != nil { return nil, fmt.Errorf("initialize OTP challenge service: %w", err) }

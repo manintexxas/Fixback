@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 	"net/http/httptest"
 	"testing"
 
@@ -52,16 +53,23 @@ func TestRegistrationOTPResendErrorsKeepPermanentLimitsOutOfRateLimit(t *testing
 		assertOTPErrorResponse(t, recorder, http.StatusConflict, "otp_resend_limit_reached", false)
 	})
 
-	t.Run("locked challenge resend is a conflict without retry timer", func(t *testing.T) {
+	t.Run("temporary verification lock returns its remaining cooldown", func(t *testing.T) {
 		context, recorder := newOTPErrorTestContext()
-		(&RegistrationHandler{}).writeError(context, domainotp.ErrChallengeLocked, "resend")
-		assertOTPErrorResponse(t, recorder, http.StatusConflict, "otp_challenge_locked", false)
+		(&RegistrationHandler{}).writeError(context, domainotp.NewChallengeLockedError(60*time.Second), "verify")
+		assertOTPErrorResponse(t, recorder, http.StatusTooManyRequests, "too_many_requests", true)
+		var payload map[string]any
+		if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("decode lock response: %v", err)
+		}
+		if payload["retry_after_seconds"] != float64(60) {
+			t.Fatalf("retry_after_seconds = %v, want 60", payload["retry_after_seconds"])
+		}
 	})
 
-	t.Run("verification lock retains its retry response", func(t *testing.T) {
+	 t.Run("expired verification lock is a conflict without retry timer", func(t *testing.T) {
 		context, recorder := newOTPErrorTestContext()
 		(&RegistrationHandler{}).writeError(context, domainotp.ErrChallengeLocked, "verify")
-		assertOTPErrorResponse(t, recorder, http.StatusTooManyRequests, "too_many_requests", true)
+		assertOTPErrorResponse(t, recorder, http.StatusConflict, "otp_challenge_locked", false)
 	})
 }
 
@@ -72,15 +80,22 @@ func TestRecoveryOTPResendErrorsKeepPermanentLimitsOutOfRateLimit(t *testing.T) 
 		assertOTPErrorResponse(t, recorder, http.StatusConflict, "otp_resend_limit_reached", false)
 	})
 
-	t.Run("locked challenge resend is a conflict without retry timer", func(t *testing.T) {
+	t.Run("temporary verification lock returns its remaining cooldown", func(t *testing.T) {
 		context, recorder := newOTPErrorTestContext()
-		(&RecoveryHandler{}).writeError(context, domainotp.ErrChallengeLocked, "resend")
-		assertOTPErrorResponse(t, recorder, http.StatusConflict, "otp_challenge_locked", false)
+		(&RecoveryHandler{}).writeError(context, domainotp.NewChallengeLockedError(60*time.Second), "verify")
+		assertOTPErrorResponse(t, recorder, http.StatusTooManyRequests, "too_many_requests", true)
+		var payload map[string]any
+		if err := json.Unmarshal(recorder.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("decode lock response: %v", err)
+		}
+		if payload["retry_after_seconds"] != float64(60) {
+			t.Fatalf("retry_after_seconds = %v, want 60", payload["retry_after_seconds"])
+		}
 	})
 
-	t.Run("verification lock retains its retry response", func(t *testing.T) {
+	 t.Run("expired verification lock is a conflict without retry timer", func(t *testing.T) {
 		context, recorder := newOTPErrorTestContext()
 		(&RecoveryHandler{}).writeError(context, domainotp.ErrChallengeLocked, "verify")
-		assertOTPErrorResponse(t, recorder, http.StatusTooManyRequests, "too_many_requests", true)
+		assertOTPErrorResponse(t, recorder, http.StatusConflict, "otp_challenge_locked", false)
 	})
 }

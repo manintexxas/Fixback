@@ -119,9 +119,6 @@ func (s *RecoveryAccountService) Start(ctx context.Context, rawEmail string) (Re
 	if err != nil {
 		return RecoveryStartResult{}, mapRecoveryOTPError(err)
 	}
-	if state.Status == domainotp.StatusLocked {
-		return RecoveryStartResult{}, domainotp.ErrChallengeLocked
-	}
 	return RecoveryStartResult{AccountFound: true, Challenge: state}, nil
 }
 
@@ -204,6 +201,11 @@ func (s *RecoveryAccountService) Verify(ctx context.Context, rawEmail, code stri
 	}
 	switch state.Status {
 	case domainotp.StatusLocked:
+		if state.VerificationRetryAvailableAt != nil {
+			return AccountRecoveryGrantCredential{}, domainotp.NewChallengeLockedError(
+				state.VerificationRetryAvailableAt.Sub(state.ServerNow),
+			)
+		}
 		return AccountRecoveryGrantCredential{}, domainotp.ErrChallengeLocked
 	case domainotp.StatusExpired:
 		return AccountRecoveryGrantCredential{}, domainotp.ErrChallengeExpired

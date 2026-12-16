@@ -69,6 +69,36 @@ func (s DeliveryStatus) Active() bool {
 	return s == DeliveryQueued || s == DeliveryProcessing
 }
 
+type ChallengeLockedError struct {
+	RetryAfter time.Duration
+}
+
+func (e *ChallengeLockedError) Error() string {
+	return ErrChallengeLocked.Error()
+}
+
+func (e *ChallengeLockedError) Unwrap() error {
+	return ErrChallengeLocked
+}
+
+func NewChallengeLockedError(retryAfter time.Duration) error {
+	if retryAfter <= 0 {
+		return ErrChallengeLocked
+	}
+	return &ChallengeLockedError{RetryAfter: retryAfter}
+}
+
+func (e *ChallengeLockedError) RetryAfterSeconds() int {
+	if e == nil || e.RetryAfter <= 0 {
+		return 0
+	}
+	seconds := int(e.RetryAfter / time.Second)
+	if e.RetryAfter%time.Second != 0 {
+		seconds++
+	}
+	return seconds
+}
+
 var (
 	ErrInvalidChallengeRequest  = errors.New("invalid OTP challenge request")
 	ErrChallengeNotFound        = errors.New("OTP challenge not found")

@@ -91,6 +91,73 @@ func (resumeTestProtector) Encrypt(domainotp.Challenge, int64, string) (domainot
 	}, nil
 }
 
+func TestOTPChallengeStartOrResumeHonorsVerificationLockCooldown(t *testing.T) {
+	repository := newResumeTestRepository()
+	service, err := NewOTPChallengeService(
+		repository,
+		resumeTestCodeManager{},
+		resumeTestProtector{},
+		OTPChallengeConfig{
+			CodeTTL:                  5 * time.Minute,
+			MaxAttempts:              5,
+			ResendCooldown:           30 * time.Second,
+			MaxResends:               2,
+			DeliveryRetryCooldown:    30 * time.Second,
+			VerificationLockCooldown: 60 * time.Second,
+		},
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("create OTP service: %v", err)
+	}
+
+	now := time.Date(2026, 12, 16, 4, 0, 0, 0, time.UTC)
+	service.now = func() time.Time { return now }
+	identity := OTPChallengeIdentity{
+		Purpose: domainotp.PurposeRegistration,
+		Email:   "locked@example.test",
+	}
+	lockedAt := now.Add(-10 * time.Second)
+	repository.challenges[resumeTestIdentity{
+		purpose: identity.Purpose,
+		email:   identity.Email,
+	}] = domainotp.Challenge{
+		ID:           "locked-challenge",
+		Purpose:      identity.Purpose,
+		Email:        identity.Email,
+		Status:       domainotp.StatusLocked,
+		AttemptCount: 5,
+		UpdatedAt:    lockedAt,
+	}
+
+	locked, err := service.StartOrResume(context.Background(), identity)
+	if err != nil {
+		t.Fatalf("resume locked challenge: %v", err)
+	}
+	if locked.ChallengeID != "locked-challenge" || locked.Status != domainotp.StatusLocked {
+		t.Fatalf("active lock returned %#v, want existing locked challenge", locked)
+	}
+	if locked.VerificationRetryAvailableAt == nil ||
+		!locked.VerificationRetryAvailableAt.Equal(lockedAt.Add(60*time.Second)) {
+		t.Fatalf("verification retry deadline = %v, want %v", locked.VerificationRetryAvailableAt, lockedAt.Add(60*time.Second))
+	}
+	if repository.created != 0 {
+		t.Fatalf("initial delivery count during lock = %d, want 0", repository.created)
+	}
+
+	now = now.Add(51 * time.Second)
+	fresh, err := service.StartOrResume(context.Background(), identity)
+	if err != nil {
+		t.Fatalf("start fresh challenge after lock: %v", err)
+	}
+	if fresh.ChallengeID == "locked-challenge" || fresh.Status != domainotp.StatusDeliveryPending {
+		t.Fatalf("expired lock returned %#v, want a new delivery-pending challenge", fresh)
+	}
+	if repository.created != 1 {
+		t.Fatalf("initial delivery count after lock = %d, want 1", repository.created)
+	}
+}
+
 func TestOTPChallengeStartOrResumeDoesNotDuplicateSameEmailAndCreatesDifferentEmailChallenge(t *testing.T) {
 	repository := newResumeTestRepository()
 	service, err := NewOTPChallengeService(
@@ -99,10 +166,11 @@ func TestOTPChallengeStartOrResumeDoesNotDuplicateSameEmailAndCreatesDifferentEm
 		resumeTestProtector{},
 		OTPChallengeConfig{
 			CodeTTL:               5 * time.Minute,
-			MaxAttempts:           5,
-			ResendCooldown:        30 * time.Second,
-			MaxResends:            2,
-			DeliveryRetryCooldown: 30 * time.Second,
+			MaxAttempts:              5,
+			ResendCooldown:           30 * time.Second,
+			MaxResends:               2,
+			DeliveryRetryCooldown:    30 * time.Second,
+			VerificationLockCooldown: 60 * time.Second,
 		},
 		nil,
 	)

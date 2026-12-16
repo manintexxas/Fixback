@@ -91,9 +91,6 @@ func (s *RegistrationFlowService) Start(ctx context.Context, rawEmail string) (R
 	if err != nil {
 		return RegistrationStartResult{}, mapRegistrationOTPError(err)
 	}
-	if state.Status == domainotp.StatusLocked {
-		return RegistrationStartResult{}, domainotp.ErrChallengeLocked
-	}
 	return RegistrationStartResult{EmailAvailable: true, Challenge: state}, nil
 }
 
@@ -175,6 +172,11 @@ func (s *RegistrationFlowService) Verify(ctx context.Context, rawEmail, code str
 	case domainotp.StatusDeliveryPending:
 		return RegistrationGrantCredential{}, domainotp.ErrChallengeDeliveryPending
 	case domainotp.StatusLocked:
+		if state.VerificationRetryAvailableAt != nil {
+			return RegistrationGrantCredential{}, domainotp.NewChallengeLockedError(
+				state.VerificationRetryAvailableAt.Sub(state.ServerNow),
+			)
+		}
 		return RegistrationGrantCredential{}, domainotp.ErrChallengeLocked
 	case domainotp.StatusExpired:
 		return RegistrationGrantCredential{}, domainotp.ErrChallengeExpired

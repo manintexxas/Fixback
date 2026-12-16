@@ -208,11 +208,12 @@ type OTPEmailSender interface {
 }
 
 type OTPChallengeConfig struct {
-	CodeTTL               time.Duration
-	MaxAttempts           int
-	ResendCooldown        time.Duration
-	MaxResends            int
-	DeliveryRetryCooldown time.Duration
+	CodeTTL                  time.Duration
+	MaxAttempts              int
+	ResendCooldown           time.Duration
+	MaxResends               int
+	DeliveryRetryCooldown    time.Duration
+	VerificationLockCooldown time.Duration
 }
 
 func (c OTPChallengeConfig) Validate() error {
@@ -234,6 +235,10 @@ func (c OTPChallengeConfig) Validate() error {
 
 	if c.DeliveryRetryCooldown <= 0 {
 		return errors.New("OTP delivery retry cooldown must be greater than zero")
+	}
+
+	if c.VerificationLockCooldown <= 0 {
+		return errors.New("OTP verification lock cooldown must be greater than zero")
 	}
 
 	return nil
@@ -263,7 +268,8 @@ type OTPChallengeState struct {
 	LastSentAt        *time.Time `json:"last_sent_at,omitempty"`
 	ExpiresAt         *time.Time `json:"expires_at,omitempty"`
 	ResendAvailableAt *time.Time `json:"resend_available_at,omitempty"`
-	RetryAvailableAt  *time.Time `json:"retry_available_at,omitempty"`
+	RetryAvailableAt             *time.Time `json:"retry_available_at,omitempty"`
+	VerificationRetryAvailableAt *time.Time `json:"verification_retry_available_at,omitempty"`
 
 	AttemptsRemaining int `json:"attempts_remaining"`
 	ResendsRemaining  int `json:"resends_remaining"`
@@ -348,17 +354,21 @@ func (s *OTPChallengeService) StartOrResume(
 		)
 	}
 
+	now := s.now().UTC()
+
 	if found {
-		// A verified recovery challenge cannot be used to issue another grant.
-		// Starting recovery again creates a fresh OTP and atomically supersedes
-		// the previous VERIFIED challenge in CreateWithInitialDelivery.
-		if request.Purpose != domainotp.PurposeAccountRecovery ||
+		if existing.Status == domainotp.StatusLocked {
+			// The previous OTP digest is revoked. After the server-side lock
+			// expires, issue a new challenge rather than reviving the old code.
+			retryAt := existing.UpdatedAt.Add(s.config.VerificationLockCooldown)
+			if now.Before(retryAt) {
+				return s.stateOf(existing), nil
+			}
+		} else if request.Purpose != domainotp.PurposeAccountRecovery ||
 			existing.Status != domainotp.StatusVerified {
 			return s.stateOf(existing), nil
 		}
 	}
-
-	now := s.now().UTC()
 
 	challengeID, err := newOTPChallengeID()
 	if err != nil {
@@ -553,6 +563,16 @@ func (s *OTPChallengeService) RequestResend(
 	}
 
 	now := s.now().UTC()
+
+	if challenge.Status == domainotp.StatusLocked {
+		retryAt := challenge.UpdatedAt.Add(s.config.VerificationLockCooldown)
+		if now.Before(retryAt) {
+			return s.stateOf(challenge), domainotp.NewChallengeLockedError(retryAt.Sub(now))
+		}
+		// The old digest was cleared at lock time. Issue a new challenge with
+		// a fresh OTP and a separate resend quota after the lock expires.
+		return s.StartOrResume(ctx, request)
+	}
 
 	// A queued or processing delivery already exists.
 	// Do not create another email job.
@@ -842,7 +862,8 @@ func (s *OTPChallengeService) Verify(
 		return domainotp.VerifiedChallenge{}, domainotp.ErrChallengeDeliveryPending
 
 	case domainotp.StatusLocked:
-		return domainotp.VerifiedChallenge{}, domainotp.ErrChallengeLocked
+		retryAt := challenge.UpdatedAt.Add(s.config.VerificationLockCooldown)
+		return domainotp.VerifiedChallenge{}, domainotp.NewChallengeLockedError(retryAt.Sub(s.now().UTC()))
 
 	case domainotp.StatusExpired:
 		return domainotp.VerifiedChallenge{}, domainotp.ErrChallengeExpired
@@ -1018,6 +1039,11 @@ func (s *OTPChallengeService) stateOf(
 			s.config.DeliveryRetryCooldown,
 		)
 		state.RetryAvailableAt = &retryAt
+	}
+
+	if challenge.Status == domainotp.StatusLocked {
+		verificationRetryAt := challenge.UpdatedAt.Add(s.config.VerificationLockCooldown)
+		state.VerificationRetryAvailableAt = &verificationRetryAt
 	}
 
 	return state
