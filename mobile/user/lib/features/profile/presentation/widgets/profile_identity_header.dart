@@ -6,6 +6,26 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/features/experience/data/experience_snapshot.dart';
 
+/// Short identity titles are shared by each ten-level progression tier.
+const List<String> _profileLevelTitles = [
+  'Newcomer',
+  'The Rookie',
+  'Explorer',
+  'Pathfinder',
+  'Contributor',
+  'Advocate',
+  'Guardian',
+  'Vanguard',
+  'Trailblazer',
+  'Icon',
+];
+
+String _profileTitleForLevel(int level) {
+  final normalizedLevel = FixbackLevelBadgeTokens.normalizeLevel(level);
+  final tier = FixbackLevelBadgeTokens.tierForLevel(normalizedLevel);
+  return _profileLevelTitles[tier - 1];
+}
+
 /// Shared Bento identity header for the account Profile and Profile Seen.
 /// The avatar remains outside the outer identity border. Only the owner's
 /// Profile receives private EXP progress; other-user previews show Level only.
@@ -43,15 +63,6 @@ class ProfileIdentityHeader extends StatelessWidget {
         username.trim().replaceFirst(RegExp(r'^@'), '');
     final canUseHandle = normalizedUsername.isNotEmpty &&
         !normalizedUsername.contains(RegExp(r'\s'));
-
-    // A restrained primary tint follows the existing FIXBACK field-surface
-    // treatment. The dark theme gets a little more tint for equal visibility.
-    final usernameHighlightSurface = Color.alphaBlend(
-      theme.colorScheme.primary.withValues(
-        alpha: theme.brightness == Brightness.dark ? 0.10 : 0.065,
-      ),
-      colors.surfaceContainer,
-    );
 
     final outerSurface = Color.lerp(
       theme.colorScheme.surface,
@@ -91,56 +102,50 @@ class ProfileIdentityHeader extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Container(
-                          key: const ValueKey(
-                            'profile-identity-username-highlight',
-                          ),
-                          // Horizontal-only padding keeps the username row's
-                          // height and the surrounding outline unchanged.
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: FixbackSizes.space2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: usernameHighlightSurface,
-                            borderRadius: BorderRadius.circular(
-                              FixbackSizes.radiusSmall,
-                            ),
-                          ),
-                          child: Text.rich(
-                            TextSpan(
-                              children: [
-                                if (canUseHandle)
-                                  TextSpan(
-                                    text: '@',
-                                    style: theme.textTheme.titleMedium?.copyWith(
-                                      color: Color.lerp(
-                                        colors.textSecondary,
-                                        theme.colorScheme.primary,
-                                        0.52,
-                                      ),
-                                      fontSize: isOwner ? 14 : 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            if (canUseHandle)
+                              TextSpan(
+                                text: '@',
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: Color.lerp(
+                                    colors.textSecondary,
+                                    theme.colorScheme.primary,
+                                    0.52,
                                   ),
-                                TextSpan(
-                                  text: normalizedUsername.isEmpty
-                                      ? 'Username'
-                                      : normalizedUsername,
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    color: theme.colorScheme.onSurface,
-                                    fontSize: isOwner ? 14 : 13,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                                  fontSize: isOwner ? 14 : 13,
+                                  fontWeight: FontWeight.w600,
                                 ),
-                              ],
+                              ),
+                            TextSpan(
+                              text: normalizedUsername.isEmpty
+                                  ? 'Username'
+                                  : normalizedUsername,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                color: theme.colorScheme.onSurface,
+                                fontSize: isOwner ? 14 : 13,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                            key: const ValueKey('profile-identity-username'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                            const TextSpan(text: '  ·  '),
+                            TextSpan(
+                              text: _profileTitleForLevel(_resolvedLevel),
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: FixbackLevelBadgeTokens.accentColor(
+                                  _resolvedLevel,
+                                  theme.brightness,
+                                ),
+                                fontSize: isOwner ? 10 : 9,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.1,
+                              ),
+                            ),
+                          ],
                         ),
+                        key: const ValueKey('profile-identity-username'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                       SizedBox(
                         height: isOwner
