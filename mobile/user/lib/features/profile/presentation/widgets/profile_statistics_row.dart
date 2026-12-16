@@ -4,6 +4,7 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 
 /// Shared visual source for Profile statistics on both Profile and Home.
+/// Compact mode changes density only, not the icon, color, or trend semantics.
 class ProfileStatisticsRow extends StatelessWidget {
   const ProfileStatisticsRow({
     required this.statistics,
