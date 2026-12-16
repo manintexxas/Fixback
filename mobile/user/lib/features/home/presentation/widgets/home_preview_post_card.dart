@@ -76,7 +76,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
         author: author.$1,
         initials: author.$2,
         message: messages[index % messages.length],
-        timeLabel: (index + 1).toString() + 'm ago',
+        timeLabel: '${index + 1}m ago',
       );
     },
   );
@@ -185,11 +185,11 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     try {
       await SharePlus.instance.share(
         ShareParams(
-          title: 'FIXBACK: ' + widget.post.title,
+          title: 'FIXBACK: ${widget.post.title}',
           text:
-              widget.post.title + '\n\n' +
-              widget.post.description + '\n\n' +
-              widget.post.locationLabel + '\n\n' +
+              '${widget.post.title}\n\n'
+              '${widget.post.description}\n\n'
+              '${widget.post.locationLabel}\n\n'
               'Preview content from FIXBACK.',
           sharePositionOrigin: box != null && box.hasSize
               ? box.localToGlobal(Offset.zero) & box.size
@@ -366,7 +366,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
       curve: Curves.easeInOutCubic,
       alignment: Alignment.topCenter,
       child: Container(
-        key: ValueKey<String>('home-post-card-' + widget.post.username),
+        key: ValueKey<String>('home-post-card-${widget.post.username}'),
         decoration: BoxDecoration(
           color: theme.colorScheme.surface,
           borderRadius: BorderRadius.circular(FixbackSizes.cardRadius),
@@ -420,7 +420,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
         ),
         const Spacer(),
         TextButton(
-          key: ValueKey<String>('home-post-close-button-' + widget.post.username),
+          key: ValueKey<String>('home-post-close-button-${widget.post.username}'),
           onPressed: _closePost,
           style: TextButton.styleFrom(
             visualDensity: VisualDensity.compact,
@@ -478,7 +478,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    widget.post.freshnessLabel + ' · ' + widget.post.locationLabel,
+                    '${widget.post.freshnessLabel} · ${widget.post.locationLabel}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.labelSmall?.copyWith(
@@ -619,20 +619,20 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
 
   Widget _buildActions() {
     final likeAction = _LikeIconAction(
-      key: ValueKey<String>('home-post-like-button-' + widget.post.username),
+      key: ValueKey<String>('home-post-like-button-${widget.post.username}'),
       postUsername: widget.post.username,
       isLiked: _isLiked,
       count: _likeCount,
       onTap: _toggleLike,
     );
     final commentAction = _PostIconAction(
-      key: ValueKey<String>('home-post-comment-button-' + widget.post.username),
+      key: ValueKey<String>('home-post-comment-button-${widget.post.username}'),
       tooltip: 'Comment',
       icon: Icons.mode_comment_outlined,
       onTap: () => _expandPost(focusComments: true),
     );
     final shareAction = _PostIconAction(
-      key: ValueKey<String>('home-post-share-button-' + widget.post.username),
+      key: ValueKey<String>('home-post-share-button-${widget.post.username}'),
       tooltip: 'Share',
       icon: Icons.ios_share_outlined,
       onTap: _sharePost,
@@ -659,7 +659,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
           child: Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
-              key: ValueKey<String>('home-post-expand-button-' + widget.post.username),
+              key: ValueKey<String>('home-post-expand-button-${widget.post.username}'),
               onPressed: () => _expandPost(),
               icon: const Icon(Icons.open_in_full_rounded, size: 16),
               label: const Text('Expand'),
@@ -694,7 +694,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Comments (' + _comments.length.toString() + ')',
+          'Comments (${_comments.length})',
           style: theme.textTheme.titleSmall?.copyWith(
             fontWeight: FontWeight.w700,
           ),
@@ -702,8 +702,8 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
         const SizedBox(height: FixbackSizes.space3),
         _CommentComposer(
           key: _commentInputKey,
-          inputKey: ValueKey<String>('home-post-comment-input-' + widget.post.username),
-          sendButtonKey: ValueKey<String>('home-post-send-comment-' + widget.post.username),
+          inputKey: ValueKey<String>('home-post-comment-input-${widget.post.username}'),
+          sendButtonKey: ValueKey<String>('home-post-send-comment-${widget.post.username}'),
           controller: _commentController,
           focusNode: _commentFocusNode,
           onSend: () => _addComment(_commentController.text),
@@ -717,11 +717,11 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
           Align(
             alignment: Alignment.center,
             child: TextButton.icon(
-              key: ValueKey<String>('home-see-all-comments-' + widget.post.username),
+              key: ValueKey<String>('home-see-all-comments-${widget.post.username}'),
               onPressed: _openCommentsViewer,
               icon: const Icon(Icons.forum_outlined, size: 17),
               label: Text(
-                'See all ' + _comments.length.toString() + ' comments',
+                'See all ${_comments.length} comments',
               ),
               style: TextButton.styleFrom(
                 visualDensity: VisualDensity.compact,
@@ -1216,7 +1216,7 @@ class _CommentsViewerSheetState extends State<_CommentsViewerSheet> {
             children: [
               Expanded(
                 child: Text(
-                  'Comments (' + _comments.length.toString() + ')',
+                  'Comments (${_comments.length})',
                   style: theme.textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
