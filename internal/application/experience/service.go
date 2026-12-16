@@ -175,19 +175,33 @@ func (s *Service) CreateFixtureRun(ctx context.Context, creatorUserID, scenario 
 	return s.repository.CreateFixtureRun(ctx, creatorUserID, scenario)
 }
 
-func (s *Service) SetLevelFixture(ctx context.Context, fixtureRunID, userID string, targetLevel int64) (domainExperience.LevelFixtureResult, error) {
+func (s *Service) SetLevelFixture(ctx context.Context, fixtureRunID, userID string, targetLevel, progressEXP int64) (domainExperience.LevelFixtureResult, error) {
 	if strings.TrimSpace(fixtureRunID) == "" || strings.TrimSpace(userID) == "" {
 		return domainExperience.LevelFixtureResult{}, domainExperience.ErrFixtureRunNotFound
 	}
-	if targetLevel < 1 || targetLevel > domainExperience.MaximumLevel {
+	if targetLevel < 1 || targetLevel > domainExperience.MaximumLevel || progressEXP < 0 {
 		return domainExperience.LevelFixtureResult{}, domainExperience.ErrInvalidLevel
 	}
-	totalEXP, ok := domainExperience.TotalEXPRequiredForLevel(targetLevel)
-	if !ok { return domainExperience.LevelFixtureResult{}, domainExperience.ErrInvalidLevel }
+	levelStartEXP, ok := domainExperience.TotalEXPRequiredForLevel(targetLevel)
+	if !ok {
+		return domainExperience.LevelFixtureResult{}, domainExperience.ErrInvalidLevel
+	}
+	requiredEXP := domainExperience.RequiredEXPForNextLevel(targetLevel)
+	if progressEXP >= requiredEXP || progressEXP > int64(^uint64(0)>>1)-levelStartEXP {
+		return domainExperience.LevelFixtureResult{}, domainExperience.ErrInvalidLevel
+	}
+	totalEXP := levelStartEXP + progressEXP
 	if err := s.repository.ApplyLevelFixture(ctx, fixtureRunID, userID, targetLevel, totalEXP); err != nil {
 		return domainExperience.LevelFixtureResult{}, err
 	}
-	return domainExperience.LevelFixtureResult{FixtureRunID: fixtureRunID, Level: targetLevel, TotalEXP: totalEXP}, nil
+	return domainExperience.LevelFixtureResult{
+		FixtureRunID: fixtureRunID,
+		Level: targetLevel,
+		TotalEXP: totalEXP,
+		ProgressEXP: progressEXP,
+		RequiredEXP: requiredEXP,
+		NextLevelTotalEXP: levelStartEXP + requiredEXP,
+	}, nil
 }
 
 func (s *Service) CleanupFixtureRun(ctx context.Context, fixtureRunID, creatorUserID string) error {
