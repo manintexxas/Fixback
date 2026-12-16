@@ -2,6 +2,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
+import '../../experience/data/experience_snapshot.dart';
 import 'auth_account.dart';
 import 'auth_session.dart';
 import 'recovery_models.dart';
@@ -293,6 +294,24 @@ class AuthRepository {
       bearerToken: accessToken,
     );
     return AuthAccount.fromApiResponse(response);
+  }
+
+  Future<ExperienceSnapshot> loadExperienceSnapshot() async {
+    final accessToken = await currentAccessToken();
+    if (accessToken == null || accessToken.isEmpty) {
+      throw const ApiException(code: 'unauthorized', statusCode: 401);
+    }
+
+    final response = await _apiClient.getJson(
+      'v1/experience/me',
+      bearerToken: accessToken,
+    );
+
+    try {
+      return ExperienceSnapshot.fromApiResponse(response);
+    } on FormatException {
+      throw const ApiException(code: 'invalid_server_response');
+    }
   }
 
   Future<void> logout() async {
