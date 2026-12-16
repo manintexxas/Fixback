@@ -92,7 +92,7 @@ const _kevinrPost = HomePreviewPostData(
   status: HomePostStatus.cycle,
 );
 
-const homeProfilePreviewByUsername = <String, HomeProfilePreviewData>{
+final homeProfilePreviewByUsername = <String, HomeProfilePreviewData>{
   'mayaputri': HomeProfilePreviewData(
     username: 'mayaputri',
     initials: 'MP',
