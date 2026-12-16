@@ -109,7 +109,7 @@ class ProfileStatistics {
       ),
       connections = const ProfileStatisticSnapshot(
         totalCount: 17,
-        baselineCount: 20,
+        baselineCount: 17,
       ),
       impact = const ProfileStatisticSnapshot(
         totalCount: 31,
