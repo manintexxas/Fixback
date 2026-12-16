@@ -44,12 +44,18 @@ final onSurface = scheme.onSurface;
 Use `FixbackColors` for FIXBACK-specific semantic roles. Focus and disabled colors resolve from the active Flutter theme with `FixbackColors.focusOf(context)` and `FixbackColors.disabledOf(context)`:
 
 ```dart
+final scheme = Theme.of(context).colorScheme;
 final fixback = FixbackColors.of(context);
 final canvas = fixback.canvas;
 final secondaryText = fixback.textSecondary;
-final primaryContainer = Theme.of(context).colorScheme.primaryContainer;
+final primaryContainer = scheme.primaryContainer;
+final warning = fixback.warning;
 final focus = FixbackColors.focusOf(context);
 final success = fixback.success;
+final reportAccent = FixbackSemanticColorRole.warning.resolve(
+  scheme,
+  fixback,
+);
 ```
 
 `FixbackColors` is a `ThemeExtension`; it changes with the active theme and participates in theme interpolation.
