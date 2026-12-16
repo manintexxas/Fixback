@@ -1114,7 +1114,7 @@ class _PostContextColorField extends StatelessWidget {
       label: 'Post context and freshness indicator',
       child: Container(
         key: ValueKey<String>(
-          'home-post-context-indicator-${postUsername}',
+          'home-post-context-indicator-$postUsername',
         ),
         width: 52,
         height: 32,
