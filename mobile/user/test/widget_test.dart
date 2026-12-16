@@ -160,10 +160,8 @@ void main() {
       MaterialApp(
         theme: FixbackTheme.light,
         home: Scaffold(
-          body: SingleChildScrollView(
-            child: ProfilePage(
-              onLogoutTap: () => logoutTapCount++,
-            ),
+          body: ProfilePage(
+            onLogoutTap: () => logoutTapCount++,
           ),
         ),
       ),
@@ -186,11 +184,9 @@ void main() {
       MaterialApp(
         theme: FixbackTheme.light,
         home: Scaffold(
-          body: SingleChildScrollView(
-            child: ProfilePage(
-              onLogoutTap: () => logoutTapCount++,
-              isLoggingOut: true,
-            ),
+          body: ProfilePage(
+            onLogoutTap: () => logoutTapCount++,
+            isLoggingOut: true,
           ),
         ),
       ),
