@@ -57,7 +57,7 @@ class _AppEntryPointState extends State<AppEntryPoint> {
       await widget.controller.logout();
       return true;
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted) return false;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Unable to log out. Check your connection and try again.'),
