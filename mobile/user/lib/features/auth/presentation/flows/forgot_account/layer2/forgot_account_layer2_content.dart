@@ -138,8 +138,7 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
   bool get _canVerify {
     return _codeController.text.length == 6 &&
         !_isBusy &&
-        !_challengeLocked &&
-        _remainingRateLimitSeconds <= 0;
+        !_challengeLocked;
   }
 
   bool get _canResend {
@@ -738,7 +737,6 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
           : const Duration(seconds: 60);
       setState(() {
         _isResending = false;
-        _challengeLocked = true;
         _rateLimitDeadline = DateTime.now().add(retryAfter);
         _statusMessage = 'Too many code requests. Please wait before trying again.';
       });

@@ -230,6 +230,8 @@ Kode tersebut merupakan nilai debug dengan hasil yang sudah ditentukan, bukan OT
 | Jeda awal OTP | 30 detik |
 | Jeda kirim ulang OTP | 30 detik |
 | Durasi pembatasan percobaan umum | 60 detik |
+| Tampilan rate limit OTP Registration/Forgot Account | `TRY AGAIN IN mm:ss`, tanpa modal |
+| Cooldown resend OTP normal | 30 detik |
 | Maksimum kirim ulang OTP | 2 kali |
 | Maksimum percobaan verifikasi OTP | 5 kali |
 | Maksimum pemeriksaan email | 5 kali |

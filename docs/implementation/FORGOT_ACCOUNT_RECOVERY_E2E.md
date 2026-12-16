@@ -194,6 +194,7 @@ API dan worker harus memakai database dan auth secrets yang konsisten. Worker me
 | `AUTH_OTP_RESEND_COOLDOWN` | `30s` |
 | `AUTH_OTP_MAX_RESENDS` | `2` |
 | `AUTH_OTP_DELIVERY_RETRY_COOLDOWN` | `30s` |
+| `AUTH_OTP_VERIFICATION_LOCK_COOLDOWN` | `60s` |
 | `AUTH_RECOVERY_GRANT_TTL` | `10m` |
 | `AUTH_OTP_DELIVERY_LEASE` | `45s`, harus lebih lama dari SMTP timeout |
 | `AUTH_OTP_DELIVERY_MAX_ATTEMPTS` | `5` |
