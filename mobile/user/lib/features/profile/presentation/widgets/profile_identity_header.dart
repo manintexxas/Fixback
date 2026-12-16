@@ -245,24 +245,20 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
     final receivedNewReward = latestRewardAt != null &&
         (previousRewardAt == null || latestRewardAt.isAfter(previousRewardAt));
 
-    if (receivedNewReward && widget.requiredEXP > 0) {
-      if (oldWidget.level == widget.level) {
-        final progressGain = math.max(
-          0,
-          widget.progressEXP - oldWidget.progressEXP,
-        );
-        final rewardAmount = math.min(
-          progressGain,
-          widget.recentReward!.rewardExp,
-        );
-        _rewardBaseProgress = oldWidget.progressEXP.toDouble();
-        _rewardSegment = rewardAmount.toDouble();
-      } else if (widget.level > oldWidget.level) {
-        // When a reward crosses a Level threshold, animate its overflow
-        // within the new Level's bar before merging it into the base fill.
-        _rewardBaseProgress = 0;
-        _rewardSegment = widget.progressEXP.toDouble();
-      }
+    if (receivedNewReward && widget.nextLevelTotalEXP > 0) {
+      // The visible bar follows the cumulative ratio shown below it:
+      // total EXP / total EXP required for the next Level.
+      final totalGain = math.max(
+        0,
+        widget.totalEXP - oldWidget.totalEXP,
+      );
+      final rewardAmount = math.min(
+        totalGain,
+        widget.recentReward!.rewardExp,
+      );
+      _rewardBaseProgress = oldWidget.totalEXP.toDouble();
+      _rewardSegment = rewardAmount.toDouble();
+
       if (_rewardSegment > 0) {
         if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
           _rewardController.value = 1;
@@ -295,7 +291,7 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
       level,
       theme.brightness,
     );
-    final foreground = FixbackLevelBadgeTokens.foregroundColor(
+    final levelForeground = FixbackLevelBadgeTokens.foregroundColor(
       theme.brightness,
     );
     final colors = FixbackColors.of(context);
@@ -354,19 +350,12 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
             const SizedBox(height: FixbackSizes.space1),
             _buildProgressBar(
               context,
-              baseColor: levelAccent,
-              rewardColor: Color.lerp(
-                levelAccent,
-                foreground,
-                theme.brightness == Brightness.light ? 0.24 : 0.22,
-              )!,
-              // Keep the unfilled rail visibly tied to the account tier.
-              // The filled segments use the stronger tier accent below.
-              emptyColor: Color.lerp(
-                levelAccent,
-                colors.borderSubtle,
-                theme.brightness == Brightness.light ? 0.78 : 0.72,
-              )!,
+              // Use the approved tier background token for the filled
+              // progress. Reward uses a restrained foreground blend from
+              // the same token family, matching the light/dark palette.
+              baseColor: levelFill,
+              rewardColor: Color.lerp(levelFill, levelForeground, 0.16)!,
+              emptyColor: colors.borderSubtle.withValues(alpha: 0.56),
             ),
             const SizedBox(height: FixbackSizes.space1),
             FittedBox(
@@ -395,9 +384,10 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
     required Color rewardColor,
     required Color emptyColor,
   }) {
-    final requiredProgress = math.max(1, widget.requiredEXP).toDouble();
+    final nextLevelTarget =
+        math.max(1, widget.nextLevelTotalEXP).toDouble();
     final totalProgress =
-        widget.progressEXP.clamp(0, widget.requiredEXP).toDouble();
+        widget.totalEXP.clamp(0, widget.nextLevelTotalEXP).toDouble();
 
     return AnimatedBuilder(
       animation: _rewardController,
@@ -411,14 +401,14 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
                 Curves.easeOutCubic.transform(_rewardController.value)
             : 0.0;
         final baseFraction =
-            (baseProgress / requiredProgress).clamp(0.0, 1.0).toDouble();
-        final rewardFraction = (rewardProgress / requiredProgress)
+            (baseProgress / nextLevelTarget).clamp(0.0, 1.0).toDouble();
+        final rewardFraction = (rewardProgress / nextLevelTarget)
             .clamp(0.0, 1.0 - baseFraction)
             .toDouble();
 
         return Semantics(
           label:
-              'Level ${widget.level} progress, ${widget.progressEXP} of ${widget.requiredEXP} EXP',
+              'Level ${widget.level} progress, ${widget.totalEXP} of ${widget.nextLevelTotalEXP} total EXP',
           child: ClipRRect(
             borderRadius: BorderRadius.circular(FixbackSizes.radiusPill),
             child: SizedBox(

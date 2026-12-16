@@ -45,9 +45,8 @@ void main() {
     final compactPanelFinder = find.byKey(
       const ValueKey('profile-level-inner-border'),
     );
-
-    expect(compactPanelFinder, findsOneWidget);
-    expect(tester.getSize(compactPanelFinder).height, 64);
+    expect(compactPanel.height, 64);
+    expect(find.text('LEVEL'), findsOneWidget);
     expect(find.text('25'), findsOneWidget);
     expect(find.byKey(const ValueKey('profile-level-exp-total')), findsNothing);
     expect(
@@ -58,6 +57,37 @@ void main() {
       find.byKey(const ValueKey('profile-level-progress-reward-segment')),
       findsNothing,
     );
+  });
+
+  testWidgets('Level 2 at 10 of 30 total EXP fills one third of the bar', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _panel(
+        level: 2,
+        showProgress: true,
+        totalEXP: 10,
+        progressEXP: 0,
+        requiredEXP: 20,
+        nextLevelTotalEXP: 30,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('10 EXP / 30'), findsOneWidget);
+
+    final barFinder = find.byKey(
+      const ValueKey('profile-level-progress-bar'),
+    );
+    final baseSegmentFinder = find.byKey(
+      const ValueKey('profile-level-progress-base-segment'),
+    );
+    expect(barFinder, findsOneWidget);
+    expect(baseSegmentFinder, findsOneWidget);
+
+    final barWidth = tester.getSize(barFinder).width;
+    final filledWidth = tester.getSize(baseSegmentFinder).width;
+    expect(filledWidth / barWidth, closeTo(1 / 3, 0.02));
   });
 
   testWidgets('Level 100 fixture progress renders a tier-coloured fill', (
@@ -76,6 +106,10 @@ void main() {
     await tester.pumpAndSettle();
 
     final accent = FixbackLevelBadgeTokens.accentColor(
+      100,
+      Brightness.light,
+    );
+    final tierFill = FixbackLevelBadgeTokens.backgroundColor(
       100,
       Brightness.light,
     );
@@ -98,18 +132,18 @@ void main() {
     );
     expect(progressSegment, findsOneWidget);
     final segment = tester.widget<ColoredBox>(progressSegment);
-    expect(segment.color, accent);
+    expect(segment.color, tierFill);
     expect(tester.getSize(progressSegment).width, greaterThan(0));
 
     final panelContext = tester.element(
       find.byKey(const ValueKey('profile-level-inner-border')),
     );
     final colors = FixbackColors.of(panelContext);
-    final expectedTrack = Color.lerp(accent, colors.borderSubtle, 0.78)!;
     final track = tester.widget<ColoredBox>(
       find.byKey(const ValueKey('profile-level-progress-track')),
     );
-    expect(track.color, expectedTrack);
+    expect(track.color, colors.borderSubtle.withValues(alpha: 0.56));
+
     expect(find.byKey(const ValueKey('profile-level-progress-bar')), findsOneWidget);
     expect(find.text('50000 EXP / 50500'), findsOneWidget);
   });
@@ -165,9 +199,22 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 380));
 
+    final rewardSegmentFinder = find.byKey(
+      const ValueKey('profile-level-progress-reward-segment'),
+    );
+    expect(rewardSegmentFinder, findsOneWidget);
+    final rewardSegment = tester.widget<ColoredBox>(rewardSegmentFinder);
+    final levelFill = FixbackLevelBadgeTokens.backgroundColor(
+      5,
+      Brightness.light,
+    );
     expect(
-      find.byKey(const ValueKey('profile-level-progress-reward-segment')),
-      findsOneWidget,
+      rewardSegment.color,
+      Color.lerp(
+        levelFill,
+        FixbackLevelBadgeTokens.foregroundColor(Brightness.light),
+        0.16,
+      ),
     );
     expect(find.textContaining('+10 EXP'), findsNothing);
 
