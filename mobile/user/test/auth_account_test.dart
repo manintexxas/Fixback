@@ -8,6 +8,7 @@ void main() {
         'user_id': 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
         'username': 'endruw',
         'statistics': {
+          'season_comparison_visible': true,
           'posts': {
             'display_count': 12,
             'season_actual': 12,
@@ -34,6 +35,7 @@ void main() {
 
     expect(account.userID, 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
     expect(account.username, 'endruw');
+    expect(account.statistics.isSeasonComparisonVisible, isTrue);
     expect(account.statistics.posts.displayCount, 12);
     expect(account.statistics.posts.seasonActual, 12);
     expect(account.statistics.posts.seasonBaseline, 10);
@@ -72,3 +74,4 @@ void main() {
     );
   });
 }
+
