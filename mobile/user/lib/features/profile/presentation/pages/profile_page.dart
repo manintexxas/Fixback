@@ -70,7 +70,7 @@ class ProfilePage extends StatelessWidget {
       );
     } else {
       avatar = AppUserAvatar(
-        size: 76,
+        size: 84,
         backgroundColor: fixback.surfaceContainer,
         child: Text(
           _initialsFromUsername(normalizedUsername),
