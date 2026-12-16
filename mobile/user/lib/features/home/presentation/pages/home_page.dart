@@ -258,7 +258,7 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: FixbackSizes.space4),
                 for (final post in _homePreviewPosts) ...[
                   HomePreviewPostCard(
-                    key: ValueKey<String>('home-preview-post-' + post.username),
+                    key: ValueKey<String>('home-preview-post-${post.username}'),
                     post: post,
                   ),
                   const SizedBox(height: FixbackSizes.space4),
