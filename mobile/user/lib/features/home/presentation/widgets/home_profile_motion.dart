@@ -287,6 +287,14 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
     );
   }
 
+  void _showMessageFeedback() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Messaging is not available yet.'),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -396,8 +404,14 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
                           child: SizedBox(
                             height: 42,
                             child: FilledButton(
-                              key: const ValueKey('home-profile-connect'),
-                              onPressed: _showConnectFeedback,
+                              key: ValueKey<String>(
+                                widget.profile.isConnected
+                                    ? 'home-profile-message'
+                                    : 'home-profile-connect',
+                              ),
+                              onPressed: widget.profile.isConnected
+                                  ? _showMessageFeedback
+                                  : _showConnectFeedback,
                               style: FilledButton.styleFrom(
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(
@@ -408,7 +422,9 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
-                              child: const Text('Connect'),
+                              child: Text(
+                                widget.profile.isConnected ? 'Message' : 'Connect',
+                              ),
                             ),
                           ),
                         ),
