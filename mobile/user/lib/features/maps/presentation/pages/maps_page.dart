@@ -5,11 +5,8 @@ import 'package:maplibre/maplibre.dart';
 import 'package:maplibre_geolocator/maplibre_geolocator.dart';
 
 import 'package:user/app/shell/widgets/app_icon_action_button.dart';
-import 'package:user/app/shell/widgets/app_user_avatar.dart';
 import 'package:user/core/location/location_access_dialog.dart';
 import 'package:user/core/location/location_permission_service.dart';
-import 'package:user/features/home/presentation/models/home_preview_post.dart';
-import 'package:user/features/home/presentation/widgets/home_preview_post_card.dart';
 import 'package:user/features/maps/presentation/data/map_issue_cluster_previews.dart';
 import 'package:user/features/maps/presentation/models/map_issue_cluster.dart';
 import 'package:user/features/maps/presentation/pages/maps_related_posts_page.dart';
