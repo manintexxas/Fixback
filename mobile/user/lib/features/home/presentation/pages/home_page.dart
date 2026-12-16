@@ -58,6 +58,7 @@ class _HomePageState extends State<HomePage>
   HomeProfilePreviewData? _profileCheckpoint;
   Rect? _postSourceRect;
   bool _isProfileClosing = false;
+  bool _focusCommentsOnNextPostOpen = false;
 
   @override
   void initState() {
@@ -253,6 +254,7 @@ class _HomePageState extends State<HomePage>
       _activePost = post;
       _postSourceRect = sourceRect;
       _profileCheckpoint = null;
+      _focusCommentsOnNextPostOpen = focusComments;
     });
     unawaited(_postTransitionController.forward(from: 0));
   }
@@ -268,6 +270,7 @@ class _HomePageState extends State<HomePage>
       _profileCheckpoint = profile;
       _activePost = item.detailPost;
       _postSourceRect = sourceRect;
+      _focusCommentsOnNextPostOpen = false;
     });
     _postTransitionController.value = 0;
     await _postTransitionController.animateTo(
@@ -299,6 +302,7 @@ class _HomePageState extends State<HomePage>
       _activeProfile = null;
       _profileCheckpoint = null;
       _postSourceRect = null;
+      _focusCommentsOnNextPostOpen = false;
     });
   }
 
@@ -316,6 +320,7 @@ class _HomePageState extends State<HomePage>
       _activePost = null;
       _postSourceRect = null;
       _profileCheckpoint = null;
+      _focusCommentsOnNextPostOpen = false;
       _activeProfile = checkpoint;
     });
     unawaited(_profileTransitionController.forward(from: 0));
@@ -374,7 +379,7 @@ class _HomePageState extends State<HomePage>
               onOpenProfile: _openProfile,
               onBackDetail: _handlePostBack,
               onCloseDetail: _closePostToHome,
-              focusCommentsOnOpen: false,
+              focusCommentsOnOpen: _focusCommentsOnNextPostOpen,
             ),
           ),
         ),
