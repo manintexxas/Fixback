@@ -101,6 +101,30 @@ void main() {
     expect(await pending.exists(), isFalse);
   });
 
+  test('reads a photo stored by the previous native file format', () async {
+    final userDirectory = Directory(
+      '${temporaryDirectory.path}${Platform.pathSeparator}'
+      'FIXBACK${Platform.pathSeparator}'
+      'profile_photos${Platform.pathSeparator}'
+      'user-legacy',
+    );
+    await userDirectory.create(recursive: true);
+
+    final legacyPhoto = File(
+      '${userDirectory.path}${Platform.pathSeparator}profile_photo.jpg',
+    );
+    final expected = Uint8List.fromList([13, 17, 19, 23]);
+    await legacyPhoto.writeAsBytes(expected);
+
+    final reloadedStore = ProfilePhotoStore(
+      backend: FileProfilePhotoStoreBackend(
+        applicationSupportDirectoryProvider: () async => temporaryDirectory,
+      ),
+    );
+
+    expect(await reloadedStore.loadPhoto('user-legacy'), expected);
+  });
+
   test('picker intent marker is account-scoped and can be cleared', () async {
     await store.markPickerRequest('user-a');
 

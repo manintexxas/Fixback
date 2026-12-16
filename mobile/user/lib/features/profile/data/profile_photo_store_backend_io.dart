@@ -53,6 +53,26 @@ class FileProfilePhotoStoreBackend implements ProfilePhotoStoreBackend {
     final hasPending = await pending.exists();
     final isCommitted = await committedMarker.exists();
 
+    // Read photos written by the previous filesystem format. This keeps
+    // existing native users' local avatar when upgrading from the .jpg store.
+    if (!hasPending) {
+      final legacyPending = await _file(userID, 'profile_photo.pending.jpg');
+      if (isCommitted && await legacyPending.exists()) {
+        final legacyBytes = await legacyPending.readAsBytes();
+        await active.writeAsBytes(legacyBytes, flush: true);
+        try {
+          await legacyPending.delete();
+          if (await committedMarker.exists()) {
+            await committedMarker.delete();
+          }
+        } on FileSystemException {
+          // The new active image is already durable; stale legacy files can
+          // be cleaned during a later app update.
+        }
+        return legacyBytes;
+      }
+    }
+
     final backup = await _file(userID, 'profile_photo.previous.bin');
     if (hasPending && isCommitted) {
       var movedPrevious = false;
@@ -98,7 +118,11 @@ class FileProfilePhotoStoreBackend implements ProfilePhotoStoreBackend {
     } else if (await backup.exists()) {
       await backup.delete();
     }
-    if (!await active.exists()) return null;
+    if (!await active.exists()) {
+      final legacyActive = await _file(userID, 'profile_photo.jpg');
+      if (await legacyActive.exists()) return legacyActive.readAsBytes();
+      return null;
+    }
     return active.readAsBytes();
   }
 

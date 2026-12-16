@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:idb_shim/idb_memory.dart';
+import 'package:idb_shim/idb_shim.dart';
 import 'package:user/features/profile/data/profile_photo_store.dart';
 import 'package:user/features/profile/data/profile_photo_store_backend_web.dart';
 
