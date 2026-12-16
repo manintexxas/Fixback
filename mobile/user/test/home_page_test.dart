@@ -122,12 +122,15 @@ void main() {
     final feed = find.byKey(const ValueKey('home-feed-scroll-view'));
     expect(feed, findsOneWidget);
 
-    final nextPostUsername = find.text('@dimaspratama');
-    await tester.ensureVisible(nextPostUsername);
+    final nextPostCard = find.byKey(
+      const ValueKey('home-post-card-@dimaspratama'),
+    );
+    await tester.ensureVisible(nextPostCard);
     await tester.pumpAndSettle();
 
-    expect(nextPostUsername, findsOneWidget);
-    expect(find.text('@alyanabila'), findsOneWidget);
+    expect(nextPostCard, findsOneWidget);
+    expect(find.text('Dimas Pratama'), findsOneWidget);
+    expect(find.text('Alya Nabila'), findsOneWidget);
     expect(find.text('POST DETAIL'), findsOneWidget);
   });
 
@@ -154,7 +157,7 @@ void main() {
       44,
     );
     expect(
-      tester.getSize(find.byKey(const ValueKey('home-post-send-comment'))).height,
+      tester.getSize(find.byKey(_postKey('home-post-send-comment'))).height,
       44,
     );
   });
