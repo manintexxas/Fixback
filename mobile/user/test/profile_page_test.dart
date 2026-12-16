@@ -168,6 +168,52 @@ void main() {
     expect(find.text('24%'), findsNothing);
   });
 
+  testWidgets('Profile hides trend when the Season baseline is unavailable', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixbackTheme.light,
+        home: const Scaffold(
+          body: ProfilePage(
+            username: 'endruw',
+            statistics: ProfileStatistics(
+              posts: ProfileStatisticSnapshot(
+                displayCount: 9,
+                seasonActual: 2,
+                seasonBaseline: null,
+              ),
+              contributions: ProfileStatisticSnapshot(
+                displayCount: 8,
+                seasonActual: 0,
+                seasonBaseline: null,
+              ),
+              connections: ProfileStatisticSnapshot(
+                displayCount: 7,
+                seasonActual: 1,
+                seasonBaseline: null,
+              ),
+              impact: ProfileStatisticSnapshot(
+                displayCount: 6,
+                seasonActual: 1,
+                seasonBaseline: null,
+              ),
+              isSeasonComparisonVisible: true,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('9'), findsOneWidget);
+    expect(find.text('8'), findsOneWidget);
+    expect(find.text('7'), findsOneWidget);
+    expect(find.text('6'), findsOneWidget);
+    expect(find.text('—'), findsNothing);
+    expect(find.text('NEW +2'), findsNothing);
+  });
+
   testWidgets('Profile location defaults to Unset', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
