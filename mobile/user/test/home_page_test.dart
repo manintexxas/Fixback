@@ -535,6 +535,20 @@ void main() {
         const ValueKey('home-profile-modal-rinasari'),
       );
       expect(commenterProfile, findsOneWidget);
+      expect(
+        find.descendant(
+          of: commenterProfile,
+          matching: find.text('Message'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: commenterProfile,
+          matching: find.text('Connect'),
+        ),
+        findsNothing,
+      );
       await tester.tap(
         find.byKey(const ValueKey('home-profile-see-profile')),
       );
