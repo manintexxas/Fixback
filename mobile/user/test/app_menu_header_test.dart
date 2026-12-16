@@ -34,7 +34,7 @@ void main() {
     await _expectHeaderHeight(tester, const HomePage(), 'home-header');
     await _expectHeaderHeight(tester, const ActivityPage(), 'activity-header');
     await _expectHeaderHeight(tester, const MessagePage(), 'message-header');
-    await _expectHeaderHeight(tester, const ProfilePage(), 'profile-header');
+    await _expectHeaderHeight(tester, const ProfilePage(username: 'header_test'), 'profile-header');
   });
 
   testWidgets('Shared header supports transparent and borderless variants', (
