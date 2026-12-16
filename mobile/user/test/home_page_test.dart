@@ -530,6 +530,65 @@ void main() {
     postDetailExpanded.dispose();
   });
 
+  testWidgets('Profile opened from a history post appears above Post Detail', (
+    tester,
+  ) async {
+    _setPhoneViewport(tester);
+    await _pumpHome(tester);
+
+    final username = find.text('mayaputri').first;
+    await tester.ensureVisible(username);
+    await tester.tap(username);
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey('home-profile-see-profile')),
+    );
+    await tester.pumpAndSettle();
+
+    final historyPost = find.text(
+      'Damaged pedestrian walkway near the market',
+    ).last;
+    await tester.ensureVisible(historyPost);
+    await tester.tap(historyPost);
+    await tester.pumpAndSettle();
+
+    expect(find.text('POST DETAIL'), findsOneWidget);
+
+    final historyAuthor = find.text('mayaputri').last;
+    await tester.tap(historyAuthor);
+    await tester.pumpAndSettle();
+
+    final authorProfile = find.byKey(
+      const ValueKey('home-profile-modal-mayaputri'),
+    );
+    expect(authorProfile, findsOneWidget);
+    expect(
+      find.descendant(
+        of: authorProfile,
+        matching: find.byKey(const ValueKey('home-profile-close')),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.descendant(
+        of: authorProfile,
+        matching: find.byKey(const ValueKey('home-profile-close')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(authorProfile, findsNothing);
+    expect(find.text('POST DETAIL'), findsOneWidget);
+    expect(
+      find.byKey(
+        const ValueKey('home-post-detail-screen-mayaputri'),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('Close from a history post exits exploration directly to Home', (
     tester,
   ) async {

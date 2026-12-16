@@ -280,7 +280,7 @@ class _HomePageState extends State<HomePage>
     unawaited(_profileTransitionController.forward());
   }
 
-  void _insertProfileOverlay() {
+  void _insertProfileOverlay({bool belowHistoryPost = false}) {
     if (!mounted || _activeProfile == null || _profileOverlayEntry != null) {
       return;
     }
@@ -294,7 +294,11 @@ class _HomePageState extends State<HomePage>
       },
     );
     _profileOverlayEntry = entry;
-    overlay.insert(entry, below: _historyPostOverlayEntry);
+    if (belowHistoryPost && _historyPostOverlayEntry != null) {
+      overlay.insert(entry, below: _historyPostOverlayEntry);
+    } else {
+      overlay.insert(entry);
+    }
   }
 
   void _removeProfileOverlay() {
@@ -527,7 +531,7 @@ class _HomePageState extends State<HomePage>
       _profileCheckpointWasExpanded = true;
     });
     _profileTransitionController.value = 0;
-    _insertProfileOverlay();
+    _insertProfileOverlay(belowHistoryPost: true);
 
     await Future.wait<void>([
       _profileTransitionController.animateTo(
