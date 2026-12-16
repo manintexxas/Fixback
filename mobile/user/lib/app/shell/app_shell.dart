@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
+import 'package:user/features/auth/data/auth_account.dart';
 import 'package:user/features/activity/presentation/pages/activity_page.dart';
 import 'package:user/features/home/presentation/pages/home_page.dart';
 import 'package:user/features/maps/presentation/pages/maps_page.dart';
 import 'package:user/features/message/presentation/pages/message_page.dart';
+import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 import 'package:user/features/profile/presentation/pages/profile_page.dart';
 import 'package:user/features/profile/presentation/pages/settings_page.dart';
 import 'widgets/floating_navigation_dock.dart';
@@ -14,10 +18,12 @@ import 'widgets/floating_navigation_dock.dart';
 class AppShell extends StatefulWidget {
   const AppShell({
     required this.onLogoutTap,
+    required this.loadCurrentAccount,
     super.key,
   });
 
   final Future<bool> Function() onLogoutTap;
+  final Future<AuthAccount> Function() loadCurrentAccount;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -30,12 +36,35 @@ class _AppShellState extends State<AppShell> {
   final ValueNotifier<int> _homeComposerRequest = ValueNotifier<int>(0);
   final ValueNotifier<bool> _homePostDetailExpanded =
       ValueNotifier<bool>(false);
+  AuthAccount? _currentAccount;
+  bool _isLoadingCurrentAccount = true;
+
   bool _hasUnreadActivity = activityPreviewNotifications.any(
     (notification) => notification.isUnread,
   );
   final bool _hasUnreadMessages = messagePreviewConversations.any(
     (conversation) => conversation.hasUnreadMessages,
   );
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadCurrentAccount());
+  }
+
+  Future<void> _loadCurrentAccount() async {
+    try {
+      final account = await widget.loadCurrentAccount();
+      if (!mounted) return;
+      setState(() {
+        _currentAccount = account;
+        _isLoadingCurrentAccount = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isLoadingCurrentAccount = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -94,6 +123,12 @@ class _AppShellState extends State<AppShell> {
                 const MapsPage(),
                 const MessagePage(),
                 ProfilePage(
+                  username: _currentAccount?.username ??
+                      (_isLoadingCurrentAccount
+                          ? 'Loading account…'
+                          : 'Account unavailable'),
+                  statistics: _currentAccount?.statistics ??
+                      const ProfileStatistics.unavailable(),
                   onSettingsTap: _openSettings,
                   onCreatePostTap: _openCreatePost,
                 ),
