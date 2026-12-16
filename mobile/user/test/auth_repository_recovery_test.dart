@@ -136,6 +136,27 @@ void main() {
     expect(result.recoveryGrant, 'rgr1_test-token');
   });
 
+  test('registration OTP verification maps brute-force lock to a 60-second rate limit', () async {
+    createRepository((request) async {
+      expect(request.url.path, '/v1/auth/registration/verify');
+      return http.Response(
+        jsonEncode({
+          'error': 'too_many_requests',
+          'retry_after_seconds': 60,
+        }),
+        429,
+      );
+    });
+
+    final result = await repository.verifyRegistrationOtp(
+      'new@example.test',
+      '111111',
+    );
+
+    expect(result.status, AuthOtpVerificationStatus.rateLimited);
+    expect(result.retryAfter, const Duration(seconds: 60));
+  });
+
   test('registration OTP verification distinguishes pending delivery', () async {
     createRepository((request) async {
       return http.Response(
@@ -353,6 +374,27 @@ void main() {
     );
 
     expect(result.status, AuthOtpVerificationStatus.invalid);
+  });
+
+  test('recovery OTP verification maps brute-force lock to a 60-second rate limit', () async {
+    createRepository((request) async {
+      expect(request.url.path, '/v1/auth/recovery/verify');
+      return http.Response(
+        jsonEncode({
+          'error': 'too_many_requests',
+          'retry_after_seconds': 60,
+        }),
+        429,
+      );
+    });
+
+    final result = await repository.verifyAccountRecoveryOtp(
+      'person@example.test',
+      '111111',
+    );
+
+    expect(result.status, AuthOtpVerificationStatus.rateLimited);
+    expect(result.retryAfter, const Duration(seconds: 60));
   });
 
   test('resend uses server timestamps to calculate cooldown', () async {
