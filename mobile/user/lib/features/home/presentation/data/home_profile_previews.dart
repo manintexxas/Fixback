@@ -1,96 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
-import 'package:user/features/home/presentation/data/home_preview_posts.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
 import 'package:user/features/home/presentation/models/home_profile_preview.dart';
 import 'package:user/features/profile/presentation/models/profile_post.dart';
 import 'package:user/features/profile/presentation/models/profile_statistics.dart';
-
-const _rinasariPost = HomePreviewPostData(
-  username: 'rinasari',
-  authorInitials: 'RS',
-  freshnessLabel: '3h ago',
-  locationLabel: 'North District · Sector 04',
-  title: 'Loose paving blocks near the market entrance',
-  description:
-      'The walkway surface is still uneven near the same entrance. '
-      'The loose blocks are affecting the pedestrian route.',
-  contributionLevel: 'Level 1',
-  contextColorRole: FixbackSemanticColorRole.primary,
-  freshnessAge: Duration(hours: 3),
-  likeCount: 5,
-  shareCount: 1,
-  postCount: 7,
-  locationCount: 3,
-  markerIcon: Icons.directions_walk_outlined,
-  categoryLabel: 'Pedestrian access',
-  status: HomePostStatus.cycle,
-  latitude: -6.1218,
-  longitude: 106.8754,
-);
-
-const _johnmPost = HomePreviewPostData(
-  username: 'johnm',
-  authorInitials: 'JM',
-  freshnessLabel: '1d ago',
-  locationLabel: 'West District · Sector 03',
-  title: 'Faded pedestrian crossing markings',
-  description:
-      'The crossing markings are difficult to see near the intersection, '
-      'especially when traffic is busy.',
-  contributionLevel: 'Level 1',
-  contextColorRole: FixbackSemanticColorRole.primary,
-  freshnessAge: Duration(hours: 18),
-  likeCount: 6,
-  shareCount: 1,
-  postCount: 5,
-  locationCount: 2,
-  markerIcon: Icons.directions_walk_outlined,
-  categoryLabel: 'Pedestrian access',
-  status: HomePostStatus.confirmed,
-);
-
-const _sarahkPost = HomePreviewPostData(
-  username: 'sarahk',
-  authorInitials: 'SK',
-  freshnessLabel: '6h ago',
-  locationLabel: 'West District · Sector 03',
-  title: 'Streetlight not working at the crossing',
-  description:
-      'The streetlight near the crossing is not working after sunset. '
-      'Visibility is reduced for people walking through the area.',
-  contributionLevel: 'Level 2',
-  contextColorRole: FixbackSemanticColorRole.warning,
-  freshnessAge: Duration(hours: 6),
-  likeCount: 3,
-  shareCount: 0,
-  postCount: 4,
-  locationCount: 1,
-  markerIcon: Icons.lightbulb_outline_rounded,
-  categoryLabel: 'Public lighting',
-  status: HomePostStatus.confirmed,
-);
-
-const _kevinrPost = HomePreviewPostData(
-  username: 'kevinr',
-  authorInitials: 'KR',
-  freshnessLabel: '2d ago',
-  locationLabel: 'East District · Sector 07',
-  title: 'Drain cover displaced near the junction',
-  description:
-      'A drain cover appears to be out of place near the junction. '
-      'Please take care when passing this section.',
-  contributionLevel: 'Level 1',
-  contextColorRole: FixbackSemanticColorRole.secondary,
-  freshnessAge: Duration(days: 2),
-  likeCount: 2,
-  shareCount: 0,
-  postCount: 3,
-  locationCount: 1,
-  markerIcon: Icons.water_drop_outlined,
-  categoryLabel: 'Drainage',
-  status: HomePostStatus.cycle,
-);
 
 final homeProfilePreviewByUsername = <String, HomeProfilePreviewData>{
   'mayaputri': HomeProfilePreviewData(
@@ -120,8 +33,7 @@ final homeProfilePreviewByUsername = <String, HomeProfilePreviewData>{
           dateLabel: '2h ago',
           locationLabel: 'North District · Sector 04',
           statusLabel: 'In progress',
-        ),
-        detailPost: homePreviewPosts[0],
+        )
       ),
     ],
   ),
@@ -152,8 +64,7 @@ final homeProfilePreviewByUsername = <String, HomeProfilePreviewData>{
           dateLabel: '4h ago',
           locationLabel: 'Central District · Sector 02',
           statusLabel: 'Confirmed',
-        ),
-        detailPost: homePreviewPosts[1],
+        )
       ),
     ],
   ),
@@ -184,8 +95,7 @@ final homeProfilePreviewByUsername = <String, HomeProfilePreviewData>{
           dateLabel: '6h ago',
           locationLabel: 'East District · Sector 07',
           statusLabel: 'Confirmed',
-        ),
-        detailPost: homePreviewPosts[2],
+        )
       ),
     ],
   ),
@@ -216,8 +126,7 @@ final homeProfilePreviewByUsername = <String, HomeProfilePreviewData>{
           dateLabel: '3h ago',
           locationLabel: 'North District · Sector 04',
           statusLabel: 'In progress',
-        ),
-        detailPost: _rinasariPost,
+        )
       ),
     ],
   ),
@@ -248,8 +157,7 @@ final homeProfilePreviewByUsername = <String, HomeProfilePreviewData>{
           dateLabel: '1d ago',
           locationLabel: 'West District · Sector 03',
           statusLabel: 'Confirmed',
-        ),
-        detailPost: _johnmPost,
+        )
       ),
     ],
   ),
@@ -280,8 +188,7 @@ final homeProfilePreviewByUsername = <String, HomeProfilePreviewData>{
           dateLabel: '6h ago',
           locationLabel: 'West District · Sector 03',
           statusLabel: 'Confirmed',
-        ),
-        detailPost: _sarahkPost,
+        )
       ),
     ],
   ),
@@ -312,8 +219,7 @@ final homeProfilePreviewByUsername = <String, HomeProfilePreviewData>{
           dateLabel: '2d ago',
           locationLabel: 'East District · Sector 07',
           statusLabel: 'In progress',
-        ),
-        detailPost: _kevinrPost,
+        )
       ),
     ],
   ),
