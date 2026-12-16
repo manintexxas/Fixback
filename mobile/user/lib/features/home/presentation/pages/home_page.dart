@@ -15,8 +15,11 @@ import 'package:user/features/home/presentation/models/home_preview_post.dart';
 import 'package:user/features/home/presentation/models/home_profile_preview.dart';
 import 'package:user/features/home/presentation/widgets/home_post_composer_card.dart';
 import 'package:user/features/home/presentation/widgets/home_preview_post_card.dart';
+import 'package:user/features/home/presentation/widgets/home_profile_motion.dart';
 
 enum _ComposerAction { takePhoto, uploadPhoto }
+
+
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key, this.composerRequest});
@@ -124,17 +127,18 @@ class _HomePageState extends State<HomePage>
         .toDouble();
 
     final safeTop = MediaQuery.paddingOf(context).top + 8;
-    final safeBottom =
-        overlaySize.height - MediaQuery.paddingOf(context).bottom - 8;
+    final safeBottom = overlaySize.height -
+        MediaQuery.paddingOf(context).bottom -
+        8;
     final aboveTop = buttonRect.top - _photoPopoverHeight - 12;
     final belowTop = buttonRect.bottom + 12;
     final top = aboveTop >= safeTop
         ? aboveTop
         : (belowTop + _photoPopoverHeight <= safeBottom
-              ? belowTop
-              : (safeBottom - _photoPopoverHeight)
-                    .clamp(safeTop, safeBottom - _photoPopoverHeight)
-                    .toDouble());
+            ? belowTop
+            : (safeBottom - _photoPopoverHeight)
+                .clamp(safeTop, safeBottom - _photoPopoverHeight)
+                .toDouble());
 
     _photoSourceOverlay = OverlayEntry(
       builder: (overlayContext) {
@@ -179,8 +183,8 @@ class _HomePageState extends State<HomePage>
 
     try {
       if (source == ImageSource.camera) {
-        final access = await _locationPermissionService
-            .requestForegroundAccess();
+        final access =
+            await _locationPermissionService.requestForegroundAccess();
         if (access != ForegroundLocationAccess.available) {
           if (mounted) await showLocationAccessGuidance(context, access);
           return;
@@ -688,7 +692,9 @@ class _PhotoSourcePopover extends StatelessWidget {
         ),
         clipBehavior: Clip.antiAlias,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: FixbackSizes.space1),
+          padding: const EdgeInsets.symmetric(
+            vertical: FixbackSizes.space1,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -741,7 +747,9 @@ class _PhotoSourceOption extends StatelessWidget {
       child: SizedBox(
         height: 56,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: FixbackSizes.space3),
+          padding: const EdgeInsets.symmetric(
+            horizontal: FixbackSizes.space3,
+          ),
           child: Row(
             children: [
               Container(
@@ -800,7 +808,10 @@ class _PhotoSourceOption extends StatelessWidget {
 }
 
 class _SelectedPhotoPreview extends StatelessWidget {
-  const _SelectedPhotoPreview({required this.photo, required this.onRemove});
+  const _SelectedPhotoPreview({
+    required this.photo,
+    required this.onRemove,
+  });
 
   final Uint8List photo;
   final VoidCallback onRemove;

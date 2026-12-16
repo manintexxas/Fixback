@@ -1119,21 +1119,6 @@ class _PostContextColorField extends StatelessWidget {
         : fixback.borderSubtle;
     final statusLabel = post.status.label;
 
-<<<<<<< HEAD
-    return Semantics(
-      label: 'Post context and freshness indicator',
-      child: Container(
-        key: ValueKey<String>(
-          'home-post-context-indicator-$postUsername',
-        ),
-        width: 52,
-        height: 32,
-        decoration: BoxDecoration(
-          color: visibleColor,
-          borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
-          border: Border.all(
-            color: visibleColor.withValues(alpha: 0.34),
-=======
     return Tooltip(
       message: '${post.categoryLabel} · $statusLabel',
       child: Semantics(
@@ -1239,7 +1224,6 @@ class _PostContextColorField extends StatelessWidget {
                   ),
                 ),
             ],
->>>>>>> f662b4409cd04c1de3624dff0b64e0373075a7a0
           ),
         ),
       ),
