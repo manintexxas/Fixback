@@ -94,11 +94,20 @@ WHERE user_id = $1::uuid
 		t.Fatalf("read Profile by authenticated user ID: %v", err)
 	}
 
+	var wantSeasonVisibility bool
+	if err := pool.QueryRow(
+		ctx,
+		`SELECT EXTRACT(DAY FROM CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta') >= 8`,
+	).Scan(&wantSeasonVisibility); err != nil {
+		t.Fatalf("read Jakarta Season visibility expectation: %v", err)
+	}
+
 	if profile.UserID != userID || profile.Username != username {
 		t.Fatalf("identity = (%q, %q), want (%q, %q)", profile.UserID, profile.Username, userID, username)
 	}
 
 	want := domainprofile.Statistics{
+		SeasonComparisonVisible: wantSeasonVisibility,
 		Posts: domainprofile.StatisticSnapshot{
 			DisplayCount: 120,
 			SeasonActual: 12,
