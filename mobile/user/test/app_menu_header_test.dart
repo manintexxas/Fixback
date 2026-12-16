@@ -22,7 +22,15 @@ Future<void> _expectHeaderHeight(
   await tester.pumpAndSettle();
 
   expect(
-    tester.getSize(find.byKey(ValueKey<String>(headerKey))).height,
+    tester
+        .getSize(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Container &&
+                widget.key == ValueKey<String>(headerKey),
+          ),
+        )
+        .height,
     AppMenuHeader.height,
   );
 }
@@ -57,7 +65,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final header = tester.widget<Container>(find.byKey(headerKey));
+    final header = tester.widget<Container>(
+      find.byWidgetPredicate(
+        (widget) => widget is Container && widget.key == headerKey,
+      ),
+    );
     final decoration = header.decoration as BoxDecoration;
 
     expect(decoration.color, Colors.transparent);
