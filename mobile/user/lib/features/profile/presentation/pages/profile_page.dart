@@ -251,26 +251,31 @@ class _ProfileStatisticsRow extends StatelessWidget {
 
     return SizedBox(
       height: 108,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          const gap = FixbackSizes.space2;
-          final itemWidth =
-              (constraints.maxWidth - (gap * (items.length - 1))) /
-              items.length;
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              const gap = FixbackSizes.space2;
+              final itemWidth =
+                  (constraints.maxWidth - (gap * (items.length - 1))) /
+                  items.length;
 
-          return Row(
-            children: [
-              for (var index = 0; index < items.length; index++) ...[
-                SizedBox(
-                  width: itemWidth,
-                  child: _ProfileStatisticCard(definition: items[index]),
-                ),
-                if (index != items.length - 1)
-                  const SizedBox(width: gap),
-              ],
-            ],
-          );
-        },
+              return Row(
+                children: [
+                  for (var index = 0; index < items.length; index++) ...[
+                    SizedBox(
+                      width: itemWidth,
+                      child: _ProfileStatisticCard(definition: items[index]),
+                    ),
+                    if (index != items.length - 1)
+                      const SizedBox(width: gap),
+                  ],
+                ],
+              );
+            },
+          ),
+        ),
       ),
     );
   }
