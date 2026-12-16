@@ -181,6 +181,8 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
 
   bool _isExpanded = false;
   bool _isTransitioning = false;
+  double _verticalDragDistance = 0;
+  bool _didHandleVerticalDrag = false;
 
   @override
   void initState() {
@@ -310,26 +312,37 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
       },
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.only(
-              left: FixbackSizes.space3,
-              right: FixbackSizes.space2,
-              top: FixbackSizes.space2,
-              bottom: FixbackSizes.space2,
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onVerticalDragEnd: (details) {
-                      final velocity = details.primaryVelocity ?? 0;
-                      if (velocity > 360 && _isExpanded) {
-                        _changeProfileExtent(expand: false);
-                      } else if (velocity < -360 && !_isExpanded) {
-                        _changeProfileExtent(expand: true);
-                      }
-                    },
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onVerticalDragStart: (_) {
+              _verticalDragDistance = 0;
+              _didHandleVerticalDrag = false;
+            },
+            onVerticalDragUpdate: (details) {
+              if (_isTransitioning || _didHandleVerticalDrag) return;
+              _verticalDragDistance += details.delta.dy;
+              if (_isExpanded && _verticalDragDistance > 24) {
+                _didHandleVerticalDrag = true;
+                _changeProfileExtent(expand: false);
+              } else if (!_isExpanded && _verticalDragDistance < -24) {
+                _didHandleVerticalDrag = true;
+                _changeProfileExtent(expand: true);
+              }
+            },
+            onVerticalDragEnd: (_) {
+              _verticalDragDistance = 0;
+              _didHandleVerticalDrag = false;
+            },
+            child: Padding(
+              padding: const EdgeInsets.only(
+                left: FixbackSizes.space3,
+                right: FixbackSizes.space2,
+                top: FixbackSizes.space2,
+                bottom: FixbackSizes.space2,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
                     child: SizedBox(
                       key: const ValueKey('home-profile-drag-handle'),
                       height: 28,
@@ -345,19 +358,19 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
                       ),
                     ),
                   ),
-                ),
-                SizedBox(
-                  width: 36,
-                  height: 36,
-                  child: IconButton(
-                    key: const ValueKey('home-profile-close'),
-                    tooltip: 'Close profile',
-                    padding: EdgeInsets.zero,
-                    onPressed: widget.onBack,
-                    icon: const Icon(Icons.close_rounded, size: 20),
+                  SizedBox(
+                    width: 36,
+                    height: 36,
+                    child: IconButton(
+                      key: const ValueKey('home-profile-close'),
+                      tooltip: 'Close profile',
+                      padding: EdgeInsets.zero,
+                      onPressed: widget.onBack,
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           Expanded(
