@@ -252,25 +252,29 @@ class _ProfileStatisticsRow extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         const gap = FixbackSizes.space3;
-        final columnCount = constraints.maxWidth >= 660 ? 4 : 2;
-        final itemWidth =
-            (constraints.maxWidth - gap * (columnCount - 1)) / columnCount;
-        const itemHeight = 108.0;
-        final rowCount = (items.length / columnCount).ceil();
+        final cardWidth = (constraints.maxWidth * 0.46)
+            .clamp(164.0, 196.0)
+            .toDouble();
+        const cardHeight = 136.0;
 
         return SizedBox(
-          height: rowCount * itemHeight + (rowCount - 1) * gap,
-          child: Wrap(
-            spacing: gap,
-            runSpacing: gap,
-            children: [
-              for (final item in items)
-                SizedBox(
-                  width: itemWidth,
-                  height: itemHeight,
-                  child: _ProfileStatisticCard(definition: item),
-                ),
-            ],
+          height: cardHeight,
+          child: SingleChildScrollView(
+            key: const ValueKey('profile-statistics-list'),
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (var index = 0; index < items.length; index++) ...[
+                  SizedBox(
+                    width: cardWidth,
+                    height: cardHeight,
+                    child: _ProfileStatisticCard(definition: items[index]),
+                  ),
+                  if (index < items.length - 1)
+                    const SizedBox(width: gap),
+                ],
+              ],
+            ),
           ),
         );
       },
