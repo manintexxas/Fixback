@@ -5,6 +5,7 @@ import 'package:user/app/shell/widgets/floating_navigation_dock.dart';
 import 'package:user/app/fixback_app.dart';
 import 'package:user/features/auth/data/recovery_models.dart';
 import 'package:user/features/auth/presentation/flows/forgot_account/layer3/forgot_account_layer3_content.dart';
+import 'package:user/features/profile/presentation/pages/profile_page.dart';
 
 void main() {
   testWidgets('login page displays its current approved components', (
@@ -148,6 +149,55 @@ void main() {
     await tester.pump();
 
     expect(tester.widget<FilledButton>(loginButton).onPressed, isNotNull);
+  });
+
+  testWidgets('Profile exposes a visible logout action and prevents duplicate taps', (
+    tester,
+  ) async {
+    var logoutTapCount = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixbackTheme.light,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ProfilePage(
+              onLogoutTap: () => logoutTapCount++,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final logoutButton = find.byKey(
+      const ValueKey('profile-logout-button'),
+    );
+    expect(logoutButton, findsOneWidget);
+    expect(find.text('LOG OUT'), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(logoutButton).onPressed, isNotNull);
+
+    await tester.ensureVisible(logoutButton);
+    await tester.tap(logoutButton);
+    await tester.pump();
+
+    expect(logoutTapCount, 1);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixbackTheme.light,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ProfilePage(
+              onLogoutTap: () => logoutTapCount++,
+              isLoggingOut: true,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('LOGGING OUT'), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(logoutButton).onPressed, isNull);
   });
 
   testWidgets('floating navigation dock stays compact and shows five tabs', (
