@@ -10,8 +10,9 @@ class AuthRepository {
   AuthRepository({
     required ApiClient apiClient,
     required FlutterSecureStorage secureStorage,
-  }) : _apiClient = apiClient,
-       _secureStorage = secureStorage;
+  }) : this._(apiClient, secureStorage);
+
+  AuthRepository._(this._apiClient, this._secureStorage);
 
   static const String _sessionStorageKey = 'fixback.auth.session.v1';
   static const String _rememberMePreferenceKey =
