@@ -268,12 +268,15 @@ class _HomePageState extends State<HomePage>
 
   void _openProfile(HomeProfilePreviewData profile) {
     if (_activeProfile == profile || _activeProfile != null) return;
+    final isHistoryPostLayerActive = _historyPostOverlayEntry != null;
     setState(() {
       _activeProfile = profile;
       _profileUnderPost = false;
-      _profileCheckpoint = null;
-      _profileCheckpointWasExpanded = false;
-      _profileOriginPost = null;
+      if (!isHistoryPostLayerActive) {
+        _profileCheckpoint = null;
+        _profileCheckpointWasExpanded = false;
+        _profileOriginPost = null;
+      }
     });
     _profileTransitionController.value = 0;
     _insertProfileOverlay();
@@ -460,12 +463,15 @@ class _HomePageState extends State<HomePage>
       await _profileTransitionController.reverse();
       if (!mounted) return;
       _removeProfileOverlay();
+      final isHistoryPostLayerActive = _historyPostOverlayEntry != null;
       setState(() {
         _activeProfile = null;
         _profileUnderPost = false;
-        _profileCheckpoint = null;
-        _profileCheckpointWasExpanded = false;
-        _profileOriginPost = null;
+        if (!isHistoryPostLayerActive) {
+          _profileCheckpoint = null;
+          _profileCheckpointWasExpanded = false;
+          _profileOriginPost = null;
+        }
       });
       _setPostDetailExpanded(_activePost != null);
     } finally {
@@ -568,7 +574,9 @@ class _HomePageState extends State<HomePage>
   }
 
   Widget _buildPostExpansionLayer(Size hostSize) {
-    final post = _activePost!;
+    final post = _activePost;
+    if (post == null) return const SizedBox.shrink();
+
     final value = _postTransitionController.value;
     final hostRect = Offset.zero & hostSize;
     final sourceRect = _postSourceRectInHost(hostSize);
@@ -768,7 +776,8 @@ class _HomePageState extends State<HomePage>
                       ),
                     ],
                   ),
-                  if (_activePost != null && _profileCheckpoint == null)
+                  if (_activePost != null &&
+                      _historyPostOverlayEntry == null)
                     _buildPostExpansionLayer(constraints.biggest),
                 ],
               );
