@@ -4,8 +4,10 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/app/shell/widgets/floating_navigation_dock.dart';
 import 'package:user/app/fixback_app.dart';
 import 'package:user/features/auth/data/recovery_models.dart';
+import 'package:user/features/auth/presentation/shared/widgets/auth_floating_notification.dart';
 import 'package:user/features/auth/presentation/flows/forgot_account/layer3/forgot_account_layer3_content.dart';
 import 'package:user/features/profile/presentation/pages/settings_page.dart';
+import 'package:user/features/profile/presentation/models/profile_location_cooldown.dart';
 
 void main() {
   testWidgets('login page displays its current approved components', (
@@ -165,9 +167,19 @@ void main() {
         home: SettingsPage(
           onLogoutTap: () async => false,
           onThemeModeChanged: (_) async {},
-          onManageLocationPermission: () async {},
-          onManageCameraPermission: () async {},
-          onManagePhotosPermission: () async {},
+          onManageLocationPermission: () async => const AuthNotificationData(
+            title: 'Location access allowed',
+            message: 'Foreground access is available.',
+            tone: AuthNotificationTone.success,
+          ),
+          onManageCameraPermission: () async => const AuthNotificationData(
+            title: 'Camera settings opened',
+            message: 'Review camera access in settings.',
+          ),
+          onManagePhotosPermission: () async => const AuthNotificationData(
+            title: 'Photos settings opened',
+            message: 'Review photo access in settings.',
+          ),
         ),
       ),
     );
@@ -276,6 +288,51 @@ void main() {
     expect(locationRequests, 1);
     expect(cameraSettingsRequests, 1);
     expect(photoSettingsRequests, 1);
+    expect(find.text('Location access allowed'), findsOneWidget);
+  });
+
+  testWidgets('Settings location modal uses existing anchored dialog', (
+    tester,
+  ) async {
+    var savedLocation = '';
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixbackTheme.light,
+        home: SettingsPage(
+          onLogoutTap: () async => false,
+          currentLocation: 'Jakarta Timur',
+          onSetLocation: (label) async {
+            savedLocation = label;
+            return ProfileLocationUpdateResult(
+              changed: true,
+              locationLabel: label,
+              cooldown: ProfileLocationCooldown(
+                serverNow: DateTime.utc(2026, 12, 17),
+                lastChangedAt: DateTime.utc(2026, 12, 17),
+                nextAvailableAt: DateTime.utc(2026, 12, 31),
+                canChange: false,
+              ),
+            );
+          },
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('settings-set-location-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Set Location'), findsOneWidget);
+    final input = find.byKey(const ValueKey('settings-location-input'));
+    expect(input, findsOneWidget);
+    await tester.enterText(input, 'Bandung');
+    await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey('settings-location-save')));
+    await tester.pumpAndSettle();
+
+    expect(savedLocation, 'Bandung');
+    expect(find.text('Location updated'), findsOneWidget);
   });
 
   testWidgets('Settings logout action calls the existing logout flow', (
