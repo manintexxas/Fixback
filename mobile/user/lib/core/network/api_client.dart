@@ -74,6 +74,38 @@ class ApiClient {
     );
   }
 
+  Future<Map<String, dynamic>> getJson(
+    String path, {
+    String? bearerToken,
+  }) async {
+    final headers = <String, String>{'Accept': 'application/json'};
+    if (bearerToken != null && bearerToken.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $bearerToken';
+    }
+
+    late final http.Response response;
+    try {
+      response = await _client
+          .get(_endpoint(path), headers: headers)
+          .timeout(requestTimeout);
+    } on TimeoutException {
+      throw const ApiException(code: 'request_timeout');
+    } on http.ClientException {
+      throw const ApiException(code: 'network_unavailable');
+    }
+
+    final payload = _decodeResponse(response.body, response.statusCode);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return payload;
+    }
+
+    throw ApiException(
+      code: _readErrorCode(payload),
+      statusCode: response.statusCode,
+      retryAfterSeconds: _readRetryAfter(response.headers, payload),
+    );
+  }
+
   Map<String, dynamic> _decodeResponse(String body, int statusCode) {
     if (body.trim().isEmpty) {
       return <String, dynamic>{};
