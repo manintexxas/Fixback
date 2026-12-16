@@ -78,10 +78,10 @@ POST /v1/dev/experience/fixture-runs/<run-id>/set-level
 Authorization: Bearer <access-token>
 Content-Type: application/json
 
-{"target_level":100}
+{"target_level":100,"progress_exp":500}
 ```
 
-Level 100 maps to 49,500 EXP under the current cumulative threshold formula. The fixture changes only the authenticated account's private EXP snapshot. It does not create a fabricated reward-ledger entry, consume a daily activity cap, or create a reward notification. A new `SET_LEVEL` fixture replaces the existing Level override for that account.
+`progress_exp` is optional and defaults to `0`. It sets the account's progress within the requested Level without crossing into the next Level. For Level 100, the exact threshold is 49,500 EXP and the next-Level requirement is 1,000 EXP. Setting `progress_exp` to `500` therefore produces 50,000 total EXP, 500/1,000 progress, and a next-Level total of 50,500 EXP. The fixture changes only the authenticated account's private EXP snapshot. It does not create a fabricated reward-ledger entry, consume a daily activity cap, or create a reward notification. A new `SET_LEVEL` fixture replaces the existing Level override for that account.
 
 Delete the fixture run to roll the account back:
 
