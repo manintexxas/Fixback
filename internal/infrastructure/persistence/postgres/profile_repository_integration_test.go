@@ -107,17 +107,17 @@ WHERE user_id = $1::uuid
 		Contributions: domainprofile.StatisticSnapshot{
 			DisplayCount: 35,
 			SeasonActual: 8,
-			SeasonBaseline: floatPointer(9),
+			SeasonBaseline: profileIntegrationFloatPointer(9),
 		},
 		Connections: domainprofile.StatisticSnapshot{
 			DisplayCount: 17,
 			SeasonActual: 2,
-			SeasonBaseline: floatPointer(2),
+			SeasonBaseline: profileIntegrationFloatPointer(2),
 		},
 		Impact: domainprofile.StatisticSnapshot{
 			DisplayCount: 90,
 			SeasonActual: 31,
-			SeasonBaseline: floatPointer(25),
+			SeasonBaseline: profileIntegrationFloatPointer(25),
 		},
 	}
 	if !reflect.DeepEqual(profile.Statistics, want) {
@@ -125,6 +125,6 @@ WHERE user_id = $1::uuid
 	}
 }
 
-func floatPointer(value float64) *float64 {
+func profileIntegrationFloatPointer(value float64) *float64 {
 	return &value
 }
