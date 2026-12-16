@@ -151,7 +151,87 @@ void main() {
     expect(tester.widget<FilledButton>(loginButton).onPressed, isNotNull);
   });
 
-  testWidgets('Settings expands account controls and handles cancelled logout', (
+  testWidgets('Settings renders the MVP categories and independent fields', (
+    tester,
+  ) async {
+    await tester.view.setPhysicalSize(const Size(390, 844));
+    await tester.view.setDevicePixelRatio(1);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixbackTheme.light,
+        home: SettingsPage(
+          onLogoutTap: () async => false,
+          onThemeModeChanged: (_) async {},
+          onManageLocationPermission: () async {},
+          onManageCameraPermission: () async {},
+          onManagePhotosPermission: () async {},
+        ),
+      ),
+    );
+
+    expect(find.text('Settings'), findsOneWidget);
+    expect(find.text('APPEARANCE'), findsOneWidget);
+    expect(find.text('ACCOUNT'), findsOneWidget);
+    expect(find.text('PERMISSIONS'), findsOneWidget);
+    expect(find.text('SESSION'), findsOneWidget);
+
+    expect(
+      find.byKey(const ValueKey('settings-theme-field')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-change-username-field')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-change-password-field')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-set-location-field')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('settings-device-location-field')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('settings-camera-field')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-photos-field')), findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-logout-field')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('settings-close-button')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Settings theme selector reports the selected appearance', (
+    tester,
+  ) async {
+    ThemeMode? selectedMode;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixbackTheme.light,
+        home: SettingsPage(
+          onLogoutTap: () async => false,
+          themeMode: ThemeMode.light,
+          onThemeModeChanged: (mode) async {
+            selectedMode = mode;
+          },
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+
+    expect(selectedMode, ThemeMode.dark);
+  });
+
+  testWidgets('Settings logout action calls the existing logout flow', (
     tester,
   ) async {
     var logoutTapCount = 0;
@@ -168,46 +248,16 @@ void main() {
       ),
     );
 
-    expect(find.text('Settings'), findsOneWidget);
-    expect(find.text('Account'), findsOneWidget);
-    expect(find.text('Manage'), findsOneWidget);
-    expect(find.text('preview'), findsNothing);
-    expect(
-      find.byKey(const ValueKey('settings-account-expanded')),
-      findsNothing,
-    );
-    expect(
-      find.byKey(const ValueKey('settings-close-button')),
-      findsOneWidget,
-    );
-
-    await tester.tap(
-      find.byKey(const ValueKey('settings-account-expand')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Close'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('settings-account-expanded')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('settings-bottom-divider')),
-      findsOneWidget,
-    );
-
     final logoutButton = find.byKey(
       const ValueKey('settings-logout-button'),
     );
     expect(logoutButton, findsOneWidget);
-    expect(find.text('LOG OUT'), findsOneWidget);
     expect(tester.widget<TextButton>(logoutButton).onPressed, isNotNull);
 
     await tester.tap(logoutButton);
     await tester.pumpAndSettle();
 
     expect(logoutTapCount, 1);
-    expect(find.text('LOG OUT'), findsOneWidget);
     expect(tester.widget<TextButton>(logoutButton).onPressed, isNotNull);
   });
 
@@ -278,14 +328,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Settings'), findsOneWidget);
 
-    await tester.tap(
-      find.byKey(const ValueKey('settings-account-expand')),
+    final logoutButton = find.byKey(
+      const ValueKey('settings-logout-button'),
     );
+    await tester.ensureVisible(logoutButton);
     await tester.pumpAndSettle();
-
-    await tester.tap(
-      find.byKey(const ValueKey('settings-logout-button')),
-    );
+    await tester.tap(logoutButton);
     await tester.pumpAndSettle();
 
     expect(find.text('Authenticated Profile'), findsOneWidget);
