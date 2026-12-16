@@ -169,6 +169,7 @@ func run() error {
 	authModule.Handler.RegisterRoutes(apiHandler)
 	authModule.RecoveryHandler.RegisterRoutes(apiHandler)
 	authModule.RegistrationHandler.RegisterRoutes(apiHandler)
+	authModule.ProfileHandler.RegisterRoutes(apiHandler)
 
 	var serverHandler http.Handler = apiHandler
 
