@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
+import 'package:user/app/shell/widgets/app_menu_header.dart';
+
 /// Message inbox content displayed inside the existing AppShell.
 ///
 /// The conversation list is presentation-only sample data. Search works
@@ -141,16 +143,13 @@ class _MessagePageState extends State<MessagePage> {
     ThemeData theme,
     FixbackColors fixback,
   ) {
-    return Container(
+    return AppMenuHeader(
+      key: const ValueKey('message-header'),
       padding: const EdgeInsets.fromLTRB(
         FixbackSizes.pagePadding,
+        0,
         FixbackSizes.space2,
-        FixbackSizes.space2,
-        FixbackSizes.space2,
-      ),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        border: Border(bottom: BorderSide(color: fixback.borderSubtle)),
+        0,
       ),
       child: Row(
         children: [
