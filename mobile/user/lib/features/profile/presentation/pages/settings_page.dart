@@ -326,7 +326,7 @@ class _SettingsPageState extends State<SettingsPage>
                     title: 'Current Username',
                     description: widget.currentUsername.isEmpty
                         ? 'Unavailable'
-                        : '@' + widget.currentUsername,
+                        : '@${widget.currentUsername}',
                   ),
                   const SizedBox(height: FixbackSizes.space3),
                   AuthFieldFrame(
@@ -406,7 +406,7 @@ class _SettingsPageState extends State<SettingsPage>
                       validationError = false;
                     });
                     try {
-                      await onSave(normalized).timeout(const Duration(seconds: 12));
+                      await onSave!(normalized).timeout(const Duration(seconds: 12));
                       if (!dialogContext.mounted) return;
                       setDialogState(() => isSuccess = true);
                       await Future<void>.delayed(const Duration(milliseconds: 520));
@@ -714,7 +714,6 @@ class _SettingsPageState extends State<SettingsPage>
       final time = MaterialLocalizations.of(context).formatTimeOfDay(
         TimeOfDay.fromDateTime(next),
       );
-      final theme = Theme.of(context);
       final colors = FixbackColors.of(context);
       await showAuthAnchoredDialog<void>(
         context: context,
@@ -799,7 +798,7 @@ class _SettingsPageState extends State<SettingsPage>
           final colors = FixbackColors.of(dialogContext);
           final chosenLabel = selectedProvince == null || selectedRegency == null
               ? ''
-              : selectedRegency!.name + ', ' + selectedProvince!.name;
+              : '${selectedRegency!.name}, ${selectedProvince!.name}';
           final hasChanged = chosenLabel.isNotEmpty &&
               chosenLabel.toLowerCase() != widget.currentLocation.trim().toLowerCase();
 
@@ -980,7 +979,7 @@ class _SettingsPageState extends State<SettingsPage>
       final colors = FixbackColors.of(context);
       await _showAuthResult(
         title: 'Location updated',
-        description: 'Your profile location is now ' + result.locationLabel + '.',
+        description: 'Your profile location is now ${result.locationLabel}.',
         icon: Icons.check_circle_outline_rounded,
         color: colors.success,
         background: colors.successContainer,
