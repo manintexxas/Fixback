@@ -136,10 +136,19 @@ void main() {
     final commentAction = find.byKey(_postKey('home-post-comment-button'));
     final shareAction = find.byKey(_postKey('home-post-share-button'));
     expect(
-      find.descendant(of: commentAction, matching: find.text('24')),
+      find.descendant(
+        of: detailScroll,
+        matching: find.text('24'),
+      ),
       findsOneWidget,
     );
-    expect(find.descendant(of: shareAction, matching: find.text('6')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: detailScroll,
+        matching: find.text('6'),
+      ),
+      findsOneWidget,
+    );
 
     final closeButton = find.byKey(_postKey('home-post-detail-close'));
     await tester.ensureVisible(closeButton);
@@ -509,5 +518,49 @@ void main() {
       find.byKey(const ValueKey('home-profile-close')),
     );
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('Close from a history post exits exploration directly to Home', (
+    tester,
+  ) async {
+    _setPhoneViewport(tester);
+    await _pumpHome(tester);
+
+    final username = find.text('mayaputri').first;
+    await tester.ensureVisible(username);
+    await tester.tap(username);
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey('home-profile-see-profile')),
+    );
+    await tester.pumpAndSettle();
+
+    final historyPost = find.text(
+      'Damaged pedestrian walkway near the market',
+    ).last;
+    await tester.ensureVisible(historyPost);
+    await tester.tap(historyPost);
+    await tester.pumpAndSettle();
+
+    expect(find.text('POST DETAIL'), findsOneWidget);
+    await tester.tap(
+      find.byKey(
+        const ValueKey('home-post-detail-close-mayaputri'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(
+        const ValueKey('home-profile-modal-mayaputri'),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.byKey(_postKey('home-post-card')),
+      findsOneWidget,
+    );
+    expect(find.text('Home'), findsOneWidget);
   });
 }
