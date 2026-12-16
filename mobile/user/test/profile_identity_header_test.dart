@@ -86,8 +86,11 @@ void main() {
       );
 
       final username = tester.widget<Text>(usernameFinder);
-      expect(username.style?.fontSize, isOwner ? 14 : 13);
-      expect(username.style?.fontWeight, FontWeight.w700);
+      final usernameSpan = (username.textSpan! as TextSpan)
+          .children!
+          .last as TextSpan;
+      expect(usernameSpan.style?.fontSize, isOwner ? 14 : 13);
+      expect(usernameSpan.style?.fontWeight, FontWeight.w700);
     }
   });
 
