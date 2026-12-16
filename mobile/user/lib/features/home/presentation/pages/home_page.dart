@@ -47,7 +47,6 @@ class _HomePageState extends State<HomePage>
 
   OverlayEntry? _photoSourceOverlay;
   OverlayEntry? _profileOverlayEntry;
-  OverlayEntry? _historyPostOverlayEntry;
   Uint8List? _selectedPhoto;
   bool _isPickingPhoto = false;
   int _lastComposerRequest = 0;
@@ -57,18 +56,12 @@ class _HomePageState extends State<HomePage>
       HomeProfileSheetController();
   late final AnimationController _postTransitionController;
   late final AnimationController _profileTransitionController;
-  late final AnimationController _historyPostExitController;
 
   HomePreviewPostData? _activePost;
   HomeProfilePreviewData? _activeProfile;
-  HomeProfilePreviewData? _profileCheckpoint;
-  HomePreviewPostData? _profileOriginPost;
   Rect? _postSourceRect;
   bool _isProfileClosing = false;
-  bool _profileUnderPost = false;
-  bool _profileCheckpointWasExpanded = false;
   bool _focusCommentsOnNextPostOpen = false;
-  bool _isHistoryPostTransitioning = false;
 
   @override
   void initState() {
@@ -83,11 +76,6 @@ class _HomePageState extends State<HomePage>
       duration: const Duration(milliseconds: 720),
       reverseDuration: const Duration(milliseconds: 620),
     );
-    _historyPostExitController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 620),
-      reverseDuration: const Duration(milliseconds: 620),
-    )..value = 1;
     _lastComposerRequest = widget.composerRequest?.value ?? 0;
     widget.composerRequest?.addListener(_handleComposerRequest);
   }
@@ -120,7 +108,6 @@ class _HomePageState extends State<HomePage>
   void dispose() {
     widget.composerRequest?.removeListener(_handleComposerRequest);
     _removePhotoSourcePopover();
-    _removeHistoryPostOverlay();
     _removeProfileOverlay();
     if (widget.postDetailExpanded?.value == true) {
       widget.postDetailExpanded!.value = false;
@@ -128,7 +115,6 @@ class _HomePageState extends State<HomePage>
     _accountSearchController.dispose();
     _postTransitionController.dispose();
     _profileTransitionController.dispose();
-    _historyPostExitController.dispose();
     super.dispose();
   }
 
@@ -268,22 +254,13 @@ class _HomePageState extends State<HomePage>
 
   void _openProfile(HomeProfilePreviewData profile) {
     if (_activeProfile == profile || _activeProfile != null) return;
-    final isHistoryPostLayerActive = _historyPostOverlayEntry != null;
-    setState(() {
-      _activeProfile = profile;
-      _profileUnderPost = false;
-      if (!isHistoryPostLayerActive) {
-        _profileCheckpoint = null;
-        _profileCheckpointWasExpanded = false;
-        _profileOriginPost = null;
-      }
-    });
+    setState(() => _activeProfile = profile);
     _profileTransitionController.value = 0;
     _insertProfileOverlay();
     unawaited(_profileTransitionController.forward());
   }
 
-  void _insertProfileOverlay({bool belowHistoryPost = false}) {
+  void _insertProfileOverlay() {
     if (!mounted || _activeProfile == null || _profileOverlayEntry != null) {
       return;
     }
@@ -297,11 +274,7 @@ class _HomePageState extends State<HomePage>
       },
     );
     _profileOverlayEntry = entry;
-    if (belowHistoryPost && _historyPostOverlayEntry != null) {
-      overlay.insert(entry, below: _historyPostOverlayEntry);
-    } else {
-      overlay.insert(entry);
-    }
+    overlay.insert(entry);
   }
 
   void _removeProfileOverlay() {
@@ -310,87 +283,6 @@ class _HomePageState extends State<HomePage>
     entry.remove();
     entry.dispose();
     _profileOverlayEntry = null;
-  }
-
-  void _insertHistoryPostOverlay() {
-    if (!mounted || _activePost == null || _historyPostOverlayEntry != null) {
-      return;
-    }
-
-    final overlay = Overlay.of(context, rootOverlay: true);
-    final entry = OverlayEntry(
-      builder: (_) => _buildHistoryPostOverlay(),
-    );
-    _historyPostOverlayEntry = entry;
-    overlay.insert(entry);
-  }
-
-  void _removeHistoryPostOverlay() {
-    final entry = _historyPostOverlayEntry;
-    if (entry == null) return;
-    entry.remove();
-    entry.dispose();
-    _historyPostOverlayEntry = null;
-  }
-
-  Widget _buildHistoryPostOverlay() {
-    final hostContext = _explorationHostKey.currentContext;
-    final hostObject = hostContext?.findRenderObject();
-    final overlayObject =
-        Overlay.of(context, rootOverlay: true).context.findRenderObject();
-
-    if (hostContext == null ||
-        hostObject is! RenderBox ||
-        overlayObject is! RenderBox ||
-        !hostObject.hasSize ||
-        !overlayObject.hasSize) {
-      return const SizedBox.shrink();
-    }
-
-    final homeMediaQuery = MediaQuery.of(hostContext);
-    final hostOrigin = hostObject.localToGlobal(Offset.zero);
-    final overlayOrigin = overlayObject.localToGlobal(Offset.zero);
-    final hostOffset = hostOrigin - overlayOrigin;
-    final hostSize = hostObject.size;
-    final exitAnimation = CurvedAnimation(
-      parent: _historyPostExitController,
-      curve: Curves.linear,
-      reverseCurve: Curves.easeInCubic,
-    );
-
-    return MediaQuery(
-      data: homeMediaQuery,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned(
-            left: hostOffset.dx,
-            top: hostOffset.dy,
-            width: hostSize.width,
-            height: hostSize.height,
-            child: ClipRect(
-              child: FadeTransition(
-                opacity: exitAnimation,
-                child: SlideTransition(
-                  position: Tween<Offset>(
-                    begin: const Offset(0, 0.018),
-                    end: Offset.zero,
-                  ).animate(exitAnimation),
-                  child: AnimatedBuilder(
-                    animation: _postTransitionController,
-                    builder: (context, child) => Stack(
-                      fit: StackFit.expand,
-                      clipBehavior: Clip.hardEdge,
-                      children: [_buildPostExpansionLayer(hostSize)],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   void _openPostDetail(
@@ -403,76 +295,19 @@ class _HomePageState extends State<HomePage>
     setState(() {
       _activePost = post;
       _postSourceRect = sourceRect;
-      _profileCheckpoint = null;
-      _profileCheckpointWasExpanded = false;
-      _profileOriginPost = null;
-      _profileUnderPost = false;
       _focusCommentsOnNextPostOpen = focusComments;
     });
     unawaited(_postTransitionController.forward(from: 0));
   }
 
-  Future<void> _openHistoryPost(
-    HomeProfileHistoryItem item,
-    Rect? sourceRect,
-  ) async {
-    final profile = _activeProfile;
-    if (profile == null || _isHistoryPostTransitioning) return;
-    _isHistoryPostTransitioning = true;
-    _setPostDetailExpanded(true);
-
-    setState(() {
-      _profileCheckpoint = profile;
-      _profileCheckpointWasExpanded = true;
-      _profileOriginPost = _activePost;
-      _profileUnderPost = true;
-      _activePost = item.detailPost;
-      _postSourceRect = sourceRect;
-      _focusCommentsOnNextPostOpen = false;
-    });
-
-    _postTransitionController.value = 0;
-    _historyPostExitController.value = 1;
-    _insertHistoryPostOverlay();
-    await Future.wait<void>([
-      _profileTransitionController.animateTo(
-        0,
-        duration: const Duration(milliseconds: 1120),
-        curve: Curves.easeInOutCubic,
-      ),
-      _postTransitionController.forward(),
-    ]);
-    if (!mounted) return;
-
-    _removeProfileOverlay();
-    setState(() {
-      _activeProfile = null;
-      _profileUnderPost = false;
-    });
-    _isHistoryPostTransitioning = false;
-  }
-
   Future<void> _closeProfile() async {
-    if (_isProfileClosing ||
-        _isHistoryPostTransitioning ||
-        _activeProfile == null) {
-      return;
-    }
+    if (_isProfileClosing || _activeProfile == null) return;
     _isProfileClosing = true;
     try {
       await _profileTransitionController.reverse();
       if (!mounted) return;
       _removeProfileOverlay();
-      final isHistoryPostLayerActive = _historyPostOverlayEntry != null;
-      setState(() {
-        _activeProfile = null;
-        _profileUnderPost = false;
-        if (!isHistoryPostLayerActive) {
-          _profileCheckpoint = null;
-          _profileCheckpointWasExpanded = false;
-          _profileOriginPost = null;
-        }
-      });
+      setState(() => _activeProfile = null);
       _setPostDetailExpanded(_activePost != null);
     } finally {
       _isProfileClosing = false;
@@ -480,88 +315,18 @@ class _HomePageState extends State<HomePage>
   }
 
   Future<void> _closePostToHome() async {
-    if (_activePost == null || _isHistoryPostTransitioning) return;
-
-    if (_profileCheckpoint != null) {
-      _isHistoryPostTransitioning = true;
-      _setPostDetailExpanded(false);
-      await _historyPostExitController.reverse();
-      if (!mounted) return;
-
-      _removeHistoryPostOverlay();
-      _removeProfileOverlay();
-      setState(() {
-        _activePost = null;
-        _activeProfile = null;
-        _profileCheckpoint = null;
-        _profileCheckpointWasExpanded = false;
-        _profileOriginPost = null;
-        _profileUnderPost = false;
-        _postSourceRect = null;
-        _focusCommentsOnNextPostOpen = false;
-      });
-      _postTransitionController.value = 0;
-      _historyPostExitController.value = 1;
-      _isHistoryPostTransitioning = false;
-      return;
-    }
-
+    if (_activePost == null) return;
     await _postTransitionController.reverse();
     if (!mounted) return;
     setState(() {
       _activePost = null;
-      _activeProfile = null;
-      _profileCheckpoint = null;
-      _profileCheckpointWasExpanded = false;
-      _profileOriginPost = null;
-      _profileUnderPost = false;
       _postSourceRect = null;
       _focusCommentsOnNextPostOpen = false;
     });
     _setPostDetailExpanded(false);
   }
 
-  Future<void> _handlePostBack() async {
-    if (_activePost == null || _isHistoryPostTransitioning) return;
-    final checkpoint = _profileCheckpoint;
-    if (checkpoint == null) {
-      await _closePostToHome();
-      return;
-    }
-
-    _isHistoryPostTransitioning = true;
-    final originPost = _profileOriginPost;
-    setState(() {
-      _activeProfile = checkpoint;
-      _profileUnderPost = true;
-      _profileCheckpointWasExpanded = true;
-    });
-    _profileTransitionController.value = 0;
-    _insertProfileOverlay(belowHistoryPost: true);
-
-    await Future.wait<void>([
-      _profileTransitionController.animateTo(
-        1,
-        duration: const Duration(milliseconds: 1120),
-        curve: Curves.easeInOutCubic,
-      ),
-      _postTransitionController.reverse(),
-    ]);
-    if (!mounted) return;
-
-    _removeHistoryPostOverlay();
-    setState(() {
-      _activePost = originPost;
-      _postSourceRect = null;
-      _profileCheckpoint = null;
-      _profileOriginPost = null;
-      _profileCheckpointWasExpanded = false;
-      _profileUnderPost = false;
-      _focusCommentsOnNextPostOpen = false;
-    });
-    _postTransitionController.value = originPost == null ? 0 : 1;
-    _isHistoryPostTransitioning = false;
-  }
+  Future<void> _handlePostBack() => _closePostToHome();
 
   Rect _postSourceRectInHost(Size hostSize) {
     final source = _postSourceRect;
@@ -670,10 +435,8 @@ class _HomePageState extends State<HomePage>
                       'home-profile-modal-${profile.username}',
                     ),
                     profile: profile,
-                    initiallyExpanded:
-                        _profileUnderPost && _profileCheckpointWasExpanded,
+                    initiallyExpanded: false,
                     onBack: _closeProfile,
-                    onOpenPost: _openHistoryPost,
                     controller: _profileSheetController,
                   ),
                 ),
@@ -776,8 +539,7 @@ class _HomePageState extends State<HomePage>
                       ),
                     ],
                   ),
-                  if (_activePost != null &&
-                      _historyPostOverlayEntry == null)
+                  if (_activePost != null)
                     _buildPostExpansionLayer(constraints.biggest),
                 ],
               );
