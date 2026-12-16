@@ -32,8 +32,8 @@ class _AppEntryPointState extends State<AppEntryPoint> {
     unawaited(widget.controller.restoreSession());
   }
 
-  Future<void> _confirmAndLogout() async {
-    if (_isLoggingOut) return;
+  Future<bool> _confirmAndLogout() async {
+    if (_isLoggingOut) return false;
     final shouldLogout = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -51,10 +51,11 @@ class _AppEntryPointState extends State<AppEntryPoint> {
         ],
       ),
     );
-    if (shouldLogout != true || !mounted) return;
+    if (shouldLogout != true || !mounted) return false;
     setState(() => _isLoggingOut = true);
     try {
       await widget.controller.logout();
+      return true;
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -62,6 +63,7 @@ class _AppEntryPointState extends State<AppEntryPoint> {
           content: Text('Unable to log out. Check your connection and try again.'),
         ),
       );
+      return false;
     } finally {
       if (mounted) setState(() => _isLoggingOut = false);
     }
