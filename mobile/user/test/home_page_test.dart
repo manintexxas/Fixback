@@ -3,103 +3,246 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/features/home/presentation/pages/home_page.dart';
 
+const _firstPostUsername = '@mayaputri';
+
+ValueKey<String> _postKey(String name) =>
+    ValueKey<String>(name + '-' + _firstPostUsername);
+
+void _setPhoneViewport(WidgetTester tester) {
+  tester.view.physicalSize = const Size(390, 844);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+Future<void> _pumpHome(WidgetTester tester) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: FixbackTheme.light,
+      home: const Scaffold(body: HomePage()),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
-  testWidgets('Home composer opens a floating menu with two photo actions', (
+  testWidgets('Home header stays aligned and photo menu opens as popover', (
     tester,
   ) async {
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: FixbackTheme.light,
-        home: const Scaffold(body: HomePage()),
-      ),
-    );
-    await tester.pumpAndSettle();
+    _setPhoneViewport(tester);
+    await _pumpHome(tester);
 
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('Search accounts...'), findsOneWidget);
-    expect(find.text('What do you want to share?'), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('home-header'))).height,
+      64,
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('home-account-search'))).height,
+      36,
+    );
 
-    await tester.tap(find.byKey(const ValueKey('home-composer-add-button')));
+    await tester.tap(find.byIcon(Icons.add_rounded));
     await tester.pumpAndSettle();
 
     expect(find.text('Take Photo'), findsOneWidget);
+    expect(find.text('Open camera'), findsOneWidget);
     expect(find.text('Upload Photo'), findsOneWidget);
+    expect(find.text('Choose from photos'), findsOneWidget);
   });
 
-  testWidgets('Preview post expands in place and closes back to its card', (
+  testWidgets('Tapping post content does not expand; Expand opens inline', (
     tester,
   ) async {
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
+    _setPhoneViewport(tester);
+    await _pumpHome(tester);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: FixbackTheme.light,
-        home: const Scaffold(body: HomePage()),
-      ),
-    );
+    final postCard = find.byKey(_postKey('home-post-card'));
+    await tester.ensureVisible(postCard);
+    await tester.tap(postCard);
     await tester.pumpAndSettle();
 
-    final expandButton = find.byKey(
-      const ValueKey('home-post-expand-button'),
-    );
+    expect(find.text('POST DETAIL'), findsNothing);
+
+    final expandButton = find.byKey(_postKey('home-post-expand-button'));
     await tester.ensureVisible(expandButton);
     await tester.tap(expandButton);
     await tester.pumpAndSettle();
 
     expect(find.text('POST DETAIL'), findsOneWidget);
-    expect(find.text('Comments (1)'), findsOneWidget);
+    expect(find.text('Comments (24)'), findsOneWidget);
     expect(
-      find.byKey(const ValueKey('home-post-comment-input')),
+      find.byKey(_postKey('home-post-comment-input')),
       findsOneWidget,
     );
 
-    final closeButton = find.byKey(
-      const ValueKey('home-post-close-button'),
+    final expandedImage = find.descendant(
+      of: postCard,
+      matching: find.byType(AspectRatio),
     );
+    expect(tester.widget<AspectRatio>(expandedImage).aspectRatio, 16 / 9);
+
+    expect(
+      find.descendant(of: postCard, matching: find.byTooltip('Like')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: postCard, matching: find.byTooltip('Comment')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: postCard, matching: find.byTooltip('Share')),
+      findsOneWidget,
+    );
+
+    final closeButton = find.byKey(_postKey('home-post-close-button'));
     await tester.ensureVisible(closeButton);
     await tester.tap(closeButton);
     await tester.pumpAndSettle();
 
     expect(find.text('POST DETAIL'), findsNothing);
     expect(
-      find.byKey(const ValueKey('home-post-expand-button')),
+      find.byKey(_postKey('home-post-expand-button')),
       findsOneWidget,
     );
   });
 
-  testWidgets('Preview post Like toggles on and off', (tester) async {
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
+  testWidgets('Expanded post remains in the Home feed scroll context', (
+    tester,
+  ) async {
+    _setPhoneViewport(tester);
+    await _pumpHome(tester);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: FixbackTheme.light,
-        home: const Scaffold(body: HomePage()),
-      ),
+    final expandButton = find.byKey(_postKey('home-post-expand-button'));
+    await tester.ensureVisible(expandButton);
+    await tester.tap(expandButton);
+    await tester.pumpAndSettle();
+
+    final feed = find.byKey(const ValueKey('home-feed-scroll-view'));
+    expect(feed, findsOneWidget);
+
+    final nextPostUsername = find.text('@dimaspratama');
+    await tester.ensureVisible(nextPostUsername);
+    await tester.pumpAndSettle();
+
+    expect(nextPostUsername, findsOneWidget);
+    expect(find.text('@alyanabila'), findsOneWidget);
+    expect(find.text('POST DETAIL'), findsOneWidget);
+  });
+
+  testWidgets('Comment action expands and focuses the comment input', (
+    tester,
+  ) async {
+    _setPhoneViewport(tester);
+    await _pumpHome(tester);
+
+    final commentButton = find.byKey(_postKey('home-post-comment-button'));
+    await tester.ensureVisible(commentButton);
+    await tester.tap(commentButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('POST DETAIL'), findsOneWidget);
+    expect(
+      find.byKey(_postKey('home-post-comment-input')),
+      findsOneWidget,
+    );
+    expect(
+      tester.getSize(
+        find.byKey(_postKey('home-post-comment-input')),
+      ).height,
+      44,
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('home-post-send-comment'))).height,
+      44,
+    );
+  });
+
+  testWidgets('See all comments opens a paginated comments viewer', (
+    tester,
+  ) async {
+    _setPhoneViewport(tester);
+    await _pumpHome(tester);
+
+    final expandButton = find.byKey(_postKey('home-post-expand-button'));
+    await tester.ensureVisible(expandButton);
+    await tester.tap(expandButton);
+    await tester.pumpAndSettle();
+
+    final seeAll = find.byKey(_postKey('home-see-all-comments'));
+    await tester.ensureVisible(seeAll);
+    await tester.tap(seeAll);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Comments (24)'), findsNWidgets(2));
+    expect(find.byKey(const ValueKey('home-comments-list')), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-comments-input')), findsOneWidget);
+
+    await tester.drag(
+      find.byKey(const ValueKey('home-comments-list')),
+      const Offset(0, -1600),
+    );
+    await tester.pumpAndSettle();
+    await tester.drag(
+      find.byKey(const ValueKey('home-comments-list')),
+      const Offset(0, -1200),
     );
     await tester.pumpAndSettle();
 
-    final likeButton = find.byKey(
-      const ValueKey('home-post-like-button'),
-    );
+    expect(find.text('24m ago'), findsOneWidget);
+  });
+
+  testWidgets('Like toggles on and off with an icon-only action', (
+    tester,
+  ) async {
+    _setPhoneViewport(tester);
+    await _pumpHome(tester);
+
+    final likeButton = find.byKey(_postKey('home-post-like-hit-target'));
     await tester.ensureVisible(likeButton);
     await tester.tap(likeButton);
     await tester.pump();
 
-    expect(find.text('Unlike'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(_postKey('home-post-card')),
+        matching: find.byTooltip('Unlike'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('19'), findsOneWidget);
+
     await tester.tap(likeButton);
     await tester.pump();
 
-    expect(find.text('Like'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(_postKey('home-post-card')),
+        matching: find.byTooltip('Like'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('18'), findsOneWidget);
+  });
+
+  testWidgets('Profile viewer shows username, Connect and contribution level', (
+    tester,
+  ) async {
+    _setPhoneViewport(tester);
+    await _pumpHome(tester);
+
+    final username = find.text('@mayaputri').first;
+    await tester.ensureVisible(username);
+    await tester.tap(username);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Maya Putri'), findsNothing);
+    expect(find.text('@mayaputri'), findsNWidgets(2));
+    expect(find.text('Connect'), findsOneWidget);
+    expect(find.text('Level 1'), findsNWidgets(3));
+    expect(find.text('Posts'), findsOneWidget);
+    expect(find.text('Locations'), findsOneWidget);
+    expect(find.text('See Profile'), findsOneWidget);
   });
 }
