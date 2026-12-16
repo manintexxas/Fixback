@@ -229,6 +229,53 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(selectedMode, ThemeMode.dark);
+    final selector = tester.widget<SegmentedButton<ThemeMode>>(
+      find.byKey(const ValueKey('settings-theme-selector')),
+    );
+    expect(selector.selected, {ThemeMode.dark});
+  });
+
+  testWidgets('Settings permission actions delegate to platform handlers', (
+    tester,
+  ) async {
+    var locationRequests = 0;
+    var cameraSettingsRequests = 0;
+    var photoSettingsRequests = 0;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixbackTheme.light,
+        home: SettingsPage(
+          onLogoutTap: () async => false,
+          onManageLocationPermission: () async {
+            locationRequests++;
+          },
+          onManageCameraPermission: () async {
+            cameraSettingsRequests++;
+          },
+          onManagePhotosPermission: () async {
+            photoSettingsRequests++;
+          },
+        ),
+      ),
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey('settings-location-manage')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('settings-camera-manage')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('settings-photos-manage')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(locationRequests, 1);
+    expect(cameraSettingsRequests, 1);
+    expect(photoSettingsRequests, 1);
   });
 
   testWidgets('Settings logout action calls the existing logout flow', (
