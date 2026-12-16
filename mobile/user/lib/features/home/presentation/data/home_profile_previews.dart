@@ -98,7 +98,18 @@ final homeProfilePreviewByUsername = <String, HomeProfilePreviewData>{
     initials: 'MP',
     locationLabel: 'North District · Sector 04',
     levelLabel: 'Level 1',
-    statistics: ProfileStatistics.preview(),
+    statistics: ProfileStatistics(
+      posts: ProfileStatisticSnapshot(totalCount: 18, baselineCount: 16),
+      contributions: ProfileStatisticSnapshot(
+        totalCount: 24,
+        baselineCount: 21,
+      ),
+      connections: ProfileStatisticSnapshot(
+        totalCount: 17,
+        baselineCount: 17,
+      ),
+      impact: ProfileStatisticSnapshot(totalCount: 31, baselineCount: 25),
+    ),
     postHistory: [
       HomeProfileHistoryItem(
         profilePost: ProfilePost(
