@@ -6,6 +6,28 @@ enum MapIssueLifecycle { cycle, confirmed, fixed, archived }
 enum MapIssueFreshness { bright, normal, dim }
 enum MapIssueArchiveReason { fixed, inactive }
 enum MapIssueFilter { all, cycle, confirmed, fix }
+
+extension MapIssueFilterBehavior on MapIssueFilter {
+  MapIssueFilter get next => switch (this) {
+        MapIssueFilter.all => MapIssueFilter.cycle,
+        MapIssueFilter.cycle => MapIssueFilter.confirmed,
+        MapIssueFilter.confirmed => MapIssueFilter.fix,
+        MapIssueFilter.fix => MapIssueFilter.all,
+      };
+
+  bool includes(MapIssueCluster cluster) {
+    final lifecycle = cluster.effectiveLifecycle;
+    return switch (this) {
+      MapIssueFilter.all => !cluster.isArchived,
+      MapIssueFilter.cycle => lifecycle == MapIssueLifecycle.cycle,
+      MapIssueFilter.confirmed => lifecycle == MapIssueLifecycle.confirmed,
+      MapIssueFilter.fix =>
+        lifecycle == MapIssueLifecycle.fixed ||
+            (lifecycle == MapIssueLifecycle.archived &&
+                cluster.effectiveArchiveReason == MapIssueArchiveReason.fixed),
+    };
+  }
+}
 enum MapIssueConfirmationStage {
   initialConfirmation,
   independentVerification,

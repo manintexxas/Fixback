@@ -33,7 +33,41 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(posts.first.description), findsOneWidget);
-    expect(find.text('Photo preview unavailable'), findsOneWidget);
+    expect(find.text('No photo attached to this report'), findsOneWidget);
+    expect(find.text('Hide preview'), findsOneWidget);
+  });
+
+  testWidgets('only one related post preview can be open at a time', (tester) async {
+    final posts = mapIssueClusterPreviews.first.relatedPosts;
+    expect(posts.length, greaterThan(1));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MapRelatedPostsPage(posts: posts),
+      ),
+    );
+
+    final firstCard = find.byKey(
+      ValueKey<String>('maps-related-post-expand-${posts[0].username}'),
+    );
+    final secondCard = find.byKey(
+      ValueKey<String>('maps-related-post-expand-${posts[1].username}'),
+    );
+
+    await tester.tap(firstCard);
+    await tester.pumpAndSettle();
+    expect(find.text(posts[0].description), findsOneWidget);
+    expect(find.text(posts[1].description), findsNothing);
+
+    await tester.tap(secondCard);
+    await tester.pumpAndSettle();
+    expect(find.text(posts[0].description), findsNothing);
+    expect(find.text(posts[1].description), findsOneWidget);
+
+    await tester.tap(secondCard);
+    await tester.pumpAndSettle();
+    expect(find.text(posts[1].description), findsNothing);
+    expect(find.text('See preview'), findsNWidgets(posts.length));
   });
 
   testWidgets('related posts close action pops the page', (tester) async {
