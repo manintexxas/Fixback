@@ -98,13 +98,16 @@ func TestExperienceSetLevelFixtureIsDevelopmentOnly(t *testing.T) {
 	if prodResponse.Code != http.StatusNotFound { t.Fatalf("production status = %d, want 404", prodResponse.Code) }
 
 	development := newExperienceHandlerForTest(t, "development")
-	request := httptest.NewRequest(http.MethodPost, "/v1/dev/experience/fixture-runs/fixture-id/set-level", strings.NewReader(`{"target_level":100}`))
+	request := httptest.NewRequest(http.MethodPost, "/v1/dev/experience/fixture-runs/fixture-id/set-level", strings.NewReader(`{"target_level":100,"progress_exp":500}`))
 	request.Header.Set("Authorization", "Bearer valid")
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
 	development.ServeHTTP(response, request)
 	if response.Code != http.StatusOK { t.Fatalf("development status = %d body=%s, want 200", response.Code, response.Body.String()) }
-	if !strings.Contains(response.Body.String(), `"total_exp":49500`) || !strings.Contains(response.Body.String(), `"level":100`) {
-		t.Fatalf("response = %s, want Level 100 / 49,500 EXP", response.Body.String())
+	body := response.Body.String()
+	for _, expected := range []string{`"level":100`, `"total_exp":50000`, `"progress_exp":500`, `"required_exp":1000`, `"next_level_total_exp":50500`} {
+		if !strings.Contains(body, expected) {
+			t.Fatalf("response = %s, want %s", body, expected)
+		}
 	}
 }
