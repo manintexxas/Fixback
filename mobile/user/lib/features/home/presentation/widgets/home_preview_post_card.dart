@@ -1188,6 +1188,23 @@ class _PostContextColorField extends StatelessWidget {
                     ),
                   ),
                 ),
+              if (post.status == HomePostStatus.cycle)
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: theme.colorScheme.surface,
+                        width: 1,
+                      ),
+                    ),
+                  ),
+                ),
               if (post.status == HomePostStatus.archived)
                 Positioned(
                   right: 0,
