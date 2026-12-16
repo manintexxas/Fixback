@@ -3,7 +3,6 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/app/shell/widgets/app_menu_header.dart';
 import 'package:user/app/shell/widgets/app_user_avatar.dart';
-import 'package:user/features/home/presentation/widgets/home_post_composer_card.dart';
 import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 
 class ProfilePage extends StatelessWidget {
@@ -232,7 +231,7 @@ class _ProfileStatisticsRow extends StatelessWidget {
       ),
       _StatisticDefinition(
         icon: Icons.volunteer_activism_outlined,
-        label: 'Contrib.',
+        label: 'Contributions',
         color: fixback.success,
         snapshot: statistics.contributions,
       ),
@@ -250,34 +249,31 @@ class _ProfileStatisticsRow extends StatelessWidget {
       ),
     ];
 
-    return SizedBox(
-      height: 108,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              const gap = FixbackSizes.space2;
-              final itemWidth =
-                  (constraints.maxWidth - (gap * (items.length - 1))) /
-                  items.length;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = FixbackSizes.space3;
+        final columnCount = constraints.maxWidth >= 660 ? 4 : 2;
+        final itemWidth =
+            (constraints.maxWidth - gap * (columnCount - 1)) / columnCount;
+        const itemHeight = 108.0;
+        final rowCount = (items.length / columnCount).ceil();
 
-              return Row(
-                children: [
-                  for (var index = 0; index < items.length; index++) ...[
-                    SizedBox(
-                      width: itemWidth,
-                      child: _ProfileStatisticCard(definition: items[index]),
-                    ),
-                    if (index != items.length - 1)
-                      const SizedBox(width: gap),
-                  ],
-                ],
-              );
-            },
+        return SizedBox(
+          height: rowCount * itemHeight + (rowCount - 1) * gap,
+          child: Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            children: [
+              for (final item in items)
+                SizedBox(
+                  width: itemWidth,
+                  height: itemHeight,
+                  child: _ProfileStatisticCard(definition: item),
+                ),
+            ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -322,46 +318,46 @@ class _ProfileStatisticCard extends StatelessWidget {
     };
 
     return Container(
-      key: ValueKey<String>('profile-stat-' + definition.label.toLowerCase()),
-      height: 108,
-      padding: const EdgeInsets.all(FixbackSizes.space2),
+      key: ValueKey<String>(
+        'profile-stat-' + definition.label.toLowerCase(),
+      ),
+      padding: const EdgeInsets.all(FixbackSizes.space3),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(FixbackSizes.radiusLarge),
+        borderRadius: BorderRadius.circular(FixbackSizes.cardRadius),
         border: Border.all(color: fixback.borderSubtle),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
               Container(
-                width: 24,
-                height: 24,
+                width: 32,
+                height: 32,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: definition.color.withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(
-                    FixbackSizes.radiusSmall,
+                    FixbackSizes.radiusMedium,
                   ),
                 ),
                 child: Icon(
                   definition.icon,
-                  size: 15,
+                  size: 19,
                   color: definition.color,
                 ),
               ),
               const Spacer(),
-              Icon(trendIcon, size: 11, color: trendColor),
-              const SizedBox(width: 1),
+              Icon(trendIcon, size: 14, color: trendColor),
+              const SizedBox(width: FixbackSizes.space1),
               Flexible(
                 child: Text(
                   definition.snapshot.indicatorLabel,
                   maxLines: 1,
-                  overflow: TextOverflow.clip,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: trendColor,
-                    fontSize: 9,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -373,17 +369,16 @@ class _ProfileStatisticCard extends StatelessWidget {
             definition.label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
+            style: theme.textTheme.bodySmall?.copyWith(
               color: fixback.textSecondary,
-              fontSize: 9,
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: FixbackSizes.space1),
           Text(
             definition.snapshot.totalCount?.toString() ?? '—',
             maxLines: 1,
-            style: theme.textTheme.titleMedium?.copyWith(
+            style: theme.textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.w700,
               height: 1.05,
             ),
@@ -394,18 +389,87 @@ class _ProfileStatisticCard extends StatelessWidget {
   }
 }
 
-class _EmptyPostHistory extends StatelessWidget {
+class _EmptyPostHistorclass _EmptyPostHistory extends StatelessWidget {
   const _EmptyPostHistory({required this.onCreatePostTap});
 
   final VoidCallback? onCreatePostTap;
 
   @override
   Widget build(BuildContext context) {
-    return HomePostComposerCard(
+    final theme = Theme.of(context);
+    final fixback = FixbackColors.of(context);
+
+    return Container(
       key: const ValueKey('profile-empty-post-history'),
-      addButtonKey: const ValueKey('profile-open-home-composer'),
-      onAddTap: onCreatePostTap,
-      isBusy: false,
+      width: double.infinity,
+      constraints: const BoxConstraints(minHeight: 224),
+      padding: const EdgeInsets.symmetric(
+        horizontal: FixbackSizes.space5,
+        vertical: FixbackSizes.space5,
+      ),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        border: Border.all(color: fixback.borderSubtle),
+        borderRadius: BorderRadius.circular(FixbackSizes.radiusXLarge),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.primary.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(FixbackSizes.radiusLarge),
+            ),
+            child: Icon(
+              Icons.photo_library_outlined,
+              size: 28,
+              color: theme.colorScheme.primary,
+            ),
+          ),
+          const SizedBox(height: FixbackSizes.space3),
+          Text(
+            'No posts yet',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: FixbackSizes.space1),
+          Text(
+            'Your posts will appear here once you share your first update.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: fixback.textSecondary,
+            ),
+          ),
+          const SizedBox(height: FixbackSizes.space4),
+          SizedBox(
+            height: 44,
+            child: FilledButton.icon(
+              key: const ValueKey('profile-create-post-button'),
+              onPressed: onCreatePostTap,
+              icon: const Icon(Icons.add_rounded, size: 19),
+              label: const Text('Share your first post'),
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: FixbackSizes.space4,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(
+                    FixbackSizes.radiusMedium,
+                  ),
+                ),
+                textStyle: theme.textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
