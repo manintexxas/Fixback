@@ -14,8 +14,7 @@ enum _ComposerAction { takePhoto, uploadPhoto }
 
 const _homePreviewPosts = <HomePreviewPostData>[
   HomePreviewPostData(
-    username: '@mayaputri',
-    displayName: 'Maya Putri',
+    username: 'mayaputri',
     authorInitials: 'MP',
     freshnessLabel: '2h ago',
     locationLabel: 'North District · Sector 04',
@@ -27,12 +26,12 @@ const _homePreviewPosts = <HomePreviewPostData>[
     contextColor: Color(0xFFE58A35),
     freshnessAge: Duration(hours: 2),
     likeCount: 18,
+    shareCount: 6,
     postCount: 18,
     locationCount: 6,
   ),
   HomePreviewPostData(
-    username: '@dimaspratama',
-    displayName: 'Dimas Pratama',
+    username: 'dimaspratama',
     authorInitials: 'DP',
     freshnessLabel: '4h ago',
     locationLabel: 'Central District · Sector 02',
@@ -44,12 +43,12 @@ const _homePreviewPosts = <HomePreviewPostData>[
     contextColor: Color(0xFFD6AE43),
     freshnessAge: Duration(hours: 4),
     likeCount: 32,
+    shareCount: 9,
     postCount: 27,
     locationCount: 11,
   ),
   HomePreviewPostData(
-    username: '@alyanabila',
-    displayName: 'Alya Nabila',
+    username: 'alyanabila',
     authorInitials: 'AN',
     freshnessLabel: '6h ago',
     locationLabel: 'East District · Sector 07',
@@ -61,6 +60,7 @@ const _homePreviewPosts = <HomePreviewPostData>[
     contextColor: Color(0xFF4B9BAD),
     freshnessAge: Duration(hours: 6),
     likeCount: 9,
+    shareCount: 2,
     postCount: 8,
     locationCount: 3,
   ),
