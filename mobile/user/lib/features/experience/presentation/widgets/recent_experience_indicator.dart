@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
-import '../data/experience_snapshot.dart';
+import '../../data/experience_snapshot.dart';
 
 /// Compact secondary indicator for the most recently granted EXP reward.
 /// The total EXP balance is intentionally never displayed.
@@ -33,14 +33,6 @@ class _RecentExperienceIndicatorState
         if (mounted) setState(() {});
       },
     );
-  }
-
-  @override
-  void didUpdateWidget(covariant RecentExperienceIndicator oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.reward.createdAt != widget.reward.createdAt) {
-      setState(() {});
-    }
   }
 
   @override
