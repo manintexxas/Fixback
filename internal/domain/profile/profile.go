@@ -10,10 +10,11 @@ type StatisticSnapshot struct {
 
 // Statistics contains the four existing Profile statistic cards.
 type Statistics struct {
-	Posts         StatisticSnapshot `json:"posts"`
-	Contributions StatisticSnapshot `json:"contributions"`
-	Connections   StatisticSnapshot `json:"connections"`
-	Impact        StatisticSnapshot `json:"impact"`
+	SeasonComparisonVisible bool              `json:"season_comparison_visible"`
+	Posts                    StatisticSnapshot `json:"posts"`
+	Contributions            StatisticSnapshot `json:"contributions"`
+	Connections              StatisticSnapshot `json:"connections"`
+	Impact                   StatisticSnapshot `json:"impact"`
 }
 
 // CurrentProfile is the authenticated account identity and its statistics.
