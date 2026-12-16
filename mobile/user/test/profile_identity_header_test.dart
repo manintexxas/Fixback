@@ -112,17 +112,6 @@ void main() {
     );
     expect(track.color, colors.borderSubtle.withValues(alpha: 0.56));
 
-    final rewardSegment = tester.widget<ColoredBox>(
-      find.byKey(const ValueKey('profile-level-progress-reward-segment')),
-    );
-    expect(
-      rewardSegment.color,
-      Color.lerp(
-        tierFill,
-        FixbackLevelBadgeTokens.foregroundColor(Brightness.light),
-        0.16,
-      ),
-    );
     expect(find.byKey(const ValueKey('profile-level-progress-bar')), findsOneWidget);
     expect(find.text('50000 EXP / 50500'), findsOneWidget);
   });
@@ -178,9 +167,22 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 380));
 
+    final rewardSegmentFinder = find.byKey(
+      const ValueKey('profile-level-progress-reward-segment'),
+    );
+    expect(rewardSegmentFinder, findsOneWidget);
+    final rewardSegment = tester.widget<ColoredBox>(rewardSegmentFinder);
+    final levelFill = FixbackLevelBadgeTokens.backgroundColor(
+      5,
+      Brightness.light,
+    );
     expect(
-      find.byKey(const ValueKey('profile-level-progress-reward-segment')),
-      findsOneWidget,
+      rewardSegment.color,
+      Color.lerp(
+        levelFill,
+        FixbackLevelBadgeTokens.foregroundColor(Brightness.light),
+        0.16,
+      ),
     );
     expect(find.textContaining('+10 EXP'), findsNothing);
 
