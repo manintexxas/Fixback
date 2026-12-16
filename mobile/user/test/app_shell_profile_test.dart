@@ -56,7 +56,7 @@ void main() {
     expect(find.text('35'), findsOneWidget);
     expect(find.text('17'), findsOneWidget);
     expect(find.text('90'), findsOneWidget);
-    expect(find.text('50%'), findsOneWidget);
+    expect(find.text('20%'), findsOneWidget);
     expect(find.text('11%'), findsOneWidget);
     expect(find.text('24%'), findsOneWidget);
   });
