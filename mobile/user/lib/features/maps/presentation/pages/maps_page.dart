@@ -387,12 +387,14 @@ class _MapLayersButton extends StatelessWidget {
       MapIssueFilter.cycle => theme.colorScheme.primary,
       MapIssueFilter.confirmed => const Color(0xFFD39A3A),
       MapIssueFilter.fix => fixback.success,
+      MapIssueFilter.archive => fixback.textSecondary,
     };
     final label = switch (selectedFilter) {
       MapIssueFilter.all => 'All',
       MapIssueFilter.cycle => 'Cycle',
       MapIssueFilter.confirmed => 'Confirmed',
       MapIssueFilter.fix => 'Fix',
+      MapIssueFilter.archive => 'Archive',
     };
     final radius = BorderRadius.circular(FixbackSizes.radiusLarge);
 
@@ -401,7 +403,9 @@ class _MapLayersButton extends StatelessWidget {
       child: Material(
         color: selectedFilter == MapIssueFilter.all
             ? theme.colorScheme.surface
-            : color.withValues(alpha: 0.12),
+            : selectedFilter == MapIssueFilter.archive
+                ? fixback.surfaceContainer
+                : color.withValues(alpha: 0.12),
         elevation: 2,
         shadowColor: fixback.shadow.withValues(alpha: 0.18),
         borderRadius: radius,

@@ -246,7 +246,8 @@ void main() {
     expect(MapIssueFilter.all.next, MapIssueFilter.cycle);
     expect(MapIssueFilter.cycle.next, MapIssueFilter.confirmed);
     expect(MapIssueFilter.confirmed.next, MapIssueFilter.fix);
-    expect(MapIssueFilter.fix.next, MapIssueFilter.all);
+    expect(MapIssueFilter.fix.next, MapIssueFilter.archive);
+    expect(MapIssueFilter.archive.next, MapIssueFilter.all);
   });
 
   test('All excludes archived issues while Fix retains fixed history', () {
@@ -263,8 +264,10 @@ void main() {
     expect(MapIssueFilter.all.includes(active), isTrue);
     expect(MapIssueFilter.all.includes(fixedArchive), isFalse);
     expect(MapIssueFilter.all.includes(expiredArchive), isFalse);
-    expect(MapIssueFilter.fix.includes(fixedArchive), isTrue);
+    expect(MapIssueFilter.fix.includes(fixedArchive), isFalse);
     expect(MapIssueFilter.fix.includes(expiredArchive), isFalse);
+    expect(MapIssueFilter.archive.includes(fixedArchive), isTrue);
+    expect(MapIssueFilter.archive.includes(expiredArchive), isTrue);
   });
 
   test('every preview cluster has post relationships', () {
