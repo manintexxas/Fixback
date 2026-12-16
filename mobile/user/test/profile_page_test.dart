@@ -78,7 +78,7 @@ void main() {
       FixbackSizes.space3,
     );
 
-    expect(find.text('50%'), findsOneWidget);
+    expect(find.text('50%'), findsNWidgets(2));
     expect(find.text('0%'), findsOneWidget);
   });
 
