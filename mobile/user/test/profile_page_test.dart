@@ -297,7 +297,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('Level 3'), findsOneWidget);
-    expect(find.text('+10 EXP · 2 menit lalu'), findsOneWidget);
+    expect(find.text('+10 EXP · 2 menit yang lalu'), findsOneWidget);
     expect(find.textContaining('Total EXP'), findsNothing);
     expect(
       find.byKey(const ValueKey('profile-recent-exp-indicator')),
