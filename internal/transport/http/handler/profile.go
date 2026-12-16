@@ -21,6 +21,10 @@ type currentProfileReader interface {
 		ctx context.Context,
 		userID string,
 	) (domainprofile.CurrentProfile, error)
+	ChangeProfilePhoto(
+		ctx context.Context,
+		userID string,
+	) (domainprofile.ProfilePhotoCooldown, error)
 }
 
 type ProfileHandler struct {
@@ -60,6 +64,11 @@ func (h *ProfileHandler) RegisterRoutes(engine *gin.Engine) {
 		"/v1/profile/me",
 		httpmiddleware.Authentication(h.accessTokens),
 		h.CurrentAccount,
+	)
+	engine.POST(
+		"/v1/profile/photo-change",
+		httpmiddleware.Authentication(h.accessTokens),
+		h.ChangeProfilePhoto,
 	)
 }
 
@@ -108,4 +117,52 @@ func (h *ProfileHandler) CurrentAccount(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, currentProfileResponse{Data: account})
+}
+
+// ChangeProfilePhoto consumes the authenticated account's server-side
+// 14-day cooldown. No user ID, timestamp, or photo path is accepted.
+func (h *ProfileHandler) ChangeProfilePhoto(c *gin.Context) {
+	principal, ok := httpmiddleware.PrincipalFromContext(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), currentProfileRequestTimeout)
+	defer cancel()
+
+	state, err := h.accounts.ChangeProfilePhoto(ctx, principal.UserID)
+	if err != nil {
+		switch {
+		case errors.Is(err, context.Canceled):
+			return
+		case errors.Is(err, context.DeadlineExceeded):
+			c.JSON(http.StatusGatewayTimeout, gin.H{"error": "request_timeout"})
+			return
+		case errors.Is(err, domainprofile.ErrProfilePhotoCooldownActive):
+			c.JSON(http.StatusTooManyRequests, gin.H{
+				"error": "profile_photo_cooldown_active",
+				"data":  state,
+			})
+			return
+		case errors.Is(err, identity.ErrUserNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"error": "account_not_found"})
+			return
+		default:
+			h.logger.ErrorContext(
+				ctx,
+				"profile.photo_change.failed",
+				"component", "profile",
+				"reason_code", "PROFILE_PHOTO_CHANGE_FAILED",
+			)
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "profile_photo_change_unavailable"})
+			return
+		}
+	}
+
+	c.JSON(http.StatusOK, currentProfilePhotoChangeResponse{Data: state})
+}
+
+type currentProfilePhotoChangeResponse struct {
+	Data domainprofile.ProfilePhotoCooldown `json:"data"`
 }

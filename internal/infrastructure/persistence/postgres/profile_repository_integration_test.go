@@ -1,8 +1,10 @@
 package postgres
 
 import (
+	"errors"
 	"reflect"
 	"testing"
+	"time"
 
 	domainprofile "FB/internal/domain/profile"
 )
@@ -68,7 +70,8 @@ WHERE user_id = $1::uuid
 		t.Fatalf("write Season statistics: %v", err)
 	}
 
-	profile, err := NewProfileRepository(pool).FindActiveProfileByID(ctx, userID)
+	repository := NewProfileRepository(pool)
+	profile, err := repository.FindActiveProfileByID(ctx, userID)
 	if err != nil {
 		t.Fatalf("read Profile by authenticated user ID: %v", err)
 	}
@@ -110,6 +113,28 @@ WHERE user_id = $1::uuid
 	}
 	if !reflect.DeepEqual(profile.Statistics, want) {
 		t.Fatalf("statistics = %+v, want %+v", profile.Statistics, want)
+	}
+	if !profile.PhotoCooldown.CanChange || profile.PhotoCooldown.LastChangedAt != nil {
+		t.Fatalf("new account photo cooldown = %+v, want change allowed and no previous timestamp", profile.PhotoCooldown)
+	}
+
+	changed, err := repository.ChangeProfilePhoto(ctx, userID)
+	if err != nil {
+		t.Fatalf("consume profile photo cooldown: %v", err)
+	}
+	if changed.CanChange || changed.LastChangedAt == nil || changed.NextAvailableAt == nil {
+		t.Fatalf("changed photo cooldown state = %+v, want active cooldown timestamps", changed)
+	}
+	if wantNext := changed.LastChangedAt.Add(14 * 24 * time.Hour); !changed.NextAvailableAt.Equal(wantNext) {
+		t.Fatalf("next available at = %v, want %v", changed.NextAvailableAt, wantNext)
+	}
+
+	blocked, err := repository.ChangeProfilePhoto(ctx, userID)
+	if !errors.Is(err, domainprofile.ErrProfilePhotoCooldownActive) {
+		t.Fatalf("second photo change error = %v, want cooldown active", err)
+	}
+	if blocked.CanChange || blocked.NextAvailableAt == nil {
+		t.Fatalf("blocked cooldown state = %+v, want active cooldown deadline", blocked)
 	}
 }
 

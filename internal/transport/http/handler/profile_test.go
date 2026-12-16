@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"time"
 	"testing"
 
 	domainprofile "FB/internal/domain/profile"
@@ -20,9 +21,19 @@ import (
 const profileTestUserID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 
 type profileReaderStub struct {
-	account domainprofile.CurrentProfile
-	err     error
-	userID  string
+	account    domainprofile.CurrentProfile
+	err        error
+	photoState domainprofile.ProfilePhotoCooldown
+	photoErr   error
+	userID     string
+}
+
+func (s *profileReaderStub) ChangeProfilePhoto(
+	_ context.Context,
+	userID string,
+) (domainprofile.ProfilePhotoCooldown, error) {
+	s.userID = userID
+	return s.photoState, s.photoErr
 }
 
 func (s *profileReaderStub) FindActiveProfileByID(_ context.Context, userID string) (domainprofile.CurrentProfile, error) {
@@ -167,5 +178,86 @@ func TestProfileCurrentAccountHidesRepositoryFailure(t *testing.T) {
 	}
 	if strings.Contains(response.Body.String(), "database details") {
 		t.Fatalf("internal database error leaked: %s", response.Body.String())
+	}
+}
+
+
+func TestProfilePhotoChangeConsumesCooldownForAuthenticatedAccount(t *testing.T) {
+	now := time.Date(2026, 12, 17, 4, 0, 0, 0, time.UTC)
+	next := now.Add(14 * 24 * time.Hour)
+	reader := &profileReaderStub{
+		photoState: domainprofile.ProfilePhotoCooldown{
+			ServerNow:       now,
+			LastChangedAt:   &now,
+			NextAvailableAt: &next,
+			CanChange:       false,
+		},
+	}
+	verifier := profileTokenVerifierStub{
+		claims: token.Claims{
+			Subject:         profileTestUserID,
+			SessionFamilyID: "test-session-family",
+		},
+	}
+	router := newProfileTestRouter(t, reader, verifier)
+
+	request := httptest.NewRequest(http.MethodPost, "/v1/profile/photo-change", nil)
+	request.Header.Set("Authorization", "Bearer valid-access-token")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d; body=%s", response.Code, http.StatusOK, response.Body.String())
+	}
+	if reader.userID != profileTestUserID {
+		t.Fatalf("repository user ID = %q, want authenticated user %q", reader.userID, profileTestUserID)
+	}
+
+	var payload currentProfilePhotoChangeResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode photo change response: %v", err)
+	}
+	if payload.Data.NextAvailableAt == nil || !payload.Data.NextAvailableAt.Equal(next) {
+		t.Fatalf("next available = %v, want %v", payload.Data.NextAvailableAt, next)
+	}
+}
+
+func TestProfilePhotoChangeReturnsCooldownStateWhenStillRestricted(t *testing.T) {
+	now := time.Date(2026, 12, 17, 4, 0, 0, 0, time.UTC)
+	next := now.Add(7 * 24 * time.Hour)
+	reader := &profileReaderStub{
+		photoState: domainprofile.ProfilePhotoCooldown{
+			ServerNow:       now,
+			LastChangedAt:   &now,
+			NextAvailableAt: &next,
+			CanChange:       false,
+		},
+		photoErr: domainprofile.ErrProfilePhotoCooldownActive,
+	}
+	verifier := profileTokenVerifierStub{
+		claims: token.Claims{
+			Subject:         profileTestUserID,
+			SessionFamilyID: "test-session-family",
+		},
+	}
+	router := newProfileTestRouter(t, reader, verifier)
+
+	request := httptest.NewRequest(http.MethodPost, "/v1/profile/photo-change", nil)
+	request.Header.Set("Authorization", "Bearer valid-access-token")
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusTooManyRequests {
+		t.Fatalf("status = %d, want %d; body=%s", response.Code, http.StatusTooManyRequests, response.Body.String())
+	}
+	var payload map[string]json.RawMessage
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode cooldown response: %v", err)
+	}
+	if string(payload["error"]) != `"profile_photo_cooldown_active"` {
+		t.Fatalf("error = %s, want profile_photo_cooldown_active", payload["error"])
+	}
+	if len(payload["data"]) == 0 {
+		t.Fatal("cooldown response must include server timestamps")
 	}
 }

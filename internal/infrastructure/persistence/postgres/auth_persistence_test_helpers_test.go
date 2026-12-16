@@ -221,6 +221,25 @@ func assertAuthPersistenceTestSchema(
 	}
 }
 
+
+	var photoCooldownColumnExists bool
+	if err := pool.QueryRow(
+		ctx,
+		`SELECT EXISTS (
+			SELECT 1
+			FROM information_schema.columns
+			WHERE table_schema = 'public'
+			  AND table_name = 'users'
+			  AND column_name = 'profile_photo_changed_at'
+		)`,
+	).Scan(&photoCooldownColumnExists); err != nil {
+		t.Fatalf("check profile photo cooldown migration: %v", err)
+	}
+	if !photoCooldownColumnExists {
+		t.Fatal("required column public.users.profile_photo_changed_at is missing; apply migration 000021")
+	}
+}
+
 // newAuthPersistenceTestUUID returns a unique RFC 4122 version 4 UUID.
 func newAuthPersistenceTestUUID(t *testing.T) string {
 	t.Helper()

@@ -144,8 +144,9 @@ func NewAuthModule(
  )
  if err != nil { return nil, fmt.Errorf("initialize registration handler: %w", err) }
 
+ profileRepository := postgres.NewProfileRepository(pool)
  profileHandler, err := authhandler.NewProfileHandler(
-  postgres.NewProfileRepository(pool),
+  profileRepository,
   accessTokens,
   logger,
  )
