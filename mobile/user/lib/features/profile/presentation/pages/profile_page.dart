@@ -389,7 +389,7 @@ class _ProfileStatisticCard extends StatelessWidget {
   }
 }
 
-class _EmptyPostHistorclass _EmptyPostHistory extends StatelessWidget {
+class _EmptyPostHistory extends StatelessWidget {
   const _EmptyPostHistory({required this.onCreatePostTap});
 
   final VoidCallback? onCreatePostTap;
