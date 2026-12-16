@@ -58,11 +58,18 @@ class ProfileIdentityHeader extends StatelessWidget {
         Expanded(
           child: Container(
             key: const ValueKey('profile-identity-outer-border'),
-            padding: const EdgeInsets.all(FixbackSizes.space3),
+            padding: EdgeInsets.all(
+              isOwner ? FixbackSizes.space3 : FixbackSizes.space2,
+            ),
             decoration: BoxDecoration(
               color: outerSurface,
               borderRadius: BorderRadius.circular(FixbackSizes.radiusLarge),
-              border: Border.all(color: colors.borderSubtle, width: 1),
+              border: Border.all(
+                color: colors.borderSubtle.withValues(
+                  alpha: isOwner ? 1 : 0.72,
+                ),
+                width: isOwner ? 1 : 0.8,
+              ),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -102,9 +109,13 @@ class ProfileIdentityHeader extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(height: FixbackSizes.space2),
+                      SizedBox(
+                        height: isOwner
+                            ? FixbackSizes.space2
+                            : FixbackSizes.space1,
+                      ),
                       Container(
-                        height: 34,
+                        height: isOwner ? 34 : 30,
                         padding: const EdgeInsets.symmetric(
                           horizontal: FixbackSizes.space2,
                         ),
@@ -146,7 +157,11 @@ class ProfileIdentityHeader extends StatelessWidget {
                     ],
                   ),
                 ),
-                const SizedBox(width: FixbackSizes.space2),
+                SizedBox(
+                  width: isOwner
+                      ? FixbackSizes.space2
+                      : FixbackSizes.space1,
+                ),
                 ProfileLevelPanel(
                   level: _resolvedLevel,
                   compact: !isOwner,
@@ -270,31 +285,29 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
       level,
       theme.brightness,
     );
-    final levelBorder = FixbackLevelBadgeTokens.borderColor(
-      level,
-      theme.brightness,
-    );
     final foreground = FixbackLevelBadgeTokens.foregroundColor(
       theme.brightness,
     );
     final colors = FixbackColors.of(context);
-    final panelSurface = Color.lerp(
-      theme.colorScheme.surface,
-      levelFill,
-      theme.brightness == Brightness.dark ? 0.18 : 0.12,
-    )!;
+    // The Level tier is carried by the panel fill, not a vivid outline.
+    final panelSurface = levelFill;
 
     return Container(
       key: const ValueKey('profile-level-inner-border'),
-      width: widget.compact ? 76 : 118,
-      padding: const EdgeInsets.symmetric(
-        horizontal: FixbackSizes.space2,
-        vertical: FixbackSizes.space2,
+      width: widget.compact ? 64 : 104,
+      padding: EdgeInsets.symmetric(
+        horizontal: widget.compact
+            ? FixbackSizes.space1
+            : FixbackSizes.space2,
+        vertical: FixbackSizes.space1,
       ),
       decoration: BoxDecoration(
         color: panelSurface,
         borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
-        border: Border.all(color: levelBorder, width: 1.15),
+        border: Border.all(
+          color: colors.borderSubtle.withValues(alpha: 0.72),
+          width: 0.8,
+        ),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -305,9 +318,9 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
             textAlign: TextAlign.center,
             style: theme.textTheme.labelSmall?.copyWith(
               color: foreground.withValues(alpha: 0.78),
-              fontSize: 9,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.7,
+              fontSize: widget.compact ? 8 : 8.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.55,
             ),
           ),
           const SizedBox(height: 1),
@@ -317,14 +330,14 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
             textAlign: TextAlign.center,
             style: theme.textTheme.headlineSmall?.copyWith(
               color: foreground,
-              fontWeight: FontWeight.w900,
-              fontSize: widget.showProgress ? 25 : 23,
-              height: 1.05,
+              fontWeight: FontWeight.w800,
+              fontSize: widget.showProgress ? 22 : 20,
+              height: 1,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
           if (widget.showProgress) ...[
-            const SizedBox(height: FixbackSizes.space2),
+            const SizedBox(height: FixbackSizes.space1),
             _buildProgressBar(
               context,
               baseColor: Color.lerp(levelFill, foreground, 0.28)!,
@@ -340,8 +353,8 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
                 maxLines: 1,
                 style: theme.textTheme.labelSmall?.copyWith(
                   color: colors.textSecondary,
-                  fontSize: 9,
-                  fontWeight: FontWeight.w700,
+                  fontSize: 8.5,
+                  fontWeight: FontWeight.w600,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
@@ -385,7 +398,7 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
           child: ClipRRect(
             borderRadius: BorderRadius.circular(FixbackSizes.radiusPill),
             child: SizedBox(
-              height: 7,
+              height: 6,
               width: double.infinity,
               child: LayoutBuilder(
                 builder: (context, constraints) {
