@@ -101,6 +101,7 @@ final homeProfilePreviewByUsername = <String, HomeProfilePreviewData>{
     initials: 'RS',
     locationLabel: 'North District · Sector 04',
     levelLabel: 'Level 1',
+    isConnected: true,
     statistics: ProfileStatistics(
       posts: ProfileStatisticSnapshot(totalCount: 7, baselineCount: 6),
       contributions: ProfileStatisticSnapshot(
