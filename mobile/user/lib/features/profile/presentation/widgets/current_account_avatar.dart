@@ -17,6 +17,7 @@ import 'package:user/features/auth/presentation/shared/widgets/auth_floating_not
 import 'package:user/features/auth/presentation/shared/widgets/auth_icon_action_button.dart';
 import 'package:user/features/profile/data/profile_photo_store.dart';
 import 'package:user/features/profile/presentation/models/profile_photo_cooldown.dart';
+import 'package:user/features/profile/presentation/widgets/profile_photo_crop_dialog.dart';
 import 'package:user/features/profile/presentation/widgets/web_profile_camera_dialog.dart';
 
 class CurrentAccountAvatar extends StatefulWidget {
@@ -174,7 +175,14 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
         throw const FormatException('The selected photo is empty.');
       }
 
-      stagedPhoto = await _photoStore.stagePhoto(widget.userID, photoBytes);
+      // Uploaded photos can be positioned and zoomed by the user. Camera
+      // captures use a predictable center crop so every avatar stays 1:1.
+      final adjustedPhoto = source == ImageSource.gallery
+          ? await ProfilePhotoCropDialog.show(context, photoBytes)
+          : await ProfilePhotoCropDialog.cropToSquare(photoBytes);
+      if (!mounted || adjustedPhoto == null) return;
+
+      stagedPhoto = await _photoStore.stagePhoto(widget.userID, adjustedPhoto);
       final confirmed = await _showPhotoConfirmation(stagedPhoto);
       if (!mounted || confirmed != true) return;
 
@@ -262,7 +270,13 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
       }
 
       final photoBytes = await files.first.readAsBytes();
-      stagedPhoto = await _photoStore.stagePhoto(widget.userID, photoBytes);
+      final adjustedPhoto = await ProfilePhotoCropDialog.show(
+        context,
+        photoBytes,
+      );
+      if (!mounted || adjustedPhoto == null) return;
+
+      stagedPhoto = await _photoStore.stagePhoto(widget.userID, adjustedPhoto);
       if (!mounted) return;
 
       final confirmed = await _showPhotoConfirmation(stagedPhoto);
@@ -352,7 +366,6 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
   Future<bool?> _showPhotoConfirmation(Uint8List photo) {
     return showAuthAnchoredDialog<bool>(
       context: context,
-      cardAnchorKey: _avatarAnchorKey,
       builder: (dialogContext) {
         final colors = FixbackColors.of(dialogContext);
         final theme = Theme.of(dialogContext);
@@ -373,9 +386,8 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
           ),
           extra: ClipRRect(
             borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
-            child: SizedBox(
-              width: double.infinity,
-              height: 188,
+            child: AspectRatio(
+              aspectRatio: 1,
               child: Image.memory(
                 photo,
                 fit: BoxFit.cover,
@@ -390,34 +402,19 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
               ),
             ),
           ),
-          actions: Row(
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height: 44,
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.of(dialogContext).pop(false),
-                    child: const Text('CANCEL'),
-                  ),
+          actions: SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(
+                'SAVE PHOTO',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: theme.colorScheme.onPrimary,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(width: FixbackSizes.space2),
-              Expanded(
-                child: SizedBox(
-                  height: 44,
-                  child: FilledButton(
-                    onPressed: () => Navigator.of(dialogContext).pop(true),
-                    child: Text(
-                      'SAVE PHOTO',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: theme.colorScheme.onPrimary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         );
       },
@@ -430,7 +427,6 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
 
     await showAuthAnchoredDialog<void>(
       context: context,
-      cardAnchorKey: _avatarAnchorKey,
       builder: (dialogContext) {
         final localDeadline = deadline?.toLocal();
         final dateText = localDeadline == null
@@ -444,8 +440,8 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
           iconBackground: colors.warningContainer,
           title: 'Profile Photo On Cooldown',
           description:
-              'You can change your profile photo once every 14 days. '
-              'Your next available change is $dateText',
+              'You can change your profile photo every 14 days. '
+              'Next available: $dateText',
           headerAction: AuthIconActionButton(
             icon: Icons.close_rounded,
             tooltip: 'Close cooldown information',
@@ -455,14 +451,6 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
           extra: deadline == null
               ? const SizedBox.shrink()
               : ProfilePhotoCooldownCountdown(cooldown: cooldown),
-          actions: SizedBox(
-            width: double.infinity,
-            height: 44,
-            child: FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('GOT IT'),
-            ),
-          ),
         );
       },
     );
@@ -709,7 +697,7 @@ class _ProfilePhotoCooldownCountdownState
   Timer? _timer;
   late Stopwatch _elapsedSinceSync;
 
-  int _remainingMinutes = 0;
+  int _remainingHours = 0;
 
   @override
   void initState() {
@@ -737,18 +725,19 @@ class _ProfilePhotoCooldownCountdownState
   void _updateRemaining() {
     final deadline = widget.cooldown.nextAvailableAt;
     if (deadline == null) {
-      _remainingMinutes = 0;
+      _remainingHours = 0;
       return;
     }
 
-    // Continue from the server's timestamp instead of trusting the device's
-    // wall-clock date. Local time is used only to measure elapsed duration.
+    // Continue from the server timestamp rather than trusting the device
+    // wall clock. Round up so zero is never shown before the server deadline.
     final elapsed = _elapsedSinceSync.elapsed;
     final estimatedServerNow = widget.cooldown.serverNow.add(elapsed);
     final remaining = deadline.difference(estimatedServerNow);
-    _remainingMinutes = remaining <= Duration.zero
+    _remainingHours = remaining <= Duration.zero
         ? 0
-        : (remaining.inSeconds / 60).ceil();
+        : (remaining.inSeconds + Duration.secondsPerHour - 1) ~/
+              Duration.secondsPerHour;
   }
 
   @override
@@ -763,7 +752,7 @@ class _ProfilePhotoCooldownCountdownState
     final colors = FixbackColors.of(context);
     final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
-    if (_remainingMinutes <= 0) {
+    if (_remainingHours <= 0) {
       return Text(
         'Available now',
         style: theme.textTheme.labelLarge?.copyWith(
@@ -773,9 +762,9 @@ class _ProfilePhotoCooldownCountdownState
       );
     }
 
-    final days = _remainingMinutes ~/ (24 * 60);
-    final hours = (_remainingMinutes % (24 * 60)) ~/ 60;
-    final minutes = _remainingMinutes % 60;
+    final days = _remainingHours ~/ 24;
+    final hours = _remainingHours % 24;
+    final display = '${days.toString().padLeft(2, '0')}:${hours.toString().padLeft(2, '0')}';
 
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -786,45 +775,22 @@ class _ProfilePhotoCooldownCountdownState
         color: colors.warningContainer,
         borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
-            'TIME REMAINING',
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: colors.warning,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.35,
+            'Remaining',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: colors.textSecondary,
+              fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: FixbackSizes.space2),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _RollingTimeUnit(
-                value: days,
-                suffix: 'd',
-                duration: disableAnimations
-                    ? Duration.zero
-                    : const Duration(milliseconds: 180),
-              ),
-              const SizedBox(width: FixbackSizes.space3),
-              _RollingTimeUnit(
-                value: hours,
-                suffix: 'h',
-                duration: disableAnimations
-                    ? Duration.zero
-                    : const Duration(milliseconds: 180),
-              ),
-              const SizedBox(width: FixbackSizes.space3),
-              _RollingTimeUnit(
-                value: minutes,
-                suffix: 'm',
-                duration: disableAnimations
-                    ? Duration.zero
-                    : const Duration(milliseconds: 180),
-              ),
-            ],
+          _RollingTimeValue(
+            value: display,
+            color: colors.warning,
+            duration: disableAnimations
+                ? Duration.zero
+                : const Duration(milliseconds: 180),
           ),
         ],
       ),
@@ -832,54 +798,47 @@ class _ProfilePhotoCooldownCountdownState
   }
 }
 
-class _RollingTimeUnit extends StatelessWidget {
-  const _RollingTimeUnit({
+class _RollingTimeValue extends StatelessWidget {
+  const _RollingTimeValue({
     required this.value,
-    required this.suffix,
+    required this.color,
     required this.duration,
   });
 
-  final int value;
-  final String suffix;
+  final String value;
+  final Color color;
   final Duration duration;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final textStyle = theme.textTheme.titleMedium?.copyWith(
+      color: color,
       fontWeight: FontWeight.w800,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
-    final display = value.toString().padLeft(2, '0');
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AnimatedSwitcher(
-          duration: duration,
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, animation) => ClipRect(
-            child: FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0, 0.5),
-                  end: Offset.zero,
-                ).animate(animation),
-                child: child,
-              ),
-            ),
-          ),
-          child: Text(
-            display,
-            key: ValueKey(display),
-            style: textStyle,
+    return AnimatedSwitcher(
+      duration: duration,
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, animation) => ClipRect(
+        child: FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.5),
+              end: Offset.zero,
+            ).animate(animation),
+            child: child,
           ),
         ),
-        const SizedBox(width: 3),
-        Text(suffix, style: theme.textTheme.labelMedium),
-      ],
+      ),
+      child: Text(
+        value,
+        key: ValueKey(value),
+        style: textStyle,
+      ),
     );
   }
 }

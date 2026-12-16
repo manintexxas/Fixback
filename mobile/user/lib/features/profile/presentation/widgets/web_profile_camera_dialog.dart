@@ -228,48 +228,44 @@ class _WebProfileCameraDialogState extends State<WebProfileCameraDialog>
                                 )
                               : controller != null &&
                                       controller.value.isInitialized
-                                  ? CameraPreview(controller)
+                                  ? Center(
+                                      child: AspectRatio(
+                                        aspectRatio: 1,
+                                        child: CameraPreview(controller),
+                                      ),
+                                    )
                                   : const SizedBox.shrink(),
                     ),
                   ),
                 ),
               ),
               const SizedBox(height: FixbackSizes.space3),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('CANCEL'),
-                    ),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: FilledButton.icon(
+                  onPressed: _isInitializing
+                      ? null
+                      : _errorMessage != null
+                          ? _initializeCamera
+                          : _isCapturing
+                              ? null
+                              : _capturePhoto,
+                  icon: _isCapturing
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
+                          _errorMessage == null
+                              ? Icons.camera_alt_outlined
+                              : Icons.refresh_rounded,
+                        ),
+                  label: Text(
+                    _errorMessage == null ? 'CAPTURE' : 'RETRY',
                   ),
-                  const SizedBox(width: FixbackSizes.space2),
-                  Expanded(
-                    child: FilledButton.icon(
-                      onPressed: _isInitializing
-                          ? null
-                          : _errorMessage != null
-                              ? _initializeCamera
-                              : _isCapturing
-                                  ? null
-                                  : _capturePhoto,
-                      icon: _isCapturing
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Icon(
-                              _errorMessage == null
-                                  ? Icons.camera_alt_outlined
-                                  : Icons.refresh_rounded,
-                            ),
-                      label: Text(
-                        _errorMessage == null ? 'CAPTURE' : 'RETRY',
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ],
           ),

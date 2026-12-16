@@ -79,7 +79,7 @@ class AuthAnchoredDialog extends StatelessWidget {
     required this.iconBackground,
     required this.title,
     required this.description,
-    required this.actions,
+    this.actions,
     this.extra,
     this.headerAction,
     super.key,
@@ -92,7 +92,7 @@ class AuthAnchoredDialog extends StatelessWidget {
   final String title;
   final String description;
 
-  final Widget actions;
+  final Widget? actions;
   final Widget? extra;
   final Widget? headerAction;
 
@@ -163,9 +163,10 @@ class AuthAnchoredDialog extends StatelessWidget {
                   extra!,
                 ],
 
-                const SizedBox(height: FixbackSizes.space5),
-
-                actions,
+                if (actions != null) ...[
+                  const SizedBox(height: FixbackSizes.space5),
+                  actions!,
+                ],
               ],
             ),
           ),
