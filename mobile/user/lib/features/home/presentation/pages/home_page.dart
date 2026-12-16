@@ -327,17 +327,20 @@ class _HomePageState extends State<HomePage>
   }
 
   Widget _buildHistoryPostOverlay() {
-    final hostObject = _explorationHostKey.currentContext?.findRenderObject();
+    final hostContext = _explorationHostKey.currentContext;
+    final hostObject = hostContext?.findRenderObject();
     final overlayObject =
         Overlay.of(context, rootOverlay: true).context.findRenderObject();
 
-    if (hostObject is! RenderBox ||
+    if (hostContext == null ||
+        hostObject is! RenderBox ||
         overlayObject is! RenderBox ||
         !hostObject.hasSize ||
         !overlayObject.hasSize) {
       return const SizedBox.shrink();
     }
 
+    final homeMediaQuery = MediaQuery.of(hostContext);
     final hostOrigin = hostObject.localToGlobal(Offset.zero);
     final overlayOrigin = overlayObject.localToGlobal(Offset.zero);
     final hostOffset = hostOrigin - overlayOrigin;
@@ -348,35 +351,38 @@ class _HomePageState extends State<HomePage>
       reverseCurve: Curves.easeInCubic,
     );
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Positioned(
-          left: hostOffset.dx,
-          top: hostOffset.dy,
-          width: hostSize.width,
-          height: hostSize.height,
-          child: ClipRect(
-            child: FadeTransition(
-              opacity: exitAnimation,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0, 0.018),
-                  end: Offset.zero,
-                ).animate(exitAnimation),
-                child: AnimatedBuilder(
-                  animation: _postTransitionController,
-                  builder: (context, child) => Stack(
-                    fit: StackFit.expand,
-                    clipBehavior: Clip.hardEdge,
-                    children: [_buildPostExpansionLayer(hostSize)],
+    return MediaQuery(
+      data: homeMediaQuery,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned(
+            left: hostOffset.dx,
+            top: hostOffset.dy,
+            width: hostSize.width,
+            height: hostSize.height,
+            child: ClipRect(
+              child: FadeTransition(
+                opacity: exitAnimation,
+                child: SlideTransition(
+                  position: Tween<Offset>(
+                    begin: const Offset(0, 0.018),
+                    end: Offset.zero,
+                  ).animate(exitAnimation),
+                  child: AnimatedBuilder(
+                    animation: _postTransitionController,
+                    builder: (context, child) => Stack(
+                      fit: StackFit.expand,
+                      clipBehavior: Clip.hardEdge,
+                      children: [_buildPostExpansionLayer(hostSize)],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
