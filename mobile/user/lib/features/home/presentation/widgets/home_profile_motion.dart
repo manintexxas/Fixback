@@ -12,6 +12,12 @@ typedef HomeProfileHistoryOpenCallback = void Function(
   Rect? sourceRect,
 );
 
+class HomeProfileSheetController {
+  VoidCallback? _onBack;
+
+  void handleBack() => _onBack?.call();
+}
+
 Future<void> showHomeUserProfileBottomSheet({
   required BuildContext context,
   required HomeProfilePreviewData profile,
@@ -151,6 +157,7 @@ class HomeProfileBottomSheet extends StatefulWidget {
     required this.initiallyExpanded,
     required this.onBack,
     required this.onOpenPost,
+    this.controller,
     super.key,
   });
 
@@ -158,6 +165,7 @@ class HomeProfileBottomSheet extends StatefulWidget {
   final bool initiallyExpanded;
   final VoidCallback onBack;
   final HomeProfileHistoryOpenCallback onOpenPost;
+  final HomeProfileSheetController? controller;
 
   @override
   State<HomeProfileBottomSheet> createState() => _HomeProfileBottomSheetState();
@@ -190,10 +198,28 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
       duration: _contentFadeDuration,
       reverseDuration: _contentFadeDuration,
     );
+    _attachBackController();
+  }
+
+  @override
+  void didUpdateWidget(covariant HomeProfileBottomSheet oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller == widget.controller) return;
+    if (identical(oldWidget.controller?._onBack, _handleBack)) {
+      oldWidget.controller?._onBack = null;
+    }
+    _attachBackController();
+  }
+
+  void _attachBackController() {
+    widget.controller?._onBack = _handleBack;
   }
 
   @override
   void dispose() {
+    if (identical(widget.controller?._onBack, _handleBack)) {
+      widget.controller?._onBack = null;
+    }
     _containerController.dispose();
     _contentController.dispose();
     super.dispose();
