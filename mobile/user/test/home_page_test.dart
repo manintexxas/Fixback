@@ -133,20 +133,18 @@ void main() {
       find.descendant(of: detailScroll, matching: find.byTooltip('Share')),
       findsOneWidget,
     );
-    final commentAction = find.byKey(_postKey('home-post-comment-button'));
-    final shareAction = find.byKey(_postKey('home-post-share-button'));
+    final commentAction = find
+        .byKey(_postKey('home-post-comment-button'))
+        .last;
+    final shareAction = find
+        .byKey(_postKey('home-post-share-button'))
+        .last;
     expect(
-      find.descendant(
-        of: detailScroll,
-        matching: find.text('24'),
-      ),
+      find.descendant(of: commentAction, matching: find.text('24')),
       findsOneWidget,
     );
     expect(
-      find.descendant(
-        of: detailScroll,
-        matching: find.text('6'),
-      ),
+      find.descendant(of: shareAction, matching: find.text('6')),
       findsOneWidget,
     );
 
