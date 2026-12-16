@@ -12,6 +12,8 @@ class HomePreviewPostData {
     required this.title,
     required this.description,
     required this.contributionLevel,
+    required this.contextColor,
+    required this.freshnessAge,
     required this.likeCount,
     required this.postCount,
     required this.locationCount,
@@ -25,7 +27,14 @@ class HomePreviewPostData {
   final String title;
   final String description;
   final String contributionLevel;
+  final Color contextColor;
+  final Duration freshnessAge;
   final int likeCount;
+
+  double get freshnessStrength {
+    final ageFraction = freshnessAge.inMinutes / (12 * 60);
+    return (1 - ageFraction).clamp(0.2, 1.0).toDouble();
+  }
   final int postCount;
   final int locationCount;
 }
@@ -48,7 +57,6 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
   final _commentsKey = GlobalKey();
   final _commentInputKey = GlobalKey();
 
-  bool _isExpanded = false;
   bool _isLiked = false;
   late int _likeCount;
 
@@ -101,29 +109,127 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     });
   }
 
-  void _expandPost({bool focusComments = false}) {
-    if (!_isExpanded) {
-      setState(() => _isExpanded = true);
-    }
+  Future<void> _openPostDetail({bool focusComments = false}) async {
+    _commentFocusNode.unfocus();
 
     if (focusComments) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        final targetContext = _commentInputKey.currentContext;
-        if (!mounted || targetContext == null) return;
-        Scrollable.ensureVisible(
-          targetContext,
-          alignment: 0.2,
-          duration: const Duration(milliseconds: 260),
-          curve: Curves.easeInOut,
-        );
-        _commentFocusNode.requestFocus();
+        if (mounted) _focusCommentInput();
       });
     }
+
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: _buildPostDetailPage,
+      ),
+    );
+
+    if (mounted) _commentFocusNode.unfocus();
   }
 
-  void _closePost() {
-    _commentFocusNode.unfocus();
-    setState(() => _isExpanded = false);
+  void _focusCommentInput() {
+    final targetContext = _commentInputKey.currentContext;
+    if (targetContext == null) return;
+
+    Scrollable.ensureVisible(
+      targetContext,
+      alignment: 0.25,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeInOut,
+    ).then((_) {
+      if (mounted) _commentFocusNode.requestFocus();
+    });
+  }
+
+  Widget _buildPostDetailPage(BuildContext detailContext) {
+    final theme = Theme.of(detailContext);
+    final fixback = FixbackColors.of(detailContext);
+
+    return Scaffold(
+      key: ValueKey<String>(
+        'home-post-detail-screen-${widget.post.username}',
+      ),
+      backgroundColor: theme.colorScheme.surface,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                FixbackSizes.pagePadding,
+                FixbackSizes.space2,
+                FixbackSizes.pagePadding,
+                FixbackSizes.space1,
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: ValueKey<String>(
+                    'home-post-detail-close-${widget.post.username}',
+                  ),
+                  onPressed: () => Navigator.of(detailContext).pop(),
+                  icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                  label: const Text('Close'),
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: FixbackSizes.space2,
+                      vertical: FixbackSizes.space2,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                key: ValueKey<String>(
+                  'home-post-detail-scroll-${widget.post.username}',
+                ),
+                padding: const EdgeInsets.fromLTRB(
+                  FixbackSizes.pagePadding,
+                  FixbackSizes.space2,
+                  FixbackSizes.pagePadding,
+                  FixbackSizes.space8,
+                ),
+                child: _buildPostBody(
+                  detailContext,
+                  theme,
+                  fixback,
+                  isDetail: true,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPostBody(
+    BuildContext context,
+    ThemeData theme,
+    FixbackColors fixback, {
+    required bool isDetail,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildAuthorHeader(context, theme, fixback),
+        const SizedBox(height: FixbackSizes.space3),
+        _buildPhoto(context, theme, fixback, isDetail: isDetail),
+        const SizedBox(height: FixbackSizes.space3),
+        _buildPostCopy(context, theme, fixback),
+        const SizedBox(height: FixbackSizes.space3),
+        Divider(color: fixback.borderSubtle, height: 1),
+        const SizedBox(height: FixbackSizes.space2),
+        _buildActions(isDetail: isDetail),
+        if (isDetail) ...[
+          const SizedBox(height: FixbackSizes.space3),
+          Divider(color: fixback.borderSubtle, height: 1),
+          const SizedBox(height: FixbackSizes.space3),
+          _buildComments(context, theme, fixback),
+        ],
+      ],
+    );
   }
 
   void _addComment(String message) {
@@ -143,11 +249,6 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     });
     _commentFocusNode.unfocus();
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Preview only. This comment has not been saved.'),
-      ),
-    );
   }
 
   void _openCommentsViewer() {
@@ -202,6 +303,14 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
         const SnackBar(content: Text('Unable to open the share sheet.')),
       );
     }
+  }
+
+  void _showConnectFeedback() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Connections are not available yet.'),
+      ),
+    );
   }
 
   void _showAuthorProfile() {
@@ -262,13 +371,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
                               key: const ValueKey('home-profile-connect'),
                               onPressed: () {
                                 Navigator.of(sheetContext).pop();
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Preview only. Connections are not available yet.',
-                                    ),
-                                  ),
-                                );
+                                _showConnectFeedback();
                               },
                               style: OutlinedButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(
@@ -361,76 +464,22 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
 
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 260),
-      curve: Curves.easeInOutCubic,
-      alignment: Alignment.topCenter,
-      child: Container(
-        key: ValueKey<String>('home-post-card-${widget.post.username}'),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(FixbackSizes.cardRadius),
-          border: Border.all(color: fixback.borderSubtle),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(FixbackSizes.cardPadding),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_isExpanded) ...[
-                _buildExpandedHeader(context, theme, fixback),
-                const SizedBox(height: FixbackSizes.space2),
-              ],
-              _buildAuthorHeader(context, theme, fixback),
-              const SizedBox(height: FixbackSizes.space3),
-              _buildPhoto(context, theme, fixback),
-              const SizedBox(height: FixbackSizes.space3),
-              _buildPostCopy(context, theme, fixback),
-              const SizedBox(height: FixbackSizes.space3),
-              Divider(color: fixback.borderSubtle, height: 1),
-              const SizedBox(height: FixbackSizes.space2),
-              _buildActions(),
-              if (_isExpanded) ...[
-                const SizedBox(height: FixbackSizes.space3),
-                Divider(color: fixback.borderSubtle, height: 1),
-                const SizedBox(height: FixbackSizes.space3),
-                _buildComments(context, theme, fixback),
-              ],
-            ],
-          ),
+    return Container(
+      key: ValueKey<String>('home-post-card-${widget.post.username}'),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(FixbackSizes.cardRadius),
+        border: Border.all(color: fixback.borderSubtle),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(FixbackSizes.cardPadding),
+        child: _buildPostBody(
+          context,
+          theme,
+          fixback,
+          isDetail: false,
         ),
       ),
-    );
-  }
-
-  Widget _buildExpandedHeader(
-    BuildContext context,
-    ThemeData theme,
-    FixbackColors fixback,
-  ) {
-    return Row(
-      children: [
-        Text(
-          'POST DETAIL',
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: fixback.textSecondary,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 0.9,
-          ),
-        ),
-        const Spacer(),
-        TextButton(
-          key: ValueKey<String>('home-post-close-button-${widget.post.username}'),
-          onPressed: _closePost,
-          style: TextButton.styleFrom(
-            visualDensity: VisualDensity.compact,
-            padding: const EdgeInsets.symmetric(
-              horizontal: FixbackSizes.space2,
-            ),
-          ),
-          child: const Text('Close'),
-        ),
-      ],
     );
   }
 
@@ -476,7 +525,52 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 1),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          widget.post.username,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: fixback.textSecondary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: FixbackSizes.space1),
+                      Text(
+                        '·',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: fixback.textSecondary,
+                        ),
+                      ),
+                      TextButton(
+                        key: ValueKey<String>(
+                          'home-post-connect-${widget.post.username}',
+                        ),
+                        onPressed: _showConnectFeedback,
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          minimumSize: Size.zero,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: FixbackSizes.space1,
+                            vertical: 0,
+                          ),
+                        ),
+                        child: Text(
+                          'Connect',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 1),
                   Text(
                     '${widget.post.freshnessLabel} · ${widget.post.locationLabel}',
                     maxLines: 1,
@@ -491,7 +585,11 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
           ),
         ),
         const SizedBox(width: FixbackSizes.space2),
-        _ContributionLevelCard(level: widget.post.contributionLevel),
+        _PostContextColorField(
+          postUsername: widget.post.username,
+          color: widget.post.contextColor,
+          freshness: widget.post.freshnessStrength,
+        ),
       ],
     );
   }
@@ -499,93 +597,33 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
   Widget _buildPhoto(
     BuildContext context,
     ThemeData theme,
-    FixbackColors fixback,
-  ) {
+    FixbackColors fixback, {
+    required bool isDetail,
+  }) {
     return ClipRRect(
+      key: ValueKey<String>('home-post-image-${widget.post.username}'),
       borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
       child: AspectRatio(
-        aspectRatio: _isExpanded ? 16 / 9 : 4 / 5,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    theme.colorScheme.primary.withValues(alpha: 0.10),
-                    fixback.surfaceContainer,
-                    theme.colorScheme.primary.withValues(alpha: 0.05),
-                  ],
-                ),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.photo_outlined,
-                    size: 46,
-                    color: fixback.textSecondary.withValues(alpha: 0.75),
-                  ),
-                  const SizedBox(height: FixbackSizes.space2),
-                  Text(
-                    'Sample image preview',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: fixback.textSecondary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
+        aspectRatio: isDetail ? 16 / 9 : 4 / 5,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                theme.colorScheme.primary.withValues(alpha: 0.10),
+                fixback.surfaceContainer,
+                theme.colorScheme.primary.withValues(alpha: 0.05),
+              ],
             ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: Container(
-                height: 68,
-                alignment: Alignment.bottomLeft,
-                padding: const EdgeInsets.fromLTRB(
-                  FixbackSizes.space3,
-                  FixbackSizes.space3,
-                  FixbackSizes.space3,
-                  FixbackSizes.space3,
-                ),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      theme.colorScheme.scrim.withValues(alpha: 0),
-                      theme.colorScheme.scrim.withValues(alpha: 0.88),
-                    ],
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.location_on_outlined,
-                      size: FixbackSizes.iconSmall,
-                      color: theme.colorScheme.onPrimary,
-                    ),
-                    const SizedBox(width: FixbackSizes.space1),
-                    Expanded(
-                      child: Text(
-                        widget.post.locationLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.onPrimary,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+          ),
+          child: Center(
+            child: Icon(
+              Icons.photo_outlined,
+              size: 46,
+              color: fixback.textSecondary.withValues(alpha: 0.75),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -617,7 +655,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     );
   }
 
-  Widget _buildActions() {
+  Widget _buildActions({required bool isDetail}) {
     final likeAction = _LikeIconAction(
       key: ValueKey<String>('home-post-like-button-${widget.post.username}'),
       postUsername: widget.post.username,
@@ -629,7 +667,9 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
       key: ValueKey<String>('home-post-comment-button-${widget.post.username}'),
       tooltip: 'Comment',
       icon: Icons.mode_comment_outlined,
-      onTap: () => _expandPost(focusComments: true),
+      onTap: isDetail
+          ? _focusCommentInput
+          : () => _openPostDetail(focusComments: true),
     );
     final shareAction = _PostIconAction(
       key: ValueKey<String>('home-post-share-button-${widget.post.username}'),
@@ -638,7 +678,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
       onTap: _sharePost,
     );
 
-    if (_isExpanded) {
+    if (isDetail) {
       return Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [likeAction, commentAction, shareAction],
@@ -659,8 +699,10 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
           child: Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
-              key: ValueKey<String>('home-post-expand-button-${widget.post.username}'),
-              onPressed: () => _expandPost(),
+              key: ValueKey<String>(
+                'home-post-expand-button-${widget.post.username}',
+              ),
+              onPressed: () => _openPostDetail(),
               icon: const Icon(Icons.open_in_full_rounded, size: 16),
               label: const Text('Expand'),
               style: TextButton.styleFrom(
@@ -733,13 +775,6 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
               ),
             ),
           ),
-        const SizedBox(height: FixbackSizes.space1),
-        Text(
-          'Preview only. Comments and Likes are not saved.',
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: fixback.textSecondary,
-          ),
-        ),
       ],
     );
   }
@@ -914,6 +949,7 @@ class _CommentComposer extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
+    final radius = BorderRadius.circular(FixbackSizes.radiusLarge);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -944,21 +980,15 @@ class _CommentComposer extends StatelessWidget {
                   vertical: 0,
                 ),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(
-                    FixbackSizes.radiusMedium,
-                  ),
+                  borderRadius: radius,
                   borderSide: BorderSide(color: fixback.borderSubtle),
                 ),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(
-                    FixbackSizes.radiusMedium,
-                  ),
+                  borderRadius: radius,
                   borderSide: BorderSide(color: fixback.borderSubtle),
                 ),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(
-                    FixbackSizes.radiusMedium,
-                  ),
+                  borderRadius: radius,
                   borderSide: BorderSide(
                     color: theme.colorScheme.primary,
                     width: 1.2,
@@ -978,9 +1008,7 @@ class _CommentComposer extends StatelessWidget {
             style: FilledButton.styleFrom(
               padding: EdgeInsets.zero,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(
-                  FixbackSizes.radiusMedium,
-                ),
+                borderRadius: radius,
               ),
             ),
             child: const Text('Send'),
@@ -1057,6 +1085,46 @@ class _CommentCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _PostContextColorField extends StatelessWidget {
+  const _PostContextColorField({
+    required this.postUsername,
+    required this.color,
+    required this.freshness,
+  });
+
+  final String postUsername;
+  final Color color;
+  final double freshness;
+
+  @override
+  Widget build(BuildContext context) {
+    final fixback = FixbackColors.of(context);
+    final visibleColor = Color.lerp(
+      fixback.surfaceContainer,
+      color,
+      freshness,
+    )!;
+
+    return Semantics(
+      label: 'Post context and freshness indicator',
+      child: Container(
+        key: ValueKey<String>(
+          'home-post-context-indicator-${postUsername}',
+        ),
+        width: 52,
+        height: 32,
+        decoration: BoxDecoration(
+          color: visibleColor,
+          borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+          border: Border.all(
+            color: visibleColor.withValues(alpha: 0.34),
+          ),
+        ),
       ),
     );
   }
@@ -1190,11 +1258,6 @@ class _CommentsViewerSheetState extends State<_CommentsViewerSheet> {
     widget.onCommentAdded(comment);
     _commentFocusNode.unfocus();
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Preview only. This comment has not been saved.'),
-      ),
-    );
   }
 
   @override
@@ -1277,15 +1340,6 @@ class _CommentsViewerSheetState extends State<_CommentsViewerSheet> {
             controller: _commentController,
             focusNode: _commentFocusNode,
             onSend: _sendComment,
-          ),
-          const SizedBox(height: FixbackSizes.space1),
-          Center(
-            child: Text(
-              'Preview comments. Changes are not saved.',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: fixback.textSecondary,
-              ),
-            ),
           ),
         ],
       ),
