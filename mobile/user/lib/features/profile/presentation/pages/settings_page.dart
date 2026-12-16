@@ -3,15 +3,39 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/app/shell/widgets/app_menu_header.dart';
 
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends StatefulWidget {
   const SettingsPage({
     required this.onLogoutTap,
-    required this.logoutStatus,
     super.key,
   });
 
-  final VoidCallback onLogoutTap;
-  final ValueListenable<bool> logoutStatus;
+  final Future<bool> Function() onLogoutTap;
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  bool _isLoggingOut = false;
+
+  Future<void> _handleLogoutTap() async {
+    if (_isLoggingOut) return;
+    setState(() => _isLoggingOut = true);
+
+    var didLogout = false;
+    try {
+      didLogout = await widget.onLogoutTap();
+    } catch (_) {
+      didLogout = false;
+    }
+
+    if (!mounted) return;
+    if (didLogout) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    } else {
+      setState(() => _isLoggingOut = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -71,44 +95,38 @@ class SettingsPage extends StatelessWidget {
                     const Spacer(),
                     Divider(color: fixback.borderSubtle, height: 1),
                     const SizedBox(height: FixbackSizes.space4),
-                    ValueListenableBuilder<bool>(
-                      valueListenable: logoutStatus,
-                      builder: (context, isLoggingOut, _) {
-                        return SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton.icon(
-                            key: const ValueKey('settings-logout-button'),
-                            onPressed: isLoggingOut ? null : onLogoutTap,
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size.fromHeight(48),
-                              foregroundColor: theme.colorScheme.error,
-                              side: BorderSide(color: fixback.borderSubtle),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(
-                                  FixbackSizes.radiusMedium,
-                                ),
-                              ),
-                              textStyle: FixbackTypography.labelLargeStyle
-                                  .copyWith(
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.35,
-                                  ),
-                            ),
-                            icon: isLoggingOut
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.logout_outlined),
-                            label: Text(
-                              isLoggingOut ? 'LOGGING OUT' : 'LOG OUT',
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('settings-logout-button'),
+                        onPressed: _isLoggingOut ? null : _handleLogoutTap,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                          foregroundColor: theme.colorScheme.error,
+                          side: BorderSide(color: fixback.borderSubtle),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              FixbackSizes.radiusMedium,
                             ),
                           ),
-                        );
-                      },
+                          textStyle: FixbackTypography.labelLargeStyle.copyWith(
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.35,
+                          ),
+                        ),
+                        icon: _isLoggingOut
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.logout_outlined),
+                        label: Text(
+                          _isLoggingOut ? 'LOGGING OUT' : 'LOG OUT',
+                        ),
+                      ),
                     ),
                   ],
                 ),
