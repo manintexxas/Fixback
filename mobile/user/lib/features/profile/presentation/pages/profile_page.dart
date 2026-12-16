@@ -10,10 +10,10 @@ import 'package:user/features/profile/presentation/widgets/profile_statistics_ro
 class ProfilePage extends StatelessWidget {
   const ProfilePage({
     super.key,
-    this.username = 'username',
+    required this.username,
     this.levelLabel = 'Level —',
     this.locationLabel = 'Unset',
-    this.statistics = const ProfileStatistics.preview(),
+    this.statistics = const ProfileStatistics.unavailable(),
     this.posts = const [],
     this.onSettingsTap,
     this.onCreatePostTap,
