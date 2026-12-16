@@ -8,7 +8,6 @@
       "mode": "auto",
       "program": "${workspaceFolder}/cmd/api",
       "cwd": "${workspaceFolder}",
-      "envFile": "${workspaceFolder}/.env",
       "console": "integratedTerminal"
     },
     {
