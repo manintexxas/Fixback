@@ -173,7 +173,6 @@ class _DockItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final fixback = FixbackColors.of(context);
     final center = destination.isCenterHero;
 
     final background = center

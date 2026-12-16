@@ -858,6 +858,7 @@ class _ForgotAccountLayer2ContentState extends State<ForgotAccountLayer2Content>
     }
 
     _clearCode();
+    final now = DateTime.now();
 
     setState(() {
       _isResending = false;

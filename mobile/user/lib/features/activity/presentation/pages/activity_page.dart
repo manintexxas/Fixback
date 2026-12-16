@@ -310,8 +310,7 @@ class _ActivityPageState extends State<ActivityPage> {
                               children: [
                                 _ActivityNotificationRow(
                                   key: ValueKey(
-                                    'activity-notification-' +
-                                        notification.id,
+                                    'activity-notification-${notification.id}',
                                   ),
                                   notification: notification,
                                   isUnread: notification.isUnread &&
@@ -526,7 +525,7 @@ class _ActivityFilterSelector extends StatelessWidget {
                         child: Material(
                           color: Colors.transparent,
                           child: InkWell(
-                            key: ValueKey('activity-filter-' + filter.name),
+                            key: ValueKey('activity-filter-${filter.name}'),
                             borderRadius: BorderRadius.circular(
                               FixbackSizes.radiusMedium,
                             ),
@@ -770,7 +769,7 @@ class _ActivityNotificationRow extends StatelessWidget {
           width: 88,
           height: 36,
           child: FilledButton(
-            key: ValueKey('activity-accept-' + notification.id),
+            key: ValueKey('activity-accept-${notification.id}'),
             onPressed: processingAction == null ? onAccept : null,
             style: FilledButton.styleFrom(
               minimumSize: const Size(88, 36),
@@ -795,7 +794,7 @@ class _ActivityNotificationRow extends StatelessWidget {
           width: 88,
           height: 36,
           child: OutlinedButton(
-            key: ValueKey('activity-decline-' + notification.id),
+            key: ValueKey('activity-decline-${notification.id}'),
             onPressed: processingAction == null ? onDecline : null,
             style: OutlinedButton.styleFrom(
               minimumSize: const Size(88, 36),
