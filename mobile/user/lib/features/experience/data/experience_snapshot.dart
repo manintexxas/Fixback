@@ -83,12 +83,12 @@ class RecentExperienceReward {
       return 'Baru saja';
     }
     if (difference.inMinutes < 60) {
-      return '${difference.inMinutes} menit lalu';
+      return '${difference.inMinutes} menit yang lalu';
     }
     if (difference.inHours < 24) {
-      return '${difference.inHours} jam lalu';
+      return '${difference.inHours} jam yang lalu';
     }
-    return '${difference.inDays} hari lalu';
+    return '${difference.inDays} hari yang lalu';
   }
 
   String get indicatorLabel =>
