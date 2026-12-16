@@ -151,6 +151,9 @@ type LevelFixtureResult struct {
 	FixtureRunID string `json:"fixture_run_id"`
 	Level int64 `json:"level"`
 	TotalEXP int64 `json:"total_exp"`
+	ProgressEXP int64 `json:"progress_exp"`
+	RequiredEXP int64 `json:"required_exp"`
+	NextLevelTotalEXP int64 `json:"next_level_total_exp"`
 }
 
 type Notification struct {
