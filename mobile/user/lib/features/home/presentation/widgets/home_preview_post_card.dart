@@ -23,7 +23,9 @@ class HomePreviewPostCard extends StatefulWidget {
     this.onExpandPost,
     this.cardContentOpacity = 1,
     super.key,
-  }) : _isDetailRoute = false,
+  }) : focusCommentsOnOpen = false,
+       animateContainerTransform = false,
+       _isDetailRoute = false,
        _animateContainerTransform = false,
        _focusCommentsOnOpen = false;
 
@@ -38,6 +40,7 @@ class HomePreviewPostCard extends StatefulWidget {
   }) : _isDetailRoute = true,
        _animateContainerTransform = animateContainerTransform,
        _focusCommentsOnOpen = focusCommentsOnOpen,
+       cardContentOpacity = 1,
        onExpandPost = null;
 
   final HomePreviewPostData post;
