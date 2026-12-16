@@ -40,6 +40,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    final compactPanel = tester.widget<Container>(
+      find.byKey(const ValueKey('profile-level-inner-border')),
+    );
+    expect(compactPanel.height, 64);
     expect(find.text('LEVEL'), findsOneWidget);
     expect(find.text('25'), findsOneWidget);
     expect(find.byKey(const ValueKey('profile-level-exp-total')), findsNothing);
@@ -93,6 +97,17 @@ void main() {
     final segment = tester.widget<ColoredBox>(progressSegment);
     expect(segment.color, accent);
     expect(tester.getSize(progressSegment).width, greaterThan(0));
+
+    final panelContext = tester.element(
+      find.byKey(const ValueKey('profile-level-inner-border')),
+    );
+    final colors = FixbackColors.of(panelContext);
+    final expectedTrack = Color.lerp(accent, colors.borderSubtle, 0.78)!;
+    final track = tester.widget<ColoredBox>(
+      find.byKey(const ValueKey('profile-level-progress-track')),
+    );
+    expect(track.color, expectedTrack);
+    expect(find.byKey(const ValueKey('profile-level-progress-bar')), findsOneWidget);
     expect(find.text('50000 EXP / 50500'), findsOneWidget);
   });
 
