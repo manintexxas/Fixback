@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/app/shell/widgets/app_menu_header.dart';
+import 'package:user/app/shell/widgets/app_user_avatar.dart';
 
 enum ActivityFilter { all, actions, posts }
 
@@ -184,10 +185,17 @@ class ActivityPage extends StatefulWidget {
 }
 
 class _ActivityPageState extends State<ActivityPage> {
+  final ScrollController _notificationScrollController = ScrollController();
   ActivityFilter _selectedFilter = ActivityFilter.all;
   final Set<String> _readNotificationIds = <String>{};
   final Map<String, String> _processingConnectionActions = <String, String>{};
   final Map<String, String> _connectionDecisions = <String, String>{};
+
+  @override
+  void dispose() {
+    _notificationScrollController.dispose();
+    super.dispose();
+  }
 
   int get _unreadCount => widget.notifications.where((notification) {
     return notification.isUnread &&
@@ -279,8 +287,10 @@ class _ActivityPageState extends State<ActivityPage> {
                 child: entries.isEmpty
                     ? const _EmptyActivityState()
                     : Scrollbar(
+                        controller: _notificationScrollController,
                         child: ListView.builder(
                           key: const ValueKey('activity-notification-list'),
+                          controller: _notificationScrollController,
                           padding: const EdgeInsets.symmetric(
                             vertical: FixbackSizes.space2,
                           ),
@@ -343,7 +353,7 @@ class _ActivityPageState extends State<ActivityPage> {
   Widget _buildHeader(ThemeData theme, FixbackColors fixback) {
     return AppMenuHeader(
       key: const ValueKey('activity-header'),
-      showBottomBorder: false,
+      showBottomBorder: true,
       child: Row(
         children: [
           Text(
@@ -707,8 +717,8 @@ class _ActivityNotificationRow extends StatelessWidget {
       );
     }
 
-    return CircleAvatar(
-      radius: 22,
+    return AppUserAvatar(
+      size: 44,
       backgroundColor: fixback.surfaceContainer,
       foregroundColor: theme.colorScheme.onSurface,
       child: Text(
@@ -754,52 +764,57 @@ class _ActivityNotificationRow extends StatelessWidget {
     FixbackColors fixback,
   ) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(
-          child: SizedBox(
-            height: 48,
-            child: FilledButton(
-              key: ValueKey(
-                'activity-accept-' + notification.id,
+        SizedBox(
+          width: 88,
+          height: 36,
+          child: FilledButton(
+            key: ValueKey('activity-accept-' + notification.id),
+            onPressed: processingAction == null ? onAccept : null,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(88, 36),
+              padding: const EdgeInsets.symmetric(
+                horizontal: FixbackSizes.space2,
               ),
-              onPressed: processingAction == null ? onAccept : null,
-              style: FilledButton.styleFrom(
-                padding: EdgeInsets.zero,
-                shape: RoundedRectangleBorder(borderRadius: radius),
-              ),
-              child: processingAction == 'accept'
-                  ? const SizedBox(
-                      width: 17,
-                      height: 17,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Accept'),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+              shape: RoundedRectangleBorder(borderRadius: radius),
             ),
+            child: processingAction == 'accept'
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('Accept'),
           ),
         ),
         const SizedBox(width: FixbackSizes.space2),
-        Expanded(
-          child: SizedBox(
-            height: 48,
-            child: OutlinedButton(
-              key: ValueKey(
-                'activity-decline-' + notification.id,
+        SizedBox(
+          width: 88,
+          height: 36,
+          child: OutlinedButton(
+            key: ValueKey('activity-decline-' + notification.id),
+            onPressed: processingAction == null ? onDecline : null,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(88, 36),
+              padding: const EdgeInsets.symmetric(
+                horizontal: FixbackSizes.space2,
               ),
-              onPressed: processingAction == null ? onDecline : null,
-              style: OutlinedButton.styleFrom(
-                padding: EdgeInsets.zero,
-                backgroundColor: fixback.surfaceContainer,
-                side: BorderSide(color: fixback.borderSubtle, width: 1.2),
-                shape: RoundedRectangleBorder(borderRadius: radius),
-              ),
-              child: processingAction == 'decline'
-                  ? const SizedBox(
-                      width: 17,
-                      height: 17,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('Decline'),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+              backgroundColor: fixback.surfaceContainer,
+              side: BorderSide(color: fixback.borderSubtle, width: 1.2),
+              shape: RoundedRectangleBorder(borderRadius: radius),
             ),
+            child: processingAction == 'decline'
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('Decline'),
           ),
         ),
       ],

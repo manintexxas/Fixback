@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/app/shell/widgets/app_menu_header.dart';
+import 'package:user/app/shell/widgets/app_user_avatar.dart';
 
 /// Profile tab content displayed inside the existing AppShell.
 ///
@@ -168,8 +169,8 @@ class ProfilePage extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        CircleAvatar(
-          radius: 42,
+        AppUserAvatar(
+          size: 84,
           backgroundColor: fixback.surfaceContainer,
           child: Text(
             initials,

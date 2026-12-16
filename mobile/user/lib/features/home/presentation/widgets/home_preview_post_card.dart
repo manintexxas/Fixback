@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/app/shell/widgets/app_icon_action_button.dart';
+import 'package:user/app/shell/widgets/app_user_avatar.dart';
 import 'package:share_plus/share_plus.dart';
 
 class HomePreviewPostData {
@@ -361,8 +362,8 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    CircleAvatar(
-                      radius: 30,
+                    AppUserAvatar(
+                      size: 60,
                       backgroundColor: fixback.surfaceContainer,
                       child: Text(
                         widget.post.authorInitials,
@@ -511,9 +512,11 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
       children: [
         InkWell(
           onTap: _showAuthorProfile,
-          customBorder: const CircleBorder(),
-          child: CircleAvatar(
-            radius: 23,
+          customBorder: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+          ),
+          child: AppUserAvatar(
+            size: 46,
             backgroundColor: fixback.surfaceContainer,
             child: Text(
               widget.post.authorInitials,
@@ -1070,8 +1073,8 @@ class _CommentCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CircleAvatar(
-            radius: 16,
+          AppUserAvatar(
+            size: 32,
             backgroundColor: fixback.surfaceContainer,
             child: Text(
               comment.initials,

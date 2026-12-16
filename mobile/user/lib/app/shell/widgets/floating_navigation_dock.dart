@@ -75,18 +75,65 @@ class FloatingNavigationDock extends StatelessWidget {
                   ),
                 ],
               ),
-              child: Row(
-                children: [
-                  for (var i = 0; i < _destinations.length; i++)
-                    Expanded(
-                      child: _DockItem(
-                        destination: _destinations[i],
-                        selected: selectedIndex == i,
-                        reduceMotion: reduceMotion,
-                        onTap: () => onDestinationSelected(i),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  const followerWidth = 48.0;
+                  const followerHeight = 44.0;
+                  final segmentWidth =
+                      constraints.maxWidth / _destinations.length;
+
+                  return Stack(
+                    children: [
+                      AnimatedPositioned(
+                        duration: reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 260),
+                        curve: Curves.easeOutCubic,
+                        left: segmentWidth * selectedIndex +
+                            (segmentWidth - followerWidth) / 2,
+                        top: (constraints.maxHeight - followerHeight) / 2,
+                        width: followerWidth,
+                        height: followerHeight,
+                        child: Container(
+                          key: const ValueKey(
+                            'floating-navigation-gliding-follower',
+                          ),
+                          decoration: BoxDecoration(
+                            color: fixback.accentLilac.withValues(alpha: 0.09),
+                            borderRadius: BorderRadius.circular(
+                              FixbackSizes.radiusLarge,
+                            ),
+                            border: Border.all(
+                              color: fixback.accentLilac.withValues(
+                                alpha: 0.14,
+                              ),
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: fixback.shadow.withValues(alpha: 0.14),
+                                blurRadius: 12,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
-                ],
+                      Row(
+                        children: [
+                          for (var i = 0; i < _destinations.length; i++)
+                            Expanded(
+                              child: _DockItem(
+                                destination: _destinations[i],
+                                selected: selectedIndex == i,
+                                reduceMotion: reduceMotion,
+                                onTap: () => onDestinationSelected(i),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
           ),
@@ -133,9 +180,7 @@ class _DockItem extends StatelessWidget {
         ? (selected
             ? theme.colorScheme.primary
             : theme.colorScheme.primaryContainer)
-        : (selected
-            ? fixback.accentLilac.withValues(alpha: 0.16)
-            : Colors.transparent);
+        : Colors.transparent;
     final foreground = center
         ? (selected
             ? theme.colorScheme.onPrimary

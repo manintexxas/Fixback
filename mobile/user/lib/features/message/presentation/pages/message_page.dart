@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/app/shell/widgets/app_menu_header.dart';
+import 'package:user/app/shell/widgets/app_user_avatar.dart';
 
 /// Message inbox content displayed inside the existing AppShell.
 ///
@@ -352,8 +353,8 @@ class _ConversationRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 25,
+              AppUserAvatar(
+                size: 50,
                 backgroundColor: avatarBackground,
                 foregroundColor: avatarForeground,
                 child: conversation.isGroup

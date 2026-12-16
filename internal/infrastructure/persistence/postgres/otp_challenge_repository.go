@@ -549,6 +549,31 @@ FOR UPDATE
 		return false, domainotp.ErrChallengeExpired
 	}
 
+	// Preserve the repository's global lock order:
+	// challenge -> delivery rows -> identity limiter row.
+	deliveryRows, err := tx.Query(ctx, `
+SELECT id
+FROM public.auth_email_otp_deliveries
+WHERE challenge_id = $1::uuid
+ORDER BY id
+FOR UPDATE
+`, challengeID)
+	if err != nil {
+		return false, mapOTPPostgresError(fmt.Errorf("lock OTP deliveries before identity limits: %w", err))
+	}
+	for deliveryRows.Next() {
+		var deliveryID string
+		if scanErr := deliveryRows.Scan(&deliveryID); scanErr != nil {
+			deliveryRows.Close()
+			return false, mapOTPPostgresError(fmt.Errorf("scan locked OTP delivery: %w", scanErr))
+		}
+	}
+	rowsErr := deliveryRows.Err()
+	deliveryRows.Close()
+	if rowsErr != nil {
+		return false, mapOTPPostgresError(fmt.Errorf("iterate locked OTP deliveries: %w", rowsErr))
+	}
+
 	_, err = tx.Exec(ctx, `
 INSERT INTO public.auth_email_otp_limits (purpose, email, updated_at)
 VALUES ($1, $2, $3)
