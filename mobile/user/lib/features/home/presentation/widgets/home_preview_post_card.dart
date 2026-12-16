@@ -620,6 +620,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
   Widget _buildActions() {
     final likeAction = _LikeIconAction(
       key: ValueKey<String>('home-post-like-button-' + widget.post.username),
+      postUsername: widget.post.username,
       isLiked: _isLiked,
       count: _likeCount,
       onTap: _toggleLike,
@@ -836,11 +837,13 @@ class _PostIconAction extends StatelessWidget {
 class _LikeIconAction extends StatelessWidget {
   const _LikeIconAction({
     super.key,
+    required this.postUsername,
     required this.isLiked,
     required this.count,
     required this.onTap,
   });
 
+  final String postUsername;
   final bool isLiked;
   final int count;
   final VoidCallback onTap;
@@ -856,7 +859,7 @@ class _LikeIconAction extends StatelessWidget {
     return Tooltip(
       message: isLiked ? 'Unlike' : 'Like',
       child: InkWell(
-        key: ValueKey<String>('home-post-like-hit-target-' + widget.post.username),
+        key: ValueKey<String>('home-post-like-hit-target-$postUsername'),
         onTap: onTap,
         borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
         child: SizedBox(
