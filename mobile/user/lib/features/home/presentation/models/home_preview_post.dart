@@ -1,6 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
+enum HomePostStatus {
+  cycle,
+  confirmed,
+  fixed,
+  archived,
+}
+
+extension HomePostStatusLabel on HomePostStatus {
+  String get label => switch (this) {
+    HomePostStatus.cycle => 'In progress',
+    HomePostStatus.confirmed => 'Confirmed',
+    HomePostStatus.fixed => 'Fixed',
+    HomePostStatus.archived => 'Archived',
+  };
+}
+
 class HomePreviewPostData {
   const HomePreviewPostData({
     required this.username,
@@ -17,6 +33,8 @@ class HomePreviewPostData {
     required this.postCount,
     required this.locationCount,
     required this.markerIcon,
+    this.categoryLabel = 'Civic issue',
+    this.status = HomePostStatus.cycle,
     this.latitude,
     this.longitude,
   }) : assert((latitude == null) == (longitude == null)),
@@ -37,13 +55,25 @@ class HomePreviewPostData {
   final int postCount;
   final int locationCount;
   final IconData markerIcon;
+  final String categoryLabel;
+  final HomePostStatus status;
   final double? latitude;
   final double? longitude;
 
   bool get hasLocation => latitude != null && longitude != null;
 
+  String get transitionTag =>
+      'home-post-container-$username-${title.hashCode}';
+
   double get freshnessStrength {
     final ageFraction = freshnessAge.inMinutes / (12 * 60);
     return (1 - ageFraction).clamp(0.2, 1.0).toDouble();
+  }
+
+  /// Mirrors the Map marker's bright / normal / dim category saturation.
+  double get freshnessSaturation {
+    if (freshnessAge <= const Duration(hours: 12)) return 1;
+    if (freshnessAge <= const Duration(hours: 24)) return 0.62;
+    return 0.24;
   }
 }
