@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../experience/data/experience_snapshot.dart';
 import '../data/auth_account.dart';
 import '../data/auth_repository.dart';
 import '../data/auth_session.dart';
@@ -36,6 +37,13 @@ class AuthController extends ChangeNotifier {
       throw StateError('A signed-in account is required.');
     }
     return _repository.loadCurrentAccount();
+  }
+
+  Future<ExperienceSnapshot> loadExperienceSnapshot() {
+    if (_status != AuthStatus.signedIn) {
+      throw StateError('A signed-in account is required.');
+    }
+    return _repository.loadExperienceSnapshot();
   }
 
   Future<void> setRememberMePreference(bool value) async {
