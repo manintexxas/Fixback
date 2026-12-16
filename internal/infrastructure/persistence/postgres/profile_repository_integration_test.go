@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	domainprofile "FB/internal/domain/profile"
@@ -101,7 +102,7 @@ WHERE user_id = $1::uuid
 		Posts: domainprofile.StatisticSnapshot{
 			DisplayCount: 120,
 			SeasonActual: 12,
-			SeasonBaseline: floatPointer(10.5),
+			SeasonBaseline: profileIntegrationFloatPointer(10.5),
 		},
 		Contributions: domainprofile.StatisticSnapshot{
 			DisplayCount: 35,
@@ -119,7 +120,7 @@ WHERE user_id = $1::uuid
 			SeasonBaseline: floatPointer(25),
 		},
 	}
-	if profile.Statistics != want {
+	if !reflect.DeepEqual(profile.Statistics, want) {
 		t.Fatalf("statistics = %+v, want %+v", profile.Statistics, want)
 	}
 }
