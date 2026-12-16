@@ -58,6 +58,37 @@ void main() {
     );
   });
 
+  testWidgets('Level 2 at 10 of 30 total EXP fills one third of the bar', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _panel(
+        level: 2,
+        showProgress: true,
+        totalEXP: 10,
+        progressEXP: 0,
+        requiredEXP: 20,
+        nextLevelTotalEXP: 30,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('10 EXP / 30'), findsOneWidget);
+
+    final barFinder = find.byKey(
+      const ValueKey('profile-level-progress-bar'),
+    );
+    final baseSegmentFinder = find.byKey(
+      const ValueKey('profile-level-progress-base-segment'),
+    );
+    expect(barFinder, findsOneWidget);
+    expect(baseSegmentFinder, findsOneWidget);
+
+    final barWidth = tester.getSize(barFinder).width;
+    final filledWidth = tester.getSize(baseSegmentFinder).width;
+    expect(filledWidth / barWidth, closeTo(1 / 3, 0.02));
+  });
+
   testWidgets('Level 100 fixture progress renders a tier-coloured fill', (
     tester,
   ) async {
