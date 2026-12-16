@@ -121,6 +121,54 @@ void main() {
     expect(find.byIcon(Icons.groups_rounded), findsOneWidget);
   });
 
+  testWidgets('Profile keeps cumulative counts visible while NET is hidden', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: FixbackTheme.light,
+        home: const Scaffold(
+          body: ProfilePage(
+            username: 'endruw',
+            statistics: ProfileStatistics(
+              posts: ProfileStatisticSnapshot(
+                displayCount: 120,
+                seasonActual: 15,
+                seasonBaseline: 10,
+              ),
+              contributions: ProfileStatisticSnapshot(
+                displayCount: 80,
+                seasonActual: 8,
+                seasonBaseline: 9,
+              ),
+              connections: ProfileStatisticSnapshot(
+                displayCount: 30,
+                seasonActual: 17,
+                seasonBaseline: 17,
+              ),
+              impact: ProfileStatisticSnapshot(
+                displayCount: 200,
+                seasonActual: 31,
+                seasonBaseline: 25,
+              ),
+              isSeasonComparisonVisible: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('120'), findsOneWidget);
+    expect(find.text('80'), findsOneWidget);
+    expect(find.text('30'), findsOneWidget);
+    expect(find.text('200'), findsOneWidget);
+    expect(find.text('50%'), findsNothing);
+    expect(find.text('11%'), findsNothing);
+    expect(find.text('0%'), findsNothing);
+    expect(find.text('24%'), findsNothing);
+  });
+
   testWidgets('Profile location defaults to Unset', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
