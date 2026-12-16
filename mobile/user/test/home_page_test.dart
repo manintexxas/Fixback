@@ -232,13 +232,13 @@ void main() {
     _setPhoneViewport(tester);
     await _pumpHome(tester);
 
-    final username = find.text('@mayaputri').first;
-    await tester.ensureVisible(username);
-    await tester.tap(username);
+    final displayName = find.text('Maya Putri').first;
+    await tester.ensureVisible(displayName);
+    await tester.tap(displayName);
     await tester.pumpAndSettle();
 
-    expect(find.text('Maya Putri'), findsNothing);
-    expect(find.text('@mayaputri'), findsNWidgets(2));
+    expect(find.text('Maya Putri'), findsOneWidget);
+    expect(find.text('@mayaputri'), findsOneWidget);
     expect(find.text('Connect'), findsOneWidget);
     expect(find.text('Level 1'), findsNWidgets(3));
     expect(find.text('Posts'), findsOneWidget);

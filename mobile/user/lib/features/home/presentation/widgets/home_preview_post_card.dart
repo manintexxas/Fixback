@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 class HomePreviewPostData {
   const HomePreviewPostData({
     required this.username,
+    required this.displayName,
     required this.authorInitials,
     required this.freshnessLabel,
     required this.locationLabel,
@@ -17,6 +18,7 @@ class HomePreviewPostData {
   });
 
   final String username;
+  final String displayName;
   final String authorInitials;
   final String freshnessLabel;
   final String locationLabel;
@@ -467,7 +469,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    widget.post.username,
+                    widget.post.displayName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium?.copyWith(
