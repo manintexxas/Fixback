@@ -5,7 +5,7 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/features/profile/presentation/pages/profile_page.dart';
 
 void main() {
-  testWidgets('Profile shows identity, location and compact trend cards', (
+  testWidgets('Profile fills the statistics area with readable trend cards', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -41,7 +41,7 @@ void main() {
 
     final postsCard = find.byKey(const ValueKey('profile-stat-posts'));
     final contributionsCard = find.byKey(
-      const ValueKey('profile-stat-contrib.'),
+      const ValueKey('profile-stat-contributions'),
     );
     final connectionsCard = find.byKey(
       const ValueKey('profile-stat-connections'),
@@ -54,15 +54,21 @@ void main() {
     expect(impactCard, findsOneWidget);
 
     final postsSize = tester.getSize(postsCard);
-    expect(postsSize.width, lessThan(100));
+    expect(postsSize.width, greaterThan(160));
+    expect(postsSize.width, lessThan(190));
     expect(postsSize.height, 108);
 
     final postsRect = tester.getRect(postsCard);
     final contributionsRect = tester.getRect(contributionsCard);
+    final connectionsRect = tester.getRect(connectionsCard);
+    final impactRect = tester.getRect(impactCard);
+
     expect(
       contributionsRect.left - postsRect.right,
-      FixbackSizes.space2,
+      FixbackSizes.space3,
     );
+    expect(connectionsRect.top - postsRect.bottom, FixbackSizes.space3);
+    expect(impactRect.top - contributionsRect.bottom, FixbackSizes.space3);
 
     expect(find.text('20%'), findsOneWidget);
     expect(find.text('11%'), findsOneWidget);
@@ -88,7 +94,7 @@ void main() {
     expect(find.text('Unset'), findsOneWidget);
   });
 
-  testWidgets('Profile empty composer opens the Home photo source menu', (
+  testWidgets('Profile empty history explains that there are no posts yet', (
     tester,
   ) async {
     var createPostTapCount = 0;
@@ -109,12 +115,16 @@ void main() {
       find.byKey(const ValueKey('profile-empty-post-history')),
       findsOneWidget,
     );
-    expect(find.text('What do you want to share?'), findsOneWidget);
-    expect(find.byKey(const ValueKey('profile-open-home-composer')), findsOneWidget);
-    expect(find.text('Create Post'), findsNothing);
+    expect(find.text('No posts yet'), findsOneWidget);
+    expect(
+      find.text('Your posts will appear here once you share your first update.'),
+      findsOneWidget,
+    );
+    expect(find.text('Share your first post'), findsOneWidget);
+    expect(find.text('What do you want to share?'), findsNothing);
 
     await tester.tap(
-      find.byKey(const ValueKey('profile-open-home-composer')),
+      find.byKey(const ValueKey('profile-create-post-button')),
     );
     await tester.pump();
 
