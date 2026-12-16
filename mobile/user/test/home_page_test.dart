@@ -607,13 +607,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final sheetRect = tester.getRect(
-      find.byKey(const ValueKey('home-profile-sheet-surface')),
+    final dragHandle = find.byKey(
+      const ValueKey('home-profile-drag-handle'),
     );
-    await tester.dragFrom(
-      Offset(sheetRect.center.dx, sheetRect.top + 16),
-      const Offset(0, 180),
-    );
+    expect(dragHandle, findsOneWidget);
+    await tester.drag(dragHandle, const Offset(0, 180));
     await tester.pumpAndSettle();
 
     expect(find.text('See Profile'), findsOneWidget);

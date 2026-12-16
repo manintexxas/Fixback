@@ -331,6 +331,7 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
                       }
                     },
                     child: SizedBox(
+                      key: const ValueKey('home-profile-drag-handle'),
                       height: 28,
                       child: Center(
                         child: Container(
