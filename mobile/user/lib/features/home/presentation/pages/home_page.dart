@@ -440,7 +440,11 @@ class _HomePageState extends State<HomePage>
   }
 
   Future<void> _closeProfile() async {
-    if (_isProfileClosing || _activeProfile == null) return;
+    if (_isProfileClosing ||
+        _isHistoryPostTransitioning ||
+        _activeProfile == null) {
+      return;
+    }
     _isProfileClosing = true;
     try {
       await _profileTransitionController.reverse();
@@ -528,6 +532,7 @@ class _HomePageState extends State<HomePage>
     ]);
     if (!mounted) return;
 
+    _removeHistoryPostOverlay();
     setState(() {
       _activePost = originPost;
       _postSourceRect = null;
