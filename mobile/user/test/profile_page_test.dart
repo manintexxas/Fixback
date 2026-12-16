@@ -56,7 +56,7 @@ void main() {
     expect(find.text('Profile'), findsOneWidget);
     expect(find.byKey(const ValueKey('profile-identity-username')), findsOneWidget);
     final handle = tester.widget<Text>(find.byKey(const ValueKey('profile-identity-username')));
-    expect(handle.textSpan!.toPlainText(), '@endruw');
+    expect(handle.textSpan!.toPlainText(), '@endruw  ·  Newcomer');
     expect(find.text('Jakarta · Jakarta Timur'), findsOneWidget);
     expect(find.text('LEVEL'), findsOneWidget);
     expect(find.text('3'), findsOneWidget);

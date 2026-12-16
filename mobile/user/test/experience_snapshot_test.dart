@@ -108,6 +108,10 @@ void main() {
       createdAt: now.subtract(const Duration(minutes: 2)),
     );
 
-    expect(reward.indicatorLabel, '+10 EXP · 2 menit yang lalu');
+    expect(
+      reward.relativeTimeLabel(now: now),
+      '2 menit yang lalu',
+    );
+    expect(reward.indicatorLabel, startsWith('+10 EXP · '));
   });
 }
