@@ -5,7 +5,13 @@ import 'package:user/features/home/presentation/data/home_preview_posts.dart';
 import 'package:user/features/maps/presentation/data/map_issue_cluster_previews.dart';
 import 'package:user/features/maps/presentation/models/map_issue_cluster.dart';
 
-MapIssueCluster _clusterWithAge(Duration age) {
+MapIssueCluster _clusterWithAge(
+  Duration age, {
+  int score = 0,
+  List<String> confirmations = const [],
+  List<String> proofs = const [],
+  Duration? fixedAge,
+}) {
   return MapIssueCluster(
     id: 'freshness-test',
     title: 'Freshness test report',
@@ -15,9 +21,12 @@ MapIssueCluster _clusterWithAge(Duration age) {
     latitude: -6.2,
     longitude: 106.8,
     relatedPosts: [homePreviewPosts.first],
-    lifecycle: MapIssueLifecycle.active,
     lastObservedAge: age,
     cycleNumber: 1,
+    resolutionScore: score,
+    confirmationContributors: confirmations,
+    proofContributors: proofs,
+    fixedAge: fixedAge,
   );
 }
 
@@ -48,7 +57,7 @@ void main() {
       );
     });
 
-    test('inactive active-cycle marker archives after five days', () {
+    test('inactive cycle archives after five days', () {
       final cluster = _clusterWithAge(const Duration(days: 5));
 
       expect(cluster.freshness, MapIssueFreshness.dim);
@@ -60,64 +69,159 @@ void main() {
     });
   });
 
-  group('Community resolution confirmation', () {
-    test('first distinct confirmation creates resolution pending', () {
-      final active = mapIssueClusterPreviews.firstWhere(
-        (cluster) => cluster.id == 'streetlight-cycle-1',
+  group('Two-phase repair confirmation', () {
+    test('one unique confirmation adds one point', () {
+      final active = _clusterWithAge(const Duration(hours: 2));
+
+      final updated = active.recordCurrentUserConfirmation(
+        username: 'user-01',
       );
 
-      final updated = active.recordCurrentUserConfirmation();
-
-      expect(updated.lifecycle, MapIssueLifecycle.resolutionPending);
-      expect(updated.resolutionConfirmationCount, 1);
-      expect(updated.hasCurrentUserConfirmed, isTrue);
-      expect(updated.canCurrentUserConfirm, isFalse);
-    });
-
-    test('second distinct confirmation confirms and locks the cycle', () {
-      final pending = mapIssueClusterPreviews.firstWhere(
-        (cluster) => cluster.id == 'walkway-cycle-2',
-      );
-
-      final confirmed = pending.recordCurrentUserConfirmation();
-
-      expect(confirmed.lifecycle, MapIssueLifecycle.communityConfirmed);
-      expect(confirmed.effectiveLifecycle, MapIssueLifecycle.communityConfirmed);
-      expect(confirmed.resolutionConfirmationCount, 2);
-      expect(confirmed.hasCurrentUserConfirmed, isTrue);
-      expect(confirmed.confirmedAge, Duration.zero);
-      expect(confirmed.canCurrentUserConfirm, isFalse);
-    });
-
-    test('confirmed cycle rejects further confirmations', () {
-      final confirmed = mapIssueClusterPreviews.firstWhere(
-        (cluster) => cluster.id == 'pothole-cycle-1',
-      );
-
-      final updated = confirmed.recordCurrentUserConfirmation();
-
-      expect(identical(updated, confirmed), isTrue);
-      expect(updated.resolutionConfirmationCount, 2);
-    });
-
-    test('confirmed cycle archives after 24 hours', () {
-      final confirmed = mapIssueClusterPreviews.firstWhere(
-        (cluster) => cluster.id == 'pothole-cycle-1',
-      );
-      final expired = confirmed.copyWith(
-        confirmedAge: const Duration(hours: 24),
-      );
-
-      expect(expired.effectiveLifecycle, MapIssueLifecycle.archived);
+      expect(updated.resolutionScore, 1);
       expect(
-        expired.effectiveArchiveReason,
-        MapIssueArchiveReason.communityConfirmed,
+        updated.confirmationStage,
+        MapIssueConfirmationStage.initialConfirmation,
       );
-      expect(expired.canCurrentUserConfirm, isFalse);
+      expect(updated.effectiveLifecycle, MapIssueLifecycle.cycle);
+      expect(updated.canCurrentUserConfirm, isTrue);
+    });
+
+    test('same user cannot contribute twice', () {
+      final first = _clusterWithAge(
+        const Duration(hours: 2),
+      ).recordCurrentUserConfirmation(username: 'user-01');
+      final duplicate = first.recordCurrentUserConfirmation(
+        username: 'user-01',
+      );
+
+      expect(identical(duplicate, first), isTrue);
+      expect(duplicate.resolutionScore, 1);
+    });
+
+    test('validated proof adds ten points and starts phase two', () {
+      final active = _clusterWithAge(const Duration(hours: 2));
+
+      final updated = active.recordValidRepairProof(
+        username: 'proof-owner',
+      );
+
+      expect(updated.resolutionScore, 10);
+      expect(updated.hasValidRepairProof, isTrue);
+      expect(
+        updated.confirmationStage,
+        MapIssueConfirmationStage.independentVerification,
+      );
+      expect(updated.effectiveLifecycle, MapIssueLifecycle.confirmed);
+      expect(updated.canCurrentUserUploadProof, isFalse);
+    });
+
+    test('proof contributor cannot also confirm the same cycle', () {
+      final withProof = _clusterWithAge(
+        const Duration(hours: 2),
+      ).recordValidRepairProof(username: 'same-user');
+
+      final duplicate = withProof.recordCurrentUserConfirmation(
+        username: 'same-user',
+      );
+
+      expect(identical(duplicate, withProof), isTrue);
+      expect(duplicate.resolutionScore, 10);
+    });
+
+    test('proof fills only the remaining points in phase one', () {
+      var cluster = _clusterWithAge(const Duration(hours: 2));
+
+      for (var index = 1; index <= 9; index++) {
+        cluster = cluster.recordCurrentUserConfirmation(
+          username: 'phase-one-$index',
+        );
+      }
+
+      final withProof = cluster.recordValidRepairProof(
+        username: 'proof-owner',
+      );
+
+      expect(cluster.resolutionScore, 9);
+      expect(withProof.resolutionScore, 10);
+      expect(
+        withProof.confirmationStage,
+        MapIssueConfirmationStage.independentVerification,
+      );
+      expect(withProof.effectiveLifecycle, MapIssueLifecycle.confirmed);
+    });
+
+    test('confirmation after proof adds one independent point', () {
+      final withProof = _clusterWithAge(
+        const Duration(hours: 2),
+      ).recordValidRepairProof(username: 'proof-owner');
+
+      final verified = withProof.recordCurrentUserConfirmation(
+        username: 'verifier-01',
+      );
+
+      expect(verified.resolutionScore, 11);
+      expect(
+        verified.confirmationStage,
+        MapIssueConfirmationStage.independentVerification,
+      );
+      expect(verified.canCurrentUserConfirm, isTrue);
+    });
+
+    test('twenty unique confirmations reach Fix', () {
+      var cluster = _clusterWithAge(const Duration(hours: 2));
+
+      for (var index = 1; index <= 20; index++) {
+        cluster = cluster.recordCurrentUserConfirmation(
+          username: 'user-$index',
+        );
+      }
+
+      expect(cluster.resolutionScore, 20);
+      expect(
+        cluster.confirmationStage,
+        MapIssueConfirmationStage.completed,
+      );
+      expect(cluster.effectiveLifecycle, MapIssueLifecycle.fixed);
+      expect(cluster.canCurrentUserConfirm, isFalse);
+      expect(cluster.fixedAge, Duration.zero);
+    });
+
+    test('one valid proof and ten unique verifiers reach Fix', () {
+      var cluster = _clusterWithAge(
+        const Duration(hours: 2),
+      ).recordValidRepairProof(username: 'proof-owner');
+
+      for (var index = 1; index <= 10; index++) {
+        cluster = cluster.recordCurrentUserConfirmation(
+          username: 'verifier-$index',
+        );
+      }
+
+      expect(cluster.resolutionScore, 20);
+      expect(cluster.effectiveLifecycle, MapIssueLifecycle.fixed);
+      expect(cluster.confirmationContributors.length, 10);
+      expect(cluster.proofContributors, ['proof-owner']);
+    });
+
+    test('fixed cycle moves to history after 24 hours', () {
+      final fixed = _clusterWithAge(
+        const Duration(hours: 2),
+        score: 20,
+        confirmations: const ['user-01'],
+        proofs: const ['proof-owner'],
+        fixedAge: const Duration(hours: 24),
+      );
+
+      expect(fixed.effectiveLifecycle, MapIssueLifecycle.archived);
+      expect(
+        fixed.effectiveArchiveReason,
+        MapIssueArchiveReason.fixed,
+      );
+      expect(fixed.canCurrentUserConfirm, isFalse);
     });
   });
 
-  test('recurrence uses a new marker and keeps the previous cycle archived', () {
+  test('recurrence creates a new cycle and preserves the previous record', () {
     final current = mapIssueClusterPreviews.firstWhere(
       (cluster) => cluster.id == 'walkway-cycle-2',
     );
@@ -132,6 +236,10 @@ void main() {
     expect(current.longitude, previous.longitude);
     expect(current.isArchived, isFalse);
     expect(previous.isArchived, isTrue);
+    expect(
+      previous.effectiveArchiveReason,
+      MapIssueArchiveReason.fixed,
+    );
   });
 
   test('every preview cluster has post relationships', () {
