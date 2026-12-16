@@ -3,6 +3,8 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/app/shell/widgets/app_menu_header.dart';
 import 'package:user/app/shell/widgets/app_user_avatar.dart';
+import 'package:user/features/experience/data/experience_snapshot.dart';
+import 'package:user/features/experience/presentation/widgets/recent_experience_indicator.dart';
 import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 import 'package:user/features/profile/presentation/models/profile_post.dart';
 import 'package:user/features/profile/presentation/widgets/profile_statistics_row.dart';
@@ -14,6 +16,7 @@ class ProfilePage extends StatelessWidget {
     this.levelLabel = 'Level —',
     this.locationLabel = 'Unset',
     this.statistics = const ProfileStatistics.unavailable(),
+    this.experience,
     this.posts = const [],
     this.onSettingsTap,
     this.onCreatePostTap,
@@ -23,6 +26,7 @@ class ProfilePage extends StatelessWidget {
   final String? levelLabel;
   final String locationLabel;
   final ProfileStatistics statistics;
+  final ExperienceSnapshot? experience;
   final List<ProfilePost> posts;
   final VoidCallback? onSettingsTap;
   final VoidCallback? onCreatePostTap;
@@ -72,7 +76,10 @@ class ProfilePage extends StatelessWidget {
                 _ProfileIdentity(
                   username: username,
                   locationLabel: locationLabel,
-                  levelLabel: levelLabel,
+                  levelLabel: experience == null
+                      ? levelLabel
+                      : 'Level ${experience!.level}',
+                  recentReward: experience?.recentReward,
                 ),
                 const SizedBox(height: FixbackSizes.space5),
                 ProfileStatisticsRow(statistics: statistics),
@@ -123,11 +130,13 @@ class _ProfileIdentity extends StatelessWidget {
     required this.username,
     required this.locationLabel,
     required this.levelLabel,
+    required this.recentReward,
   });
 
   final String username;
   final String locationLabel;
   final String? levelLabel;
+  final RecentExperienceReward? recentReward;
 
   @override
   Widget build(BuildContext context) {
@@ -185,25 +194,34 @@ class _ProfileIdentity extends StatelessWidget {
               ),
               if (levelLabel != null && levelLabel!.trim().isNotEmpty) ...[
                 const SizedBox(height: FixbackSizes.space2),
-                Container(
-                  key: const ValueKey('profile-level-badge'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: FixbackSizes.space3,
-                    vertical: FixbackSizes.space1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(
-                      FixbackSizes.radiusPill,
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: FixbackSizes.space2,
+                  runSpacing: FixbackSizes.space1,
+                  children: [
+                    Container(
+                      key: const ValueKey('profile-level-badge'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: FixbackSizes.space3,
+                        vertical: FixbackSizes.space1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(
+                          FixbackSizes.radiusPill,
+                        ),
+                      ),
+                      child: Text(
+                        levelLabel!,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: theme.colorScheme.onPrimaryContainer,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
-                  ),
-                  child: Text(
-                    levelLabel!,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: theme.colorScheme.onPrimaryContainer,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                    if (recentReward != null)
+                      RecentExperienceIndicator(reward: recentReward!),
+                  ],
                 ),
               ],
             ],
