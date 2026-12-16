@@ -5,7 +5,7 @@ import 'package:user/app/shell/widgets/floating_navigation_dock.dart';
 import 'package:user/app/fixback_app.dart';
 import 'package:user/features/auth/data/recovery_models.dart';
 import 'package:user/features/auth/presentation/flows/forgot_account/layer3/forgot_account_layer3_content.dart';
-import 'package:user/features/profile/presentation/pages/profile_page.dart';
+import 'package:user/features/profile/presentation/pages/settings_page.dart';
 
 void main() {
   testWidgets('login page displays its current approved components', (
@@ -151,7 +151,7 @@ void main() {
     expect(tester.widget<FilledButton>(loginButton).onPressed, isNotNull);
   });
 
-  testWidgets('Profile exposes a visible logout action and prevents duplicate taps', (
+  testWidgets('Settings exposes logout and prevents duplicate taps', (
     tester,
   ) async {
     var logoutTapCount = 0;
@@ -159,22 +159,19 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: FixbackTheme.light,
-        home: Scaffold(
-          body: ProfilePage(
-            onLogoutTap: () => logoutTapCount++,
-          ),
+        home: SettingsPage(
+          onLogoutTap: () => logoutTapCount++,
         ),
       ),
     );
 
     final logoutButton = find.byKey(
-      const ValueKey('profile-logout-button'),
+      const ValueKey('settings-logout-button'),
     );
     expect(logoutButton, findsOneWidget);
     expect(find.text('LOG OUT'), findsOneWidget);
     expect(tester.widget<OutlinedButton>(logoutButton).onPressed, isNotNull);
 
-    await tester.ensureVisible(logoutButton);
     await tester.tap(logoutButton);
     await tester.pump();
 
@@ -183,11 +180,9 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: FixbackTheme.light,
-        home: Scaffold(
-          body: ProfilePage(
-            onLogoutTap: () => logoutTapCount++,
-            isLoggingOut: true,
-          ),
+        home: SettingsPage(
+          onLogoutTap: () => logoutTapCount++,
+          isLoggingOut: true,
         ),
       ),
     );
