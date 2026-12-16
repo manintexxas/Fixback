@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
 import '../features/auth/application/auth_controller.dart';
@@ -21,6 +24,52 @@ class FixbackApp extends StatefulWidget {
 }
 
 class _FixbackAppState extends State<FixbackApp> {
+  static const String _themePreferenceKey = 'fixback.settings.theme_mode.v1';
+
+  final FlutterSecureStorage _settingsStorage = const FlutterSecureStorage();
+  ThemeMode _themeMode = ThemeMode.system;
+  bool _themePreferenceWasChanged = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_restoreThemeMode());
+  }
+
+  Future<void> _restoreThemeMode() async {
+    try {
+      final storedMode = await _settingsStorage.read(key: _themePreferenceKey);
+      if (!mounted || _themePreferenceWasChanged) return;
+
+      final restoredMode = switch (storedMode) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        _ => null,
+      };
+      if (restoredMode != null) {
+        setState(() => _themeMode = restoredMode);
+      }
+    } catch (_) {
+      // Keep the platform theme when a preference cannot be read.
+    }
+  }
+
+  Future<void> _changeThemeMode(ThemeMode mode) async {
+    final previousMode = _themeMode;
+    _themePreferenceWasChanged = true;
+    setState(() => _themeMode = mode);
+
+    try {
+      await _settingsStorage.write(
+        key: _themePreferenceKey,
+        value: mode == ThemeMode.dark ? 'dark' : 'light',
+      );
+    } catch (_) {
+      if (mounted) setState(() => _themeMode = previousMode);
+      rethrow;
+    }
+  }
+
   @override
   void dispose() {
     widget.authController?.dispose();
@@ -34,12 +83,14 @@ class _FixbackAppState extends State<FixbackApp> {
       debugShowCheckedModeBanner: false,
       theme: FixbackTheme.light,
       darkTheme: FixbackTheme.dark,
-      themeMode: ThemeMode.system,
+      themeMode: _themeMode,
       home: widget.authController == null
           ? const AuthCoordinator()
           : AppEntryPoint(
               controller: widget.authController!,
               profilePhotoApi: widget.profilePhotoApi,
+              themeMode: _themeMode,
+              onThemeModeChanged: _changeThemeMode,
             ),
     );
   }
