@@ -66,7 +66,7 @@ void main() {
 
     expect(
       reward.indicatorLabel,
-      '+10 EXP · 2 menit lalu',
+      '+10 EXP · 2 menit yang lalu',
     );
   });
 }
