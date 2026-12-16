@@ -60,7 +60,11 @@ void main() {
     expect(find.text('Post History'), findsOneWidget);
 
     final header = tester.widget<Container>(
-      find.byKey(const ValueKey('profile-header')),
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Container &&
+            widget.key == const ValueKey('profile-header'),
+      ),
     );
     expect((header.decoration as BoxDecoration).border, isNotNull);
 
