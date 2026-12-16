@@ -632,14 +632,6 @@ class _ProfileMetricCard extends StatelessWidget {
       ProfileStatisticTrend.newActivity => theme.colorScheme.primary,
       ProfileStatisticTrend.unavailable => fixback.textSecondary,
     };
-    final trendIcon = switch (data.snapshot.trend) {
-      ProfileStatisticTrend.up => Icons.trending_up_rounded,
-      ProfileStatisticTrend.down => Icons.trending_down_rounded,
-      ProfileStatisticTrend.neutral => Icons.trending_flat_rounded,
-      ProfileStatisticTrend.newActivity => Icons.fiber_new_rounded,
-      ProfileStatisticTrend.unavailable => Icons.remove_rounded,
-    };
-
     return Container(
       key: ValueKey<String>('home-profile-stat-${data.label.toLowerCase()}'),
       height: 88,
@@ -655,8 +647,8 @@ class _ProfileMetricCard extends StatelessWidget {
           Row(
             children: [
               Container(
-                width: 22,
-                height: 22,
+                width: 18,
+                height: 18,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: data.color.withValues(alpha: 0.14),
@@ -664,16 +656,16 @@ class _ProfileMetricCard extends StatelessWidget {
                 ),
                 child: Icon(data.icon, size: 14, color: data.color),
               ),
-              const Spacer(),
-              Icon(trendIcon, size: 10, color: trendColor),
-              Flexible(
+              const SizedBox(width: FixbackSizes.space1),
+              Expanded(
                 child: Text(
                   data.snapshot.indicatorLabel,
                   maxLines: 1,
-                  overflow: TextOverflow.clip,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: trendColor,
-                    fontSize: 8,
+                    fontSize: 7,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -838,10 +830,15 @@ class _HistoryMetadata extends StatelessWidget {
       children: [
         Icon(icon, size: 14, color: fixback.textSecondary),
         const SizedBox(width: FixbackSizes.space1),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: fixback.textSecondary,
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 210),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: fixback.textSecondary,
+            ),
           ),
         ),
       ],
