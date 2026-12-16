@@ -22,6 +22,8 @@ const _homePreviewPosts = <HomePreviewPostData>[
         'Several paving blocks are loose and the path is difficult to use. '
         'Please take care when passing this area.',
     contributionLevel: 'Level 1',
+    contextColor: Color(0xFFE58A35),
+    freshnessAge: Duration(hours: 2),
     likeCount: 18,
     postCount: 18,
     locationCount: 6,
@@ -37,6 +39,8 @@ const _homePreviewPosts = <HomePreviewPostData>[
         'The streetlight along the pedestrian route is not working after '
         'sunset. The area becomes difficult to see.',
     contributionLevel: 'Level 2',
+    contextColor: Color(0xFFD6AE43),
+    freshnessAge: Duration(hours: 4),
     likeCount: 32,
     postCount: 27,
     locationCount: 11,
@@ -52,6 +56,8 @@ const _homePreviewPosts = <HomePreviewPostData>[
         'Water is collecting near the crossing because the drainage looks '
         'blocked. Pedestrians are moving into the road to pass.',
     contributionLevel: 'Level 1',
+    contextColor: Color(0xFF4B9BAD),
+    freshnessAge: Duration(hours: 6),
     likeCount: 9,
     postCount: 8,
     locationCount: 3,
@@ -318,7 +324,7 @@ class _HomeHeader extends StatelessWidget {
                 onSubmitted: onSearchSubmitted,
                 style: theme.textTheme.bodySmall,
                 decoration: InputDecoration(
-                  hintText: 'Search accounts...',
+                  hintText: 'Search',
                   hintStyle: theme.textTheme.bodySmall?.copyWith(
                     color: fixback.textSecondary,
                   ),
