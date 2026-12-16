@@ -6,11 +6,6 @@ import 'package:user/app/shell/widgets/app_user_avatar.dart';
 import 'package:user/features/home/presentation/models/home_profile_preview.dart';
 import 'package:user/features/profile/presentation/widgets/profile_statistics_row.dart';
 
-typedef HomeProfileHistoryOpenCallback = void Function(
-  HomeProfileHistoryItem item,
-  Rect? sourceRect,
-);
-
 class HomeProfileSheetController {
   VoidCallback? _onBack;
 
@@ -26,7 +21,6 @@ Future<void> showHomeUserProfileBottomSheet({
     HomeProfileModalRoute<void>(
       profile: profile,
       onBack: () => navigator.maybePop(),
-      onOpenPost: (_, __) {},
     ),
   );
 }
@@ -35,7 +29,6 @@ class HomeProfileModalRoute<T> extends PageRouteBuilder<T> {
   HomeProfileModalRoute({
     required HomeProfilePreviewData profile,
     required VoidCallback onBack,
-    required HomeProfileHistoryOpenCallback onOpenPost,
     this.initiallyExpanded = false,
     RouteSettings? settings,
   }) : super(
@@ -51,7 +44,6 @@ class HomeProfileModalRoute<T> extends PageRouteBuilder<T> {
                profile: profile,
                initiallyExpanded: initiallyExpanded,
                onBack: onBack,
-               onOpenPost: onOpenPost,
              ),
          transitionsBuilder: (context, animation, secondaryAnimation, child) {
            final curved = CurvedAnimation(
@@ -101,13 +93,11 @@ class _HomeProfileModalPage extends StatelessWidget {
     required this.profile,
     required this.initiallyExpanded,
     required this.onBack,
-    required this.onOpenPost,
   });
 
   final HomeProfilePreviewData profile;
   final bool initiallyExpanded;
   final VoidCallback onBack;
-  final HomeProfileHistoryOpenCallback onOpenPost;
 
   @override
   Widget build(BuildContext context) {
@@ -140,7 +130,6 @@ class _HomeProfileModalPage extends StatelessWidget {
                   profile: profile,
                   initiallyExpanded: initiallyExpanded,
                   onBack: onBack,
-                  onOpenPost: onOpenPost,
                 ),
               ),
             ),
@@ -156,7 +145,6 @@ class HomeProfileBottomSheet extends StatefulWidget {
     required this.profile,
     required this.initiallyExpanded,
     required this.onBack,
-    required this.onOpenPost,
     this.controller,
     super.key,
   });
@@ -164,7 +152,6 @@ class HomeProfileBottomSheet extends StatefulWidget {
   final HomeProfilePreviewData profile;
   final bool initiallyExpanded;
   final VoidCallback onBack;
-  final HomeProfileHistoryOpenCallback onOpenPost;
   final HomeProfileSheetController? controller;
 
   @override
@@ -253,14 +240,6 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
     );
     if (!mounted) return;
     setState(() => _isTransitioning = false);
-  }
-
-  Future<void> _openHistoryPost(
-    HomeProfileHistoryItem item,
-    Rect? sourceRect,
-  ) async {
-    if (_isTransitioning) return;
-    widget.onOpenPost(item, sourceRect);
   }
 
   void _handleHeaderPointerDown(PointerDownEvent event) {
@@ -493,11 +472,7 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
                         _EmptyProfileHistory()
                       else
                         for (final item in widget.profile.postHistory) ...[
-                          _HomeProfileHistoryPostCard(
-                            item: item,
-                            onTap: (sourceRect) =>
-                                _openHistoryPost(item, sourceRect),
-                          ),
+                          _HomeProfileHistoryPostCard(item: item),
                           const SizedBox(height: FixbackSizes.space2),
                         ],
                     ],
@@ -582,108 +557,79 @@ class _ProfileIdentityStrip extends StatelessWidget {
   }
 }
 
-class _HomeProfileHistoryPostCard extends StatefulWidget {
-  const _HomeProfileHistoryPostCard({
-    required this.item,
-    required this.onTap,
-  });
+class _HomeProfileHistoryPostCard extends StatelessWidget {
+  const _HomeProfileHistoryPostCard({required this.item});
 
   final HomeProfileHistoryItem item;
-  final ValueChanged<Rect?> onTap;
-
-  @override
-  State<_HomeProfileHistoryPostCard> createState() =>
-      _HomeProfileHistoryPostCardState();
-}
-
-class _HomeProfileHistoryPostCardState
-    extends State<_HomeProfileHistoryPostCard> {
-  void _handleTap() {
-    final renderObject = context.findRenderObject();
-    final sourceRect = renderObject is RenderBox && renderObject.hasSize
-        ? renderObject.localToGlobal(Offset.zero) & renderObject.size
-        : null;
-    widget.onTap(sourceRect);
-  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
-    final post = widget.item.profilePost;
+    final post = item.profilePost;
 
-    return ContainerTransformSurface(
-      tag: widget.item.detailPost.transitionTag,
-      expanded: false,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          key: ValueKey<String>(
-            'home-profile-history-${widget.item.detailPost.transitionTag}',
-          ),
-          onTap: _handleTap,
-          borderRadius: BorderRadius.circular(FixbackSizes.cardRadius),
-          child: Padding(
-            padding: const EdgeInsets.all(FixbackSizes.cardPadding),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          post.title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      if (post.statusLabel != null &&
-                          post.statusLabel!.isNotEmpty)
-                        Text(
-                          post.statusLabel!,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: fixback.textSecondary,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                    ],
+    return Container(
+      key: ValueKey<String>('home-profile-history-${post.title}'),
+      padding: const EdgeInsets.all(FixbackSizes.cardPadding),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(FixbackSizes.cardRadius),
+        border: Border.all(color: fixback.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  post.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
-                  if (post.description.isNotEmpty) ...[
-                    const SizedBox(height: FixbackSizes.space1),
-                    Text(
-                      post.description,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: fixback.textSecondary,
-                        height: 1.35,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: FixbackSizes.space2),
-                  Wrap(
-                    spacing: FixbackSizes.space3,
-                    runSpacing: FixbackSizes.space1,
-                    children: [
-                      if (post.locationLabel != null &&
-                          post.locationLabel!.isNotEmpty)
-                        _HistoryMetadata(
-                          icon: Icons.location_on_outlined,
-                          label: post.locationLabel!,
-                        ),
-                      _HistoryMetadata(
-                        icon: Icons.schedule_outlined,
-                        label: post.dateLabel,
-                      ),
-                    ],
-                  ),
-                ],
+                ),
               ),
+              if (post.statusLabel != null && post.statusLabel!.isNotEmpty)
+                Text(
+                  post.statusLabel!,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: fixback.textSecondary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+            ],
           ),
-        ),
+          if (post.description.isNotEmpty) ...[
+            const SizedBox(height: FixbackSizes.space1),
+            Text(
+              post.description,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: fixback.textSecondary,
+                height: 1.35,
+              ),
+            ),
+          ],
+          const SizedBox(height: FixbackSizes.space2),
+          Wrap(
+            spacing: FixbackSizes.space3,
+            runSpacing: FixbackSizes.space1,
+            children: [
+              if (post.locationLabel != null && post.locationLabel!.isNotEmpty)
+                _HistoryMetadata(
+                  icon: Icons.location_on_outlined,
+                  label: post.locationLabel!,
+                ),
+              _HistoryMetadata(
+                icon: Icons.schedule_outlined,
+                label: post.dateLabel,
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
