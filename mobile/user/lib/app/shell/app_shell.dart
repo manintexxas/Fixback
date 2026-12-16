@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/features/auth/data/auth_account.dart';
+import 'package:user/features/experience/data/experience_snapshot.dart';
 import 'package:user/features/activity/presentation/pages/activity_page.dart';
 import 'package:user/features/home/presentation/pages/home_page.dart';
 import 'package:user/features/maps/presentation/pages/maps_page.dart';
@@ -19,11 +20,13 @@ class AppShell extends StatefulWidget {
   const AppShell({
     required this.onLogoutTap,
     required this.loadCurrentAccount,
+    required this.loadExperienceSnapshot,
     super.key,
   });
 
   final Future<bool> Function() onLogoutTap;
   final Future<AuthAccount> Function() loadCurrentAccount;
+  final Future<ExperienceSnapshot> Function() loadExperienceSnapshot;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -37,6 +40,7 @@ class _AppShellState extends State<AppShell> {
   final ValueNotifier<bool> _homePostDetailExpanded =
       ValueNotifier<bool>(false);
   AuthAccount? _currentAccount;
+  ExperienceSnapshot? _experienceSnapshot;
   bool _isLoadingCurrentAccount = true;
 
   bool _hasUnreadActivity = activityPreviewNotifications.any(
@@ -50,6 +54,7 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     unawaited(_loadCurrentAccount());
+    unawaited(_loadExperienceSnapshot());
   }
 
   Future<void> _loadCurrentAccount() async {
@@ -63,6 +68,18 @@ class _AppShellState extends State<AppShell> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _isLoadingCurrentAccount = false);
+    }
+  }
+
+  Future<void> _loadExperienceSnapshot() async {
+    try {
+      final snapshot = await widget.loadExperienceSnapshot();
+      if (!mounted) return;
+      setState(() => _experienceSnapshot = snapshot);
+    } catch (_) {
+      // Profile identity and statistics remain usable when EXP is unavailable.
+      if (!mounted) return;
+      setState(() => _experienceSnapshot = null);
     }
   }
 
@@ -81,6 +98,7 @@ class _AppShellState extends State<AppShell> {
   void _selectTab(int index) {
     if (index == _selectedIndex) return;
     setState(() => _selectedIndex = index);
+    if (index == 4) unawaited(_loadExperienceSnapshot());
   }
 
   void _openSettings() {
@@ -129,6 +147,7 @@ class _AppShellState extends State<AppShell> {
                           : 'Account unavailable'),
                   statistics: _currentAccount?.statistics ??
                       const ProfileStatistics.unavailable(),
+                  experience: _experienceSnapshot,
                   onSettingsTap: _openSettings,
                   onCreatePostTap: _openCreatePost,
                 ),
