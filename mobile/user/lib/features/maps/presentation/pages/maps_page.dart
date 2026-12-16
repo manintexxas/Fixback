@@ -31,7 +31,6 @@ class _MapsPageState extends State<MapsPage> {
   );
 
   final _locationPermissionService = LocationPermissionService();
-  final _searchController = TextEditingController();
 
   late final List<MapIssueCluster> _clusters;
   Stream<UserLocation>? _locations;
@@ -43,32 +42,13 @@ class _MapsPageState extends State<MapsPage> {
   bool get _isLiveGpsActive => _locations != null;
 
   List<MapIssueCluster> get _visibleClusters => _clusters
-      .where((cluster) {
-        final lifecycle = cluster.effectiveLifecycle;
-        return switch (_activeFilter) {
-          MapIssueFilter.all => true,
-          MapIssueFilter.cycle => lifecycle == MapIssueLifecycle.cycle,
-          MapIssueFilter.confirmed =>
-            lifecycle == MapIssueLifecycle.confirmed,
-          MapIssueFilter.fix =>
-            lifecycle == MapIssueLifecycle.fixed ||
-                (lifecycle == MapIssueLifecycle.archived &&
-                    cluster.effectiveArchiveReason ==
-                        MapIssueArchiveReason.fixed),
-        };
-      })
+      .where((cluster) => _activeFilter.includes(cluster))
       .toList(growable: false);
 
   @override
   void initState() {
     super.initState();
     _clusters = List<MapIssueCluster>.of(mapIssueClusterPreviews);
-  }
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
   }
 
   Future<void> _toggleLiveGps() async {
@@ -154,10 +134,9 @@ class _MapsPageState extends State<MapsPage> {
     );
   }
 
-  void _changeMapFilter(MapIssueFilter filter) {
-    if (_activeFilter == filter) return;
+  void _advanceMapFilter() {
     setState(() {
-      _activeFilter = filter;
+      _activeFilter = _activeFilter.next;
       _selectedCluster = null;
     });
   }
@@ -213,7 +192,7 @@ class _MapsPageState extends State<MapsPage> {
         theme.brightness == Brightness.dark ? _darkStyleUrl : _lightStyleUrl;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     final attributionBottom =
-        (_selectedCluster == null ? 104.0 : 350.0) + bottomInset;
+        (_selectedCluster == null ? 104.0 : 270.0) + bottomInset;
 
     return ColoredBox(
       color: fixback.canvas,
@@ -281,22 +260,34 @@ class _MapsPageState extends State<MapsPage> {
                     borderRadius: BorderRadius.circular(
                       FixbackSizes.radiusLarge,
                     ),
-                    child: SizedBox(
-                      height: 48,
-                      child: TextField(
-                        controller: _searchController,
-                        readOnly: true,
-                        onTap: _showSearchUnavailable,
-                        decoration: const InputDecoration(
-                          hintText: 'Search',
-                          prefixIcon: Icon(Icons.search_rounded),
-                          prefixIconConstraints: BoxConstraints(
-                            minWidth: 44,
-                            minHeight: 48,
+                    child: InkWell(
+                      key: const ValueKey('maps-place-search'),
+                      onTap: _showSearchUnavailable,
+                      borderRadius: BorderRadius.circular(
+                        FixbackSizes.radiusLarge,
+                      ),
+                      child: SizedBox(
+                        height: 48,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: FixbackSizes.space3,
                           ),
-                          border: InputBorder.none,
-                          isDense: true,
-                          contentPadding: EdgeInsets.zero,
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.search_rounded,
+                                size: FixbackSizes.iconMedium,
+                                color: fixback.textSecondary,
+                              ),
+                              const SizedBox(width: FixbackSizes.space2),
+                              Text(
+                                'Search',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: fixback.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -305,7 +296,7 @@ class _MapsPageState extends State<MapsPage> {
                 const SizedBox(width: FixbackSizes.space2),
                 _MapLayersButton(
                   selectedFilter: _activeFilter,
-                  onSelected: _changeMapFilter,
+                  onPressed: _advanceMapFilter,
                 ),
                 const SizedBox(width: FixbackSizes.space2),
                 Column(
@@ -381,72 +372,55 @@ class _MapsPageState extends State<MapsPage> {
 class _MapLayersButton extends StatelessWidget {
   const _MapLayersButton({
     required this.selectedFilter,
-    required this.onSelected,
+    required this.onPressed,
   });
 
   final MapIssueFilter selectedFilter;
-  final ValueChanged<MapIssueFilter> onSelected;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
+    final color = switch (selectedFilter) {
+      MapIssueFilter.all => theme.colorScheme.onSurfaceVariant,
+      MapIssueFilter.cycle => theme.colorScheme.primary,
+      MapIssueFilter.confirmed => const Color(0xFFD39A3A),
+      MapIssueFilter.fix => fixback.success,
+      MapIssueFilter.archive => fixback.textSecondary,
+    };
+    final label = switch (selectedFilter) {
+      MapIssueFilter.all => 'All',
+      MapIssueFilter.cycle => 'Cycle',
+      MapIssueFilter.confirmed => 'Confirmed',
+      MapIssueFilter.fix => 'Fix',
+      MapIssueFilter.archive => 'Archive',
+    };
     final radius = BorderRadius.circular(FixbackSizes.radiusLarge);
 
-    return PopupMenuButton<MapIssueFilter>(
-      tooltip: 'Map layers',
-      initialValue: selectedFilter,
-      position: PopupMenuPosition.under,
-      onSelected: onSelected,
-      itemBuilder: (context) => [
-        for (final filter in MapIssueFilter.values)
-          PopupMenuItem<MapIssueFilter>(
-            value: filter,
-            height: 44,
-            child: Row(
-              children: [
-                Icon(
-                  switch (filter) {
-                    MapIssueFilter.all => Icons.layers_outlined,
-                    MapIssueFilter.cycle => Icons.loop_rounded,
-                    MapIssueFilter.confirmed => Icons.verified_outlined,
-                    MapIssueFilter.fix => Icons.check_circle_outline_rounded,
-                  },
-                  size: FixbackSizes.iconMedium,
-                ),
-                const SizedBox(width: FixbackSizes.space3),
-                Expanded(
-                  child: Text(
-                    switch (filter) {
-                      MapIssueFilter.all => 'All',
-                      MapIssueFilter.cycle => 'Cycle',
-                      MapIssueFilter.confirmed => 'Confirmed',
-                      MapIssueFilter.fix => 'Fix',
-                    },
-                  ),
-                ),
-                if (filter == selectedFilter)
-                  Icon(
-                    Icons.check_rounded,
-                    size: FixbackSizes.iconSmall,
-                    color: theme.colorScheme.primary,
-                  ),
-              ],
-            ),
-          ),
-      ],
+    return Tooltip(
+      message: '$label · tap to change filter',
       child: Material(
-        color: theme.colorScheme.surface,
+        color: selectedFilter == MapIssueFilter.all
+            ? theme.colorScheme.surface
+            : selectedFilter == MapIssueFilter.archive
+                ? fixback.surfaceContainer
+                : color.withValues(alpha: 0.12),
         elevation: 2,
         shadowColor: fixback.shadow.withValues(alpha: 0.18),
         borderRadius: radius,
-        child: SizedBox(
-          width: FixbackSizes.minimumTouchTarget,
-          height: FixbackSizes.minimumTouchTarget,
-          child: Icon(
-            Icons.layers_outlined,
-            size: FixbackSizes.iconLarge,
-            color: theme.colorScheme.onSurfaceVariant,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: radius,
+          child: SizedBox(
+            key: const ValueKey('maps-layer-cycle-filter'),
+            width: FixbackSizes.minimumTouchTarget,
+            height: FixbackSizes.minimumTouchTarget,
+            child: Icon(
+              Icons.layers_outlined,
+              size: FixbackSizes.iconLarge,
+              color: color,
+            ),
           ),
         ),
       ),
@@ -779,32 +753,38 @@ class _IssueClusterSheet extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: FixbackSizes.space3),
-              _IssueProgressIndicator(cluster: cluster),
+              if (cluster.isArchived)
+                _ArchivedIssueStatus(cluster: cluster)
+              else
+                _IssueProgressIndicator(cluster: cluster),
               const SizedBox(height: FixbackSizes.space2),
               Row(
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  _IssueActionButton(
-                    icon: Icons.check_rounded,
-                    tooltip: 'Confirm · +1',
-                    enabled: cluster.canCurrentUserConfirm,
-                    onPressed: onConfirm,
-                  ),
-                  const SizedBox(width: FixbackSizes.space3),
-                  _IssueActionButton(
-                    icon: Icons.add_a_photo_outlined,
-                    tooltip: 'Upload repair proof · +10 when validated',
-                    enabled: cluster.canCurrentUserUploadProof,
-                    onPressed: onUploadProof,
-                  ),
-                  const SizedBox(width: FixbackSizes.space3),
-                  _RelatedPostsCountButton(
-                    count: cluster.relatedPosts.length,
-                    onPressed: onOpenRelatedPosts,
+                  if (!cluster.isArchived &&
+                      cluster.effectiveLifecycle != MapIssueLifecycle.fixed) ...[
+                    _IssueActionButton(
+                      icon: Icons.check_rounded,
+                      tooltip: 'Confirm · +1',
+                      enabled: cluster.canCurrentUserConfirm,
+                      onPressed: onConfirm,
+                    ),
+                    const SizedBox(width: FixbackSizes.space2),
+                    _IssueActionButton(
+                      icon: Icons.add_a_photo_outlined,
+                      tooltip: 'Repair proof · +10 when validated',
+                      enabled: cluster.canCurrentUserUploadProof,
+                      onPressed: onUploadProof,
+                    ),
+                    const SizedBox(width: FixbackSizes.space2),
+                  ],
+                  Expanded(
+                    child: _RelatedPostsCountButton(
+                      count: cluster.relatedPosts.length,
+                      onPressed: onOpenRelatedPosts,
+                    ),
                   ),
                 ],
               ),
-
             ],
           ),
         ),
@@ -856,26 +836,26 @@ class _RelatedPostsCountButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
+    final radius = BorderRadius.circular(FixbackSizes.radiusMedium);
 
     return Tooltip(
       message: 'See related posts',
       child: Material(
         color: fixback.surfaceContainer,
-        borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+        borderRadius: radius,
         child: InkWell(
           onTap: onPressed,
-          borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+          borderRadius: radius,
           child: Container(
             height: 44,
             padding: const EdgeInsets.symmetric(
               horizontal: FixbackSizes.space3,
             ),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+              borderRadius: radius,
               border: Border.all(color: fixback.borderSubtle),
             ),
             child: Row(
-              mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
                   Icons.article_outlined,
@@ -883,15 +863,90 @@ class _RelatedPostsCountButton extends StatelessWidget {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: FixbackSizes.space2),
-                Text(
-                  count.toString(),
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: FixbackSizes.space2,
+                    vertical: 3,
                   ),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(
+                      FixbackSizes.radiusSmall,
+                    ),
+                  ),
+                  child: Text(
+                    count.toString(),
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: FixbackSizes.space2),
+                Expanded(
+                  child: Text(
+                    'See related posts',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.arrow_forward_rounded,
+                  size: FixbackSizes.iconSmall,
+                  color: fixback.textSecondary,
                 ),
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ArchivedIssueStatus extends StatelessWidget {
+  const _ArchivedIssueStatus({required this.cluster});
+
+  final MapIssueCluster cluster;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fixback = FixbackColors.of(context);
+    final isFixed =
+        cluster.effectiveArchiveReason == MapIssueArchiveReason.fixed;
+    final color = isFixed ? fixback.success : fixback.textSecondary;
+    final label = isFixed ? 'Fixed' : 'Expired';
+    final icon = isFixed
+        ? Icons.check_circle_rounded
+        : Icons.event_busy_outlined;
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: FixbackSizes.space3,
+          vertical: FixbackSizes.space2,
+        ),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: FixbackSizes.iconSmall, color: color),
+            const SizedBox(width: FixbackSizes.space2),
+            Text(
+              label,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: color,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -242,6 +242,34 @@ void main() {
     );
   });
 
+  test('filter button cycles through semantic states', () {
+    expect(MapIssueFilter.all.next, MapIssueFilter.cycle);
+    expect(MapIssueFilter.cycle.next, MapIssueFilter.confirmed);
+    expect(MapIssueFilter.confirmed.next, MapIssueFilter.fix);
+    expect(MapIssueFilter.fix.next, MapIssueFilter.archive);
+    expect(MapIssueFilter.archive.next, MapIssueFilter.all);
+  });
+
+  test('All excludes archived issues while Fix retains fixed history', () {
+    final active = mapIssueClusterPreviews.firstWhere(
+      (cluster) => cluster.id == 'walkway-cycle-2',
+    );
+    final fixedArchive = mapIssueClusterPreviews.firstWhere(
+      (cluster) => cluster.id == 'walkway-cycle-1',
+    );
+    final expiredArchive = mapIssueClusterPreviews.firstWhere(
+      (cluster) => cluster.id == 'streetlight-cycle-0',
+    );
+
+    expect(MapIssueFilter.all.includes(active), isTrue);
+    expect(MapIssueFilter.all.includes(fixedArchive), isFalse);
+    expect(MapIssueFilter.all.includes(expiredArchive), isFalse);
+    expect(MapIssueFilter.fix.includes(fixedArchive), isFalse);
+    expect(MapIssueFilter.fix.includes(expiredArchive), isFalse);
+    expect(MapIssueFilter.archive.includes(fixedArchive), isTrue);
+    expect(MapIssueFilter.archive.includes(expiredArchive), isTrue);
+  });
+
   test('every preview cluster has post relationships', () {
     expect(mapIssueClusterPreviews, isNotEmpty);
     for (final cluster in mapIssueClusterPreviews) {

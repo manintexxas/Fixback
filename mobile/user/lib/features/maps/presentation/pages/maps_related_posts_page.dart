@@ -5,13 +5,26 @@ import 'package:user/app/shell/widgets/app_icon_action_button.dart';
 import 'package:user/app/shell/widgets/app_user_avatar.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
 
-class MapRelatedPostsPage extends StatelessWidget {
+class MapRelatedPostsPage extends StatefulWidget {
   const MapRelatedPostsPage({
     required this.posts,
     super.key,
   });
 
   final List<HomePreviewPostData> posts;
+
+  @override
+  State<MapRelatedPostsPage> createState() => _MapRelatedPostsPageState();
+}
+
+class _MapRelatedPostsPageState extends State<MapRelatedPostsPage> {
+  int? _expandedPostIndex;
+
+  void _togglePreview(int index) {
+    setState(() {
+      _expandedPostIndex = _expandedPostIndex == index ? null : index;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -60,15 +73,17 @@ class MapRelatedPostsPage extends StatelessWidget {
                   FixbackSizes.pagePadding,
                   FixbackSizes.space8,
                 ),
-                itemCount: posts.length,
+                itemCount: widget.posts.length,
                 separatorBuilder: (_, __) =>
                     const SizedBox(height: FixbackSizes.space3),
                 itemBuilder: (context, index) {
                   return MapRelatedPostCard(
                     key: ValueKey<String>(
-                      'maps-related-post-card-${posts[index].username}',
+                      'maps-related-post-card-${widget.posts[index].username}',
                     ),
-                    post: posts[index],
+                    post: widget.posts[index],
+                    isExpanded: _expandedPostIndex == index,
+                    onToggle: () => _togglePreview(index),
                   );
                 },
               ),
@@ -80,28 +95,23 @@ class MapRelatedPostsPage extends StatelessWidget {
   }
 }
 
-/// A compact report card that expands to reveal the report description
-/// and media preview. This intentionally does not reuse the social feed card.
-class MapRelatedPostCard extends StatefulWidget {
+/// Report-focused expand card. Only one post preview may be open at a time.
+class MapRelatedPostCard extends StatelessWidget {
   const MapRelatedPostCard({
     required this.post,
+    required this.isExpanded,
+    required this.onToggle,
     super.key,
   });
 
   final HomePreviewPostData post;
-
-  @override
-  State<MapRelatedPostCard> createState() => _MapRelatedPostCardState();
-}
-
-class _MapRelatedPostCardState extends State<MapRelatedPostCard> {
-  bool _isExpanded = false;
+  final bool isExpanded;
+  final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
-    final post = widget.post;
 
     return Material(
       color: theme.colorScheme.surface,
@@ -109,7 +119,7 @@ class _MapRelatedPostCardState extends State<MapRelatedPostCard> {
       child: InkWell(
         key: ValueKey<String>('maps-related-post-expand-${post.username}'),
         borderRadius: BorderRadius.circular(FixbackSizes.cardRadius),
-        onTap: () => setState(() => _isExpanded = !_isExpanded),
+        onTap: onToggle,
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(FixbackSizes.cardRadius),
@@ -148,7 +158,7 @@ class _MapRelatedPostCardState extends State<MapRelatedPostCard> {
                         const SizedBox(height: FixbackSizes.space1),
                         Text(
                           post.title,
-                          maxLines: _isExpanded ? 3 : 2,
+                          maxLines: isExpanded ? 3 : 2,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w700,
@@ -159,13 +169,25 @@ class _MapRelatedPostCardState extends State<MapRelatedPostCard> {
                     ),
                   ),
                   const SizedBox(width: FixbackSizes.space2),
-                  AnimatedRotation(
-                    turns: _isExpanded ? 0.5 : 0,
-                    duration: const Duration(milliseconds: 180),
-                    child: Icon(
-                      Icons.expand_more_rounded,
-                      color: fixback.textSecondary,
-                    ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isExpanded
+                            ? Icons.expand_less_rounded
+                            : Icons.expand_more_rounded,
+                        color: fixback.textSecondary,
+                      ),
+                      Text(
+                        isExpanded ? 'Hide preview' : 'See preview',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: isExpanded
+                              ? theme.colorScheme.primary
+                              : fixback.textSecondary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -173,7 +195,7 @@ class _MapRelatedPostCardState extends State<MapRelatedPostCard> {
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeInOutCubic,
                 alignment: Alignment.topCenter,
-                child: _isExpanded
+                child: isExpanded
                     ? Padding(
                         padding: const EdgeInsets.only(
                           top: FixbackSizes.space3,
@@ -240,7 +262,7 @@ class _RelatedPostImagePreview extends StatelessWidget {
                 ),
                 const SizedBox(height: FixbackSizes.space1),
                 Text(
-                  'Photo preview unavailable',
+                  'No photo attached to this report',
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: fixback.textSecondary,
                   ),

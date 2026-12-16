@@ -5,7 +5,28 @@ import 'package:user/features/home/presentation/models/home_preview_post.dart';
 enum MapIssueLifecycle { cycle, confirmed, fixed, archived }
 enum MapIssueFreshness { bright, normal, dim }
 enum MapIssueArchiveReason { fixed, inactive }
-enum MapIssueFilter { all, cycle, confirmed, fix }
+enum MapIssueFilter { all, cycle, confirmed, fix, archive }
+
+extension MapIssueFilterBehavior on MapIssueFilter {
+  MapIssueFilter get next => switch (this) {
+        MapIssueFilter.all => MapIssueFilter.cycle,
+        MapIssueFilter.cycle => MapIssueFilter.confirmed,
+        MapIssueFilter.confirmed => MapIssueFilter.fix,
+        MapIssueFilter.fix => MapIssueFilter.archive,
+        MapIssueFilter.archive => MapIssueFilter.all,
+      };
+
+  bool includes(MapIssueCluster cluster) {
+    final lifecycle = cluster.effectiveLifecycle;
+    return switch (this) {
+      MapIssueFilter.all => !cluster.isArchived,
+      MapIssueFilter.cycle => lifecycle == MapIssueLifecycle.cycle,
+      MapIssueFilter.confirmed => lifecycle == MapIssueLifecycle.confirmed,
+      MapIssueFilter.fix => lifecycle == MapIssueLifecycle.fixed,
+      MapIssueFilter.archive => lifecycle == MapIssueLifecycle.archived,
+    };
+  }
+}
 enum MapIssueConfirmationStage {
   initialConfirmation,
   independentVerification,
