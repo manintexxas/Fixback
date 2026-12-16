@@ -128,7 +128,7 @@ class AuthRepository {
       }
       if (error.isRateLimited) {
         return AuthOtpVerificationResult.rateLimited(
-          retryAfter: _retryAfter(error),
+          retryAfter: _otpRetryAfter(error),
         );
       }
       rethrow;
@@ -161,7 +161,7 @@ class AuthRepository {
       }
       if (error.isRateLimited) {
         return AuthOtpResendResult.rateLimited(
-          retryAfter: _retryAfter(error),
+          retryAfter: _otpRetryAfter(error),
         );
       }
       rethrow;
@@ -359,7 +359,7 @@ class AuthRepository {
       }
       if (error.isRateLimited) {
         return AuthOtpVerificationResult.rateLimited(
-          retryAfter: _retryAfter(error),
+          retryAfter: _otpRetryAfter(error),
         );
       }
       rethrow;
@@ -392,7 +392,7 @@ class AuthRepository {
       }
       if (error.isRateLimited) {
         return AuthOtpResendResult.rateLimited(
-          retryAfter: _retryAfter(error),
+          retryAfter: _otpRetryAfter(error),
         );
       }
       rethrow;
@@ -488,6 +488,11 @@ class AuthRepository {
     return remaining > Duration.zero ? remaining : Duration.zero;
   }
 
+  Duration _otpRetryAfter(ApiException error) {
+    final seconds = (error.retryAfterSeconds ?? 60).clamp(1, 86400).toInt();
+    return Duration(seconds: seconds);
+  }
+
   AuthOtpResendResult _readOtpDeliveryState(Map<String, dynamic> data) {
     final rawResendsRemaining = data['resends_remaining'];
     final resendsRemaining = rawResendsRemaining is num
@@ -501,7 +506,23 @@ class AuthRepository {
       deliveryRetryAfter: _readDeliveryRetryAfter(data),
       resendsRemaining: resendsRemaining,
       challengeLocked: data['status'] == 'LOCKED',
+      verificationRetryAfter: _readVerificationRetryAfter(data),
     );
+  }
+
+  Duration _readVerificationRetryAfter(Map<String, dynamic> data) {
+    if (data['status'] != 'LOCKED') return Duration.zero;
+
+    final rawNow = data['server_now'];
+    final rawRetry = data['verification_retry_available_at'];
+    if (rawNow is! String || rawRetry is! String) return Duration.zero;
+
+    final serverNow = DateTime.tryParse(rawNow);
+    final retryAvailableAt = DateTime.tryParse(rawRetry);
+    if (serverNow == null || retryAvailableAt == null) return Duration.zero;
+
+    final remaining = retryAvailableAt.difference(serverNow);
+    return remaining > Duration.zero ? remaining : Duration.zero;
   }
 
   Duration _readResendCooldown(Map<String, dynamic> data) {

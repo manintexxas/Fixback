@@ -119,22 +119,27 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
 
   bool _showCaret = false;
 
-  bool _rateLimitDialogOpen = false;
 
   int _pasteGeneration = 0;
 
   bool get _isBusy => _isVerifying || _isResending;
 
   bool get _canVerify {
-    return _codeController.text.length == 6 && !_isBusy && !_isVerified;
+    return _codeController.text.length == 6 &&
+        !_isBusy &&
+        !_isVerified &&
+        !_challengeLocked &&
+        _remainingRateLimitSeconds <= 0;
   }
 
   bool get _canResend {
+    final verificationLockExpired =
+        _challengeLocked && _remainingRateLimitSeconds <= 0;
     return !_isBusy &&
         !_isVerified &&
         !_deliveryPending &&
-        !_resendLimitReached &&
-        !_challengeLocked &&
+        (!_resendLimitReached || verificationLockExpired) &&
+        (!_challengeLocked || verificationLockExpired) &&
         _remainingResendSeconds <= 0 &&
         _remainingDeliveryRetrySeconds <= 0 &&
         _remainingRateLimitSeconds <= 0;
@@ -331,6 +336,10 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
         _deliveryFailed = state.deliveryFailed;
         _resendLimitReached = state.resendLimitReached;
         _challengeLocked = state.challengeLocked;
+        _rateLimitDeadline = state.challengeLocked &&
+                state.verificationRetryAfter > Duration.zero
+            ? now.add(state.verificationRetryAfter)
+            : null;
         _resendDeadline = state.deliveryPending || state.deliveryFailed ||
                 state.cooldown <= Duration.zero
             ? null
@@ -607,7 +616,17 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
 
     switch (result.status) {
       case AuthOtpVerificationStatus.rateLimited:
-        await _showVerificationRateLimitDialog(result.retryAfter);
+        final retryAfter = result.retryAfter > Duration.zero
+            ? result.retryAfter
+            : const Duration(seconds: 60);
+        setState(() {
+          _challengeLocked = true;
+          _rateLimitDeadline = DateTime.now().add(retryAfter);
+          _errorMessage = null;
+          _statusMessage =
+              'Too many incorrect verification attempts. Please try again when the countdown ends.';
+        });
+        _startResendTicker();
         return;
 
       case AuthOtpVerificationStatus.invalid:
@@ -694,15 +713,14 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     if (result.rateLimited) {
       final retryAfter = result.retryAfter > Duration.zero
           ? result.retryAfter
-          : const Duration(seconds: 30);
+          : const Duration(seconds: 60);
       setState(() {
         _isResending = false;
+        _challengeLocked = true;
         _rateLimitDeadline = DateTime.now().add(retryAfter);
         _statusMessage = 'Too many code requests. Please wait before trying again.';
       });
       _startResendTicker();
-
-      await _showResendRateLimitDialog(retryAfter);
       return;
     }
 
@@ -841,99 +859,6 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
     }
   }
 
-  Future<void> _showResendRateLimitDialog(Duration retryAfter) async {
-    if (_rateLimitDialogOpen) return;
-
-    _rateLimitDialogOpen = true;
-
-    try {
-      await showAuthAnchoredDialog<void>(
-        context: context,
-        cardAnchorKey: widget.cardAnchorKey,
-        builder: (dialogContext) {
-          final colors = FixbackColors.of(dialogContext);
-
-          return AuthAnchoredDialog(
-            icon: Icons.send_rounded,
-            foregroundColor: colors.warning,
-            iconBackground: colors.warningContainer,
-            title: 'OTP Delivery Paused',
-            description:
-                'Too many verification codes have been requested. '
-                'Please wait before requesting another code.',
-            headerAction: AuthIconActionButton(
-              icon: Icons.close_rounded,
-              tooltip: 'Close rate-limit dialog',
-              semanticLabel: 'Close rate-limit dialog',
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-              },
-            ),
-            actions: AuthRateLimitCountdown(
-              retryAfter: retryAfter,
-              foregroundColor: colors.warning,
-              containerColor: colors.warningContainer,
-              onCompleted: () {
-                if (!dialogContext.mounted) return;
-
-                Navigator.of(dialogContext).pop();
-              },
-            ),
-          );
-        },
-      );
-    } finally {
-      _rateLimitDialogOpen = false;
-    }
-  }
-
-  Future<void> _showVerificationRateLimitDialog(Duration retryAfter) async {
-    if (_rateLimitDialogOpen) return;
-
-    _rateLimitDialogOpen = true;
-
-    try {
-      await showAuthAnchoredDialog<void>(
-        context: context,
-        cardAnchorKey: widget.cardAnchorKey,
-        builder: (dialogContext) {
-          final theme = Theme.of(dialogContext);
-          final colors = FixbackColors.of(dialogContext);
-
-          return AuthAnchoredDialog(
-            icon: Icons.security_rounded,
-            foregroundColor: theme.colorScheme.error,
-            iconBackground: colors.errorContainer,
-            title: 'Verification Temporarily Locked',
-            description:
-                'Too many incorrect verification attempts were detected. '
-                'Verification is temporarily locked to protect your account.',
-            headerAction: AuthIconActionButton(
-              icon: Icons.close_rounded,
-              tooltip: 'Close rate-limit dialog',
-              semanticLabel: 'Close rate-limit dialog',
-              onPressed: () {
-                Navigator.of(dialogContext).pop();
-              },
-            ),
-            actions: AuthRateLimitCountdown(
-              retryAfter: retryAfter,
-              foregroundColor: theme.colorScheme.error,
-              containerColor: colors.errorContainer,
-              onCompleted: () {
-                if (!dialogContext.mounted) return;
-
-                Navigator.of(dialogContext).pop();
-              },
-            ),
-          );
-        },
-      );
-    } finally {
-      _rateLimitDialogOpen = false;
-    }
-  }
-
   Widget _buildFeedbackMessage({
     required String message,
     required bool isError,
@@ -1036,7 +961,25 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
       );
     }
 
-    if (_resendLimitReached || _challengeLocked) {
+    final rateLimitRemaining = _remainingRateLimitSeconds;
+    if (rateLimitRemaining > 0) {
+      return TextButton(
+        onPressed: null,
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 40),
+          padding: const EdgeInsets.symmetric(horizontal: FixbackSizes.space2),
+        ),
+        child: AuthCountdownLabel(
+          label: 'TRY AGAIN IN',
+          seconds: rateLimitRemaining,
+          timerColor: colors.warning,
+        ),
+      );
+    }
+
+    final verificationLockExpired =
+        _challengeLocked && rateLimitRemaining <= 0;
+    if ((_resendLimitReached || _challengeLocked) && !verificationLockExpired) {
       return TextButton(
         onPressed: null,
         style: TextButton.styleFrom(
@@ -1083,22 +1026,6 @@ class _RegistrationLayer2ContentState extends State<RegistrationLayer2Content>
           label: 'RESEND IN',
           seconds: remaining,
           timerColor: colors.info,
-        ),
-      );
-    }
-
-    final rateLimitRemaining = _remainingRateLimitSeconds;
-    if (rateLimitRemaining > 0) {
-      return TextButton(
-        onPressed: null,
-        style: TextButton.styleFrom(
-          minimumSize: const Size(48, 40),
-          padding: const EdgeInsets.symmetric(horizontal: FixbackSizes.space2),
-        ),
-        child: AuthCountdownLabel(
-          label: 'TRY AGAIN IN',
-          seconds: rateLimitRemaining,
-          timerColor: colors.warning,
         ),
       );
     }

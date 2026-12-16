@@ -304,6 +304,10 @@ func NewOTPChallengeService(
 		return nil, errors.New("OTP delivery protector is required")
 	}
 
+	if config.VerificationLockCooldown <= 0 {
+		config.VerificationLockCooldown = 60 * time.Second
+	}
+
 	if err := config.Validate(); err != nil {
 		return nil, err
 	}
@@ -943,7 +947,9 @@ func (s *OTPChallengeService) Verify(
 				"reason_code", "OTP_MAX_ATTEMPTS_REACHED",
 			)
 
-			return domainotp.VerifiedChallenge{}, domainotp.ErrChallengeLocked
+			return domainotp.VerifiedChallenge{}, domainotp.NewChallengeLockedError(
+				s.config.VerificationLockCooldown,
+			)
 		}
 
 		s.logger.WarnContext(

@@ -94,6 +94,7 @@ class AuthOtpResendResult {
     this.deliveryRetryAfter = Duration.zero,
     this.resendsRemaining,
     this.challengeLocked = false,
+    this.verificationRetryAfter = Duration.zero,
   }) : rateLimited = false,
        retryAfter = Duration.zero;
 
@@ -104,7 +105,8 @@ class AuthOtpResendResult {
         deliveryFailed = false,
         deliveryRetryAfter = Duration.zero,
         resendsRemaining = null,
-        challengeLocked = false;
+        challengeLocked = false,
+        verificationRetryAfter = Duration.zero;
 
   final bool rateLimited;
   final Duration cooldown;
@@ -114,6 +116,7 @@ class AuthOtpResendResult {
   final Duration deliveryRetryAfter;
   final int? resendsRemaining;
   final bool challengeLocked;
+  final Duration verificationRetryAfter;
 
   bool get resendLimitReached => resendsRemaining == 0;
 }
