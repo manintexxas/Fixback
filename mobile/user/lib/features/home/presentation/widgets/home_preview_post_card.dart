@@ -4,23 +4,50 @@ import 'package:user/app/shell/widgets/app_icon_action_button.dart';
 import 'package:user/app/shell/widgets/app_user_avatar.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'package:user/features/home/presentation/data/home_profile_previews.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
+import 'package:user/features/home/presentation/models/home_profile_preview.dart';
 import 'package:user/features/home/presentation/widgets/home_profile_motion.dart';
+
+typedef HomePostExpandCallback = void Function(
+  HomePreviewPostData post, {
+  bool focusComments,
+});
 
 
 class HomePreviewPostCard extends StatefulWidget {
   const HomePreviewPostCard({
     required this.post,
+    this.onOpenProfile,
+    this.onExpandPost,
     super.key,
-  }) : _isDetailRoute = false;
+  }) : _isDetailRoute = false,
+       _animateContainerTransform = false,
+       _focusCommentsOnOpen = false;
 
   const HomePreviewPostCard.detail({
     required this.post,
+    this.onOpenProfile,
+    this.onBackDetail,
+    this.onCloseDetail,
+    this.focusCommentsOnOpen = false,
+    this.animateContainerTransform = false,
     super.key,
-  }) : _isDetailRoute = true;
+  }) : _isDetailRoute = true,
+       _animateContainerTransform = animateContainerTransform,
+       _focusCommentsOnOpen = focusCommentsOnOpen,
+       onExpandPost = null;
 
   final HomePreviewPostData post;
+  final ValueChanged<HomeProfilePreviewData>? onOpenProfile;
+  final HomePostExpandCallback? onExpandPost;
+  final VoidCallback? onBackDetail;
+  final VoidCallback? onCloseDetail;
+  final bool focusCommentsOnOpen;
+  final bool animateContainerTransform;
   final bool _isDetailRoute;
+  final bool _animateContainerTransform;
+  final bool _focusCommentsOnOpen;
 
   @override
   State<HomePreviewPostCard> createState() => _HomePreviewPostCardState();
@@ -33,6 +60,9 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
   final _commentInputKey = GlobalKey();
 
   bool _isLiked = false;
+  bool _isCardContentHidden = false;
+  bool _isDetailContentHidden = false;
+  bool _didFocusInitialComments = false;
   late int _likeCount;
 
   final List<_PreviewComment> _comments = List<_PreviewComment>.generate(
@@ -71,6 +101,20 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget._isDetailRoute ||
+        !widget._focusCommentsOnOpen ||
+        _didFocusInitialComments) {
+      return;
+    }
+    _didFocusInitialComments = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusCommentInput();
+    });
+  }
+
+  @override
   void dispose() {
     _commentController.dispose();
     _commentFocusNode.dispose();
@@ -84,28 +128,84 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     });
   }
 
-  String get _containerTransformTag =>
-      'home-post-container-${widget.post.username}';
+  String get _containerTransformTag => widget.post.transitionTag;
 
   Future<void> _openPostDetail({bool focusComments = false}) async {
     _commentFocusNode.unfocus();
+    final onExpandPost = widget.onExpandPost;
 
-    if (focusComments) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _focusCommentInput();
-      });
+    if (onExpandPost != null && !widget._isDetailRoute) {
+      setState(() => _isCardContentHidden = true);
+      await Future<void>.delayed(const Duration(milliseconds: 240));
+      if (!mounted) return;
+      onExpandPost(widget.post, focusComments: focusComments);
+      return;
     }
 
-    await Navigator.of(context).push<void>(
-      ContainerTransformPageRoute<void>(
+    await Navigator.of(context, rootNavigator: true).push<void>(
+      HomePostContainerTransformRoute<void>(
         settings: RouteSettings(
           name: '/home/post/${widget.post.username}',
         ),
-        builder: _buildPostDetailPage,
+        builder: (_) => HomePreviewPostCard.detail(
+          post: widget.post,
+          animateContainerTransform: true,
+          focusCommentsOnOpen: focusComments,
+        ),
       ),
     );
 
     if (mounted) _commentFocusNode.unfocus();
+  }
+
+  Future<void> _openProfile(HomeProfilePreviewData profile) async {
+    final callback = widget.onOpenProfile;
+    if (callback != null) {
+      if (widget._isDetailRoute) {
+        setState(() => _isDetailContentHidden = true);
+        await Future<void>.delayed(const Duration(milliseconds: 220));
+        if (!mounted) return;
+      }
+      callback(profile);
+      return;
+    }
+    await showHomeUserProfileBottomSheet(context: context, profile: profile);
+  }
+
+  void _showAuthorProfile() {
+    _openProfile(
+      homeProfilePreviewForUsername(
+        widget.post.username,
+        fallbackInitials: widget.post.authorInitials,
+      ),
+    );
+  }
+
+  void _showCommentProfile(_PreviewComment comment) {
+    _openProfile(
+      homeProfilePreviewForUsername(
+        comment.author,
+        fallbackInitials: comment.initials,
+      ),
+    );
+  }
+
+  void _handleDetailBack() {
+    final callback = widget.onBackDetail;
+    if (callback != null) {
+      callback();
+    } else {
+      Navigator.of(context, rootNavigator: true).maybePop();
+    }
+  }
+
+  void _handleDetailClose() {
+    final callback = widget.onCloseDetail;
+    if (callback != null) {
+      callback();
+    } else {
+      Navigator.of(context, rootNavigator: true).maybePop();
+    }
   }
 
   void _focusCommentInput() {
@@ -125,68 +225,94 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
   Widget _buildPostDetailPage(BuildContext detailContext) {
     final theme = Theme.of(detailContext);
     final fixback = FixbackColors.of(detailContext);
+    final routeAnimation = ModalRoute.of(detailContext)?.animation;
+    final Animation<double> detailContentOpacity;
 
-    return ContainerTransformSurface(
-      key: ValueKey<String>(
-        'home-post-detail-screen-${widget.post.username}',
-      ),
-      tag: _containerTransformTag,
-      expanded: true,
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: SafeArea(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  FixbackSizes.pagePadding,
-                  FixbackSizes.space2,
-                  FixbackSizes.pagePadding,
-                  FixbackSizes.space2,
-                ),
-                child: Row(
+    if (widget._animateContainerTransform && routeAnimation != null) {
+      detailContentOpacity = CurvedAnimation(
+        parent: routeAnimation,
+        curve: const Interval(0.72, 1, curve: Curves.easeOutCubic),
+        reverseCurve: const Interval(0.72, 1, curve: Curves.easeInCubic),
+      );
+    } else {
+      detailContentOpacity = const AlwaysStoppedAnimation<double>(1);
+    }
+
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _handleDetailBack();
+      },
+      child: ContainerTransformSurface(
+        key: ValueKey<String>(
+          'home-post-detail-screen-${widget.post.username}',
+        ),
+        tag: _containerTransformTag,
+        expanded: true,
+        child: FadeTransition(
+          opacity: detailContentOpacity,
+          child: AnimatedOpacity(
+            opacity: _isDetailContentHidden ? 0 : 1,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeInCubic,
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              body: SafeArea(
+                child: Column(
                   children: [
-                    Text(
-                      'POST DETAIL',
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        color: fixback.textSecondary,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        FixbackSizes.pagePadding,
+                        FixbackSizes.space2,
+                        FixbackSizes.pagePadding,
+                        FixbackSizes.space2,
+                      ),
+                      child: Row(
+                        children: [
+                          Text(
+                            'POST DETAIL',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: fixback.textSecondary,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
+                          const Spacer(),
+                          AppIconActionButton(
+                            key: ValueKey<String>(
+                              'home-post-detail-close-${widget.post.username}',
+                            ),
+                            icon: Icons.close_rounded,
+                            tooltip: 'Close',
+                            semanticLabel: 'Close post detail',
+                            onPressed: _handleDetailClose,
+                          ),
+                        ],
                       ),
                     ),
-                    const Spacer(),
-                    AppIconActionButton(
-                      key: ValueKey<String>(
-                        'home-post-detail-close-${widget.post.username}',
+                    Expanded(
+                      child: SingleChildScrollView(
+                        key: ValueKey<String>(
+                          'home-post-detail-scroll-${widget.post.username}',
+                        ),
+                        padding: const EdgeInsets.fromLTRB(
+                          FixbackSizes.pagePadding,
+                          FixbackSizes.space2,
+                          FixbackSizes.pagePadding,
+                          FixbackSizes.space8,
+                        ),
+                        child: _buildPostBody(
+                          detailContext,
+                          theme,
+                          fixback,
+                          isDetail: true,
+                        ),
                       ),
-                      icon: Icons.close_rounded,
-                      tooltip: 'Close',
-                      semanticLabel: 'Close post detail',
-                      onPressed: () => Navigator.of(detailContext).pop(),
                     ),
                   ],
                 ),
               ),
-              Expanded(
-                child: SingleChildScrollView(
-                  key: ValueKey<String>(
-                    'home-post-detail-scroll-${widget.post.username}',
-                  ),
-                  padding: const EdgeInsets.fromLTRB(
-                    FixbackSizes.pagePadding,
-                    FixbackSizes.space2,
-                    FixbackSizes.pagePadding,
-                    FixbackSizes.space8,
-                  ),
-                  child: _buildPostBody(
-                    detailContext,
-                    theme,
-                    fixback,
-                    isDetail: true,
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -264,6 +390,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
               if (!mounted) return;
               setState(() => _comments.insert(0, comment));
             },
+            onOpenProfile: _openProfile,
           ),
         );
       },
@@ -304,13 +431,6 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     );
   }
 
-  void _showAuthorProfile() {
-    showHomeUserProfileBottomSheet(
-      context: context,
-      post: widget.post,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     if (widget._isDetailRoute) {
@@ -326,13 +446,18 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
         key: ValueKey<String>('home-post-card-${widget.post.username}'),
         tag: _containerTransformTag,
         expanded: false,
-        child: Padding(
-          padding: const EdgeInsets.all(FixbackSizes.cardPadding),
-          child: _buildPostBody(
-            context,
-            theme,
-            fixback,
-            isDetail: false,
+        child: AnimatedOpacity(
+          opacity: _isCardContentHidden ? 0 : 1,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeInCubic,
+          child: Padding(
+            padding: const EdgeInsets.all(FixbackSizes.cardPadding),
+            child: _buildPostBody(
+              context,
+              theme,
+              fixback,
+              isDetail: false,
+            ),
           ),
         ),
       ),
@@ -434,14 +559,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
           ),
         ),
         const SizedBox(width: FixbackSizes.space2),
-        _PostContextColorField(
-          postUsername: widget.post.username,
-          color: widget.post.contextColorRole.resolve(
-            theme.colorScheme,
-            fixback,
-          ),
-          freshness: widget.post.freshnessStrength,
-        ),
+        _PostContextColorField(post: widget.post),
       ],
     );
   }
@@ -606,7 +724,10 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
         ),
         const SizedBox(height: FixbackSizes.space3),
         for (final comment in previewComments) ...[
-          _CommentCard(comment: comment),
+          _CommentCard(
+            comment: comment,
+            onProfileTap: () => _showCommentProfile(comment),
+          ),
           const SizedBox(height: FixbackSizes.space2),
         ],
         if (_comments.length > 3)
