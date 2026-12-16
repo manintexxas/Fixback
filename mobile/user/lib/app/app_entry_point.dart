@@ -86,6 +86,7 @@ class _AppEntryPointState extends State<AppEntryPoint> {
           key: const ValueKey('auth-authenticated'),
           onLogoutTap: _confirmAndLogout,
           loadCurrentAccount: widget.controller.loadCurrentAccount,
+          loadExperienceSnapshot: widget.controller.loadExperienceSnapshot,
         );
 
       case AuthStatus.unavailable:
