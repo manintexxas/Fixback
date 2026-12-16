@@ -7,6 +7,11 @@ import 'package:user/features/home/presentation/models/home_preview_post.dart';
 import 'package:user/features/home/presentation/models/home_profile_preview.dart';
 import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 
+typedef HomeProfileHistoryOpenCallback = void Function(
+  HomeProfileHistoryItem item,
+  Rect? sourceRect,
+);
+
 Future<void> showHomeUserProfileBottomSheet({
   required BuildContext context,
   required HomeProfilePreviewData profile,
@@ -16,7 +21,7 @@ Future<void> showHomeUserProfileBottomSheet({
     HomeProfileModalRoute<void>(
       profile: profile,
       onBack: () => navigator.maybePop(),
-      onOpenPost: (_) {},
+      onOpenPost: (_, __) {},
     ),
   );
 }
@@ -25,7 +30,7 @@ class HomeProfileModalRoute<T> extends PageRouteBuilder<T> {
   HomeProfileModalRoute({
     required HomeProfilePreviewData profile,
     required VoidCallback onBack,
-    required ValueChanged<HomeProfileHistoryItem> onOpenPost,
+    required HomeProfileHistoryOpenCallback onOpenPost,
     this.initiallyExpanded = false,
     RouteSettings? settings,
   }) : super(
@@ -96,7 +101,7 @@ class _HomeProfileModalPage extends StatelessWidget {
   final HomeProfilePreviewData profile;
   final bool initiallyExpanded;
   final VoidCallback onBack;
-  final ValueChanged<HomeProfileHistoryItem> onOpenPost;
+  final HomeProfileHistoryOpenCallback onOpenPost;
 
   @override
   Widget build(BuildContext context) {
@@ -152,7 +157,7 @@ class HomeProfileBottomSheet extends StatefulWidget {
   final HomeProfilePreviewData profile;
   final bool initiallyExpanded;
   final VoidCallback onBack;
-  final ValueChanged<HomeProfileHistoryItem> onOpenPost;
+  final HomeProfileHistoryOpenCallback onOpenPost;
 
   @override
   State<HomeProfileBottomSheet> createState() => _HomeProfileBottomSheetState();
@@ -226,9 +231,12 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
     setState(() => _isTransitioning = false);
   }
 
-  Future<void> _openHistoryPost(HomeProfileHistoryItem item) async {
+  Future<void> _openHistoryPost(
+    HomeProfileHistoryItem item,
+    Rect? sourceRect,
+  ) async {
     if (_isTransitioning) return;
-    widget.onOpenPost(item);
+    widget.onOpenPost(item, sourceRect);
   }
 
   void _handleBack() {
@@ -260,7 +268,7 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
         final progress = Curves.easeInOutCubic.transform(
           _containerController.value,
         );
-        final heightFactor = lerpDouble(0.42, 0.55, progress)!;
+        final heightFactor = lerpDouble(0.42, 0.50, progress)!;
 
         return Material(
           color: theme.colorScheme.surface,
@@ -279,31 +287,53 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
       },
       child: Column(
         children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onVerticalDragEnd: (details) {
-              final velocity = details.primaryVelocity ?? 0;
-              if (velocity > 360) {
-                _handleBack();
-              } else if (velocity < -360 && !_isExpanded) {
-                _changeProfileExtent(expand: true);
-              }
-            },
-            child: Padding(
-              padding: const EdgeInsets.only(
-                top: FixbackSizes.space2,
-                bottom: FixbackSizes.space3,
-              ),
-              child: Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: fixback.borderSubtle,
-                    borderRadius: BorderRadius.circular(99),
+          Padding(
+            padding: const EdgeInsets.only(
+              left: FixbackSizes.space3,
+              right: FixbackSizes.space2,
+              top: FixbackSizes.space2,
+              bottom: FixbackSizes.space2,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onVerticalDragEnd: (details) {
+                      final velocity = details.primaryVelocity ?? 0;
+                      if (velocity > 360) {
+                        _handleBack();
+                      } else if (velocity < -360 && !_isExpanded) {
+                        _changeProfileExtent(expand: true);
+                      }
+                    },
+                    child: SizedBox(
+                      height: 28,
+                      child: Center(
+                        child: Container(
+                          width: 36,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: fixback.borderSubtle,
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                SizedBox(
+                  width: 36,
+                  height: 36,
+                  child: IconButton(
+                    key: const ValueKey('home-profile-close'),
+                    tooltip: 'Close profile',
+                    padding: EdgeInsets.zero,
+                    onPressed: _handleBack,
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                  ),
+                ),
+              ],
             ),
           ),
           Expanded(
@@ -413,7 +443,8 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
                         for (final item in widget.profile.postHistory) ...[
                           _HomeProfileHistoryPostCard(
                             item: item,
-                            onTap: () => _openHistoryPost(item),
+                            onTap: (sourceRect) =>
+                                _openHistoryPost(item, sourceRect),
                           ),
                           const SizedBox(height: FixbackSizes.space2),
                         ],
@@ -659,7 +690,7 @@ class _HomeProfileHistoryPostCard extends StatefulWidget {
   });
 
   final HomeProfileHistoryItem item;
-  final VoidCallback onTap;
+  final ValueChanged<Rect?> onTap;
 
   @override
   State<_HomeProfileHistoryPostCard> createState() =>
@@ -672,9 +703,13 @@ class _HomeProfileHistoryPostCardState
 
   Future<void> _handleTap() async {
     if (_isLeaving) return;
+    final renderObject = context.findRenderObject();
+    final sourceRect = renderObject is RenderBox && renderObject.hasSize
+        ? renderObject.localToGlobal(Offset.zero) & renderObject.size
+        : null;
     setState(() => _isLeaving = true);
     await Future<void>.delayed(const Duration(milliseconds: 240));
-    if (mounted) widget.onTap();
+    if (mounted) widget.onTap(sourceRect);
   }
 
   @override
