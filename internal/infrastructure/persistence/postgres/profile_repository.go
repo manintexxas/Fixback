@@ -37,6 +37,7 @@ func (r *ProfileRepository) FindActiveProfileByID(
 SELECT
     u.id::text,
     u.username,
+    COALESCE(u.profile_location, ''),
     CURRENT_TIMESTAMP,
     u.profile_photo_changed_at,
     u.profile_photo_changed_at + INTERVAL '336 hours',
@@ -81,6 +82,7 @@ WHERE u.id = $1::uuid
 	err := r.pool.QueryRow(ctx, query, userID).Scan(
 		&account.UserID,
 		&account.Username,
+		&account.LocationLabel,
 		&serverNow,
 		&photoChangedAt,
 		&photoNextAvailableAt,
@@ -119,6 +121,48 @@ WHERE u.id = $1::uuid
 	account.Statistics.Impact.SeasonBaseline = float8Value(impactBaseline)
 
 	return account, nil
+}
+
+// UpdateProfileLocation stores a user-selected display label. An empty
+// normalized value clears the label. The query is scoped to the authenticated
+// active account and never accepts or stores device coordinates.
+func (r *ProfileRepository) UpdateProfileLocation(
+	ctx context.Context,
+	userID string,
+	locationLabel string,
+) (string, error) {
+	if r == nil || r.pool == nil {
+		return "", errors.New("profile repository database pool is nil")
+	}
+
+	normalizedLocation, err := domainprofile.NormalizeProfileLocation(locationLabel)
+	if err != nil {
+		return "", err
+	}
+
+	const query = `
+UPDATE public.users
+SET profile_location = NULLIF($2, ''),
+    updated_at = CASE
+        WHEN profile_location IS DISTINCT FROM NULLIF($2, '')
+            THEN CURRENT_TIMESTAMP
+        ELSE updated_at
+    END
+WHERE id = $1::uuid
+  AND deleted_at IS NULL
+  AND status = 'ACTIVE'
+RETURNING COALESCE(profile_location, '')
+`
+
+	var updatedLocation string
+	if err := r.pool.QueryRow(ctx, query, userID, normalizedLocation).Scan(&updatedLocation); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", identity.ErrUserNotFound
+		}
+		return "", fmt.Errorf("update profile location: %w", err)
+	}
+
+	return updatedLocation, nil
 }
 
 // ChangeProfilePhoto atomically consumes the account's 14-day photo-change
