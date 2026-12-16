@@ -201,7 +201,7 @@ class _MapsPageState extends State<MapsPage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Preview: confirmation added · \${updated.resolutionScore}/20',
+          'Preview: confirmation added · ${updated.resolutionScore}/20',
         ),
       ),
     );
@@ -219,7 +219,7 @@ class _MapsPageState extends State<MapsPage> {
         theme.brightness == Brightness.dark ? _darkStyleUrl : _lightStyleUrl;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     final attributionBottom =
-        (_selectedCluster == null ? 104.0 : 430.0) + bottomInset;
+        (_selectedCluster == null ? 104.0 : 350.0) + bottomInset;
 
     return ColoredBox(
       color: fixback.canvas,
@@ -601,10 +601,10 @@ class _IssueClusterMarker extends StatelessWidget {
     final fixback = FixbackColors.of(context);
     final lifecycle = cluster.effectiveLifecycle;
 
-    final freshnessOpacity = switch (cluster.freshness) {
+    final freshnessSaturation = switch (cluster.freshness) {
       MapIssueFreshness.bright => 1.0,
-      MapIssueFreshness.normal => 0.68,
-      MapIssueFreshness.dim => 0.36,
+      MapIssueFreshness.normal => 0.62,
+      MapIssueFreshness.dim => 0.24,
     };
     final isFixed = lifecycle == MapIssueLifecycle.fixed ||
         (lifecycle == MapIssueLifecycle.archived &&
@@ -615,8 +615,12 @@ class _IssueClusterMarker extends StatelessWidget {
         : isConfirmed
             ? const Color(0xFFD39A3A)
             : fixback.borderSubtle;
-    final iconColor =
-        cluster.categoryColor.withValues(alpha: freshnessOpacity);
+    final iconColor = HSLColor.fromColor(cluster.categoryColor)
+        .withSaturation(
+          HSLColor.fromColor(cluster.categoryColor).saturation *
+              freshnessSaturation,
+        )
+        .toColor();
     final borderRadius = BorderRadius.circular(FixbackSizes.radiusLarge);
 
     return Tooltip(
@@ -643,7 +647,7 @@ class _IssueClusterMarker extends StatelessWidget {
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  key: ValueKey<String>('maps-issue-marker-\${cluster.id}'),
+                  key: ValueKey<String>('maps-issue-marker-${cluster.id}'),
                   onTap: onTap,
                   borderRadius: borderRadius,
                   child: SizedBox(
@@ -776,7 +780,7 @@ class _IssueClusterSheet extends StatelessWidget {
                   ),
                   const SizedBox(width: FixbackSizes.space1),
                   Text(
-                    '\${_formatIssueAge(cluster.lastObservedAge)} ago',
+                    '${_formatIssueAge(cluster.lastObservedAge)} ago',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: fixback.textSecondary,
                     ),
@@ -813,13 +817,13 @@ class _IssueClusterSheet extends StatelessWidget {
               const SizedBox(height: FixbackSizes.space1),
               ExpansionTile(
                 key: PageStorageKey<String>(
-                  'maps-related-posts-\${cluster.id}',
+                  'maps-related-posts-${cluster.id}',
                 ),
                 tilePadding: EdgeInsets.zero,
                 childrenPadding: EdgeInsets.zero,
                 expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
                 title: Text(
-                  '\${cluster.relatedPosts.length} related posts',
+                  '${cluster.relatedPosts.length} related posts',
                   style: theme.textTheme.labelMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
@@ -989,7 +993,7 @@ class _IssueProgressIndicator extends StatelessWidget {
               ),
             ),
             Text(
-              '\${cluster.resolutionScore}/20',
+              '${cluster.resolutionScore}/20',
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w800,
               ),
@@ -1014,10 +1018,10 @@ class _IssueProgressIndicator extends StatelessWidget {
 
 String _formatIssueAge(Duration age) {
   if (age.inMinutes < 60) {
-    return '\${age.inMinutes}m';
+    return '${age.inMinutes}m';
   }
   if (age.inHours < 24) {
-    return '\${age.inHours}h';
+    return '${age.inHours}h';
   }
-  return '\${age.inDays}d';
+  return '${age.inDays}d';
 }

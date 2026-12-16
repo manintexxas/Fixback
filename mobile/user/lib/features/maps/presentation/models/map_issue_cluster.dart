@@ -151,7 +151,8 @@ class MapIssueCluster {
     if (!canCurrentUserConfirm || _hasContributed(username)) return this;
 
     final nextScore = (resolutionScore + confirmationWeight)
-        .clamp(0, maximumResolutionScore);
+        .clamp(0, maximumResolutionScore)
+        .toInt();
     return copyWith(
       resolutionScore: nextScore,
       confirmationContributors: List<String>.unmodifiable([
@@ -167,7 +168,8 @@ class MapIssueCluster {
     if (!canCurrentUserUploadProof || _hasContributed(username)) return this;
 
     final nextScore = (resolutionScore + validProofWeight)
-        .clamp(0, maximumResolutionScore);
+        .clamp(0, firstPhaseThreshold)
+        .toInt();
     return copyWith(
       resolutionScore: nextScore,
       proofContributors: List<String>.unmodifiable([
