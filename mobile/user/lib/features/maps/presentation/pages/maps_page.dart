@@ -5,13 +5,11 @@ import 'package:maplibre/maplibre.dart';
 import 'package:maplibre_geolocator/maplibre_geolocator.dart';
 
 import 'package:user/app/shell/widgets/app_icon_action_button.dart';
-import 'package:user/app/shell/widgets/app_user_avatar.dart';
 import 'package:user/core/location/location_access_dialog.dart';
 import 'package:user/core/location/location_permission_service.dart';
-import 'package:user/features/home/presentation/models/home_preview_post.dart';
-import 'package:user/features/home/presentation/widgets/home_preview_post_card.dart';
 import 'package:user/features/maps/presentation/data/map_issue_cluster_previews.dart';
 import 'package:user/features/maps/presentation/models/map_issue_cluster.dart';
+import 'package:user/features/maps/presentation/pages/maps_related_posts_page.dart';
 
 /// Maps shows one marker per issue cycle. All issue data is local preview data
 /// until the map/report backend is connected.
@@ -174,14 +172,6 @@ class _MapsPageState extends State<MapsPage> {
     );
   }
 
-  void _showAddPostUnavailable() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Post creation is not connected to Maps yet.'),
-      ),
-    );
-  }
-
   void _selectCluster(MapIssueCluster cluster) {
     setState(() => _selectedCluster = cluster);
   }
@@ -207,8 +197,12 @@ class _MapsPageState extends State<MapsPage> {
     );
   }
 
-  void _openPostDetail(HomePreviewPostData post) {
-    openHomePreviewPostDetail(context, post);
+  void _openRelatedPosts(MapIssueCluster cluster) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => MapRelatedPostsPage(posts: cluster.relatedPosts),
+      ),
+    );
   }
 
   @override
@@ -361,8 +355,8 @@ class _MapsPageState extends State<MapsPage> {
           ),
           if (_selectedCluster case final selectedCluster?)
             Positioned(
-              left: FixbackSizes.space3,
-              right: FixbackSizes.space3,
+              left: FixbackSizes.pagePadding,
+              right: FixbackSizes.pagePadding,
               bottom: FixbackSizes.space8 +
                   FixbackSizes.space5 +
                   FixbackSizes.space4 +
@@ -375,8 +369,7 @@ class _MapsPageState extends State<MapsPage> {
                 onClose: () => setState(() => _selectedCluster = null),
                 onConfirm: () => _recordResolutionConfirmation(selectedCluster),
                 onUploadProof: _showProofUploadUnavailable,
-                onAddPost: _showAddPostUnavailable,
-                onOpenPost: _openPostDetail,
+                onOpenRelatedPosts: () => _openRelatedPosts(selectedCluster),
               ),
             ),
         ],
@@ -698,16 +691,14 @@ class _IssueClusterSheet extends StatelessWidget {
     required this.onClose,
     required this.onConfirm,
     required this.onUploadProof,
-    required this.onAddPost,
-    required this.onOpenPost,
+    required this.onOpenRelatedPosts,
   });
 
   final MapIssueCluster cluster;
   final VoidCallback onClose;
   final VoidCallback onConfirm;
   final VoidCallback onUploadProof;
-  final VoidCallback onAddPost;
-  final ValueChanged<HomePreviewPostData> onOpenPost;
+  final VoidCallback onOpenRelatedPosts;
 
   @override
   Widget build(BuildContext context) {
@@ -807,45 +798,13 @@ class _IssueClusterSheet extends StatelessWidget {
                     onPressed: onUploadProof,
                   ),
                   const SizedBox(width: FixbackSizes.space3),
-                  _IssueActionButton(
-                    icon: Icons.add_rounded,
-                    tooltip: 'Add post',
-                    onPressed: onAddPost,
+                  _RelatedPostsCountButton(
+                    count: cluster.relatedPosts.length,
+                    onPressed: onOpenRelatedPosts,
                   ),
                 ],
               ),
-              const SizedBox(height: FixbackSizes.space1),
-              ExpansionTile(
-                key: PageStorageKey<String>(
-                  'maps-related-posts-${cluster.id}',
-                ),
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: EdgeInsets.zero,
-                expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-                title: Text(
-                  '${cluster.relatedPosts.length} related posts',
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                children: [
-                  for (final post in cluster.relatedPosts)
-                    _RelatedIssuePostRow(
-                      post: post,
-                      onTap: () => onOpenPost(post),
-                    ),
-                ],
-              ),
-              Align(
-                alignment: Alignment.center,
-                child: Text(
-                  'Preview only · Not saved to the server',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: fixback.textSecondary,
-                    fontSize: 9,
-                  ),
-                ),
-              ),
+
             ],
           ),
         ),
@@ -884,69 +843,55 @@ class _IssueActionButton extends StatelessWidget {
   }
 }
 
-class _RelatedIssuePostRow extends StatelessWidget {
-  const _RelatedIssuePostRow({
-    required this.post,
-    required this.onTap,
+class _RelatedPostsCountButton extends StatelessWidget {
+  const _RelatedPostsCountButton({
+    required this.count,
+    required this.onPressed,
   });
 
-  final HomePreviewPostData post;
-  final VoidCallback onTap;
+  final int count;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
 
-    return InkWell(
-      key: ValueKey<String>('maps-related-post-${post.username}'),
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: FixbackSizes.space1),
-        child: Row(
-          children: [
-            AppUserAvatar(
-              size: 30,
-              backgroundColor: fixback.surfaceContainer,
-              child: Text(
-                post.authorInitials,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
+    return Tooltip(
+      message: 'See related posts',
+      child: Material(
+        color: fixback.surfaceContainer,
+        borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+          child: Container(
+            height: 44,
+            padding: const EdgeInsets.symmetric(
+              horizontal: FixbackSizes.space3,
+            ),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+              border: Border.all(color: fixback.borderSubtle),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.article_outlined,
+                  size: FixbackSizes.iconMedium,
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
-              ),
-            ),
-            const SizedBox(width: FixbackSizes.space2),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    post.username,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
+                const SizedBox(width: FixbackSizes.space2),
+                Text(
+                  count.toString(),
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
                   ),
-                  Text(
-                    post.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: fixback.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-            const SizedBox(width: FixbackSizes.space2),
-            Icon(
-              Icons.arrow_forward_ios_rounded,
-              size: 12,
-              color: fixback.textSecondary,
-            ),
-          ],
+          ),
         ),
       ),
     );
