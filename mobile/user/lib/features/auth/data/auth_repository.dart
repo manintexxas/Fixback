@@ -3,6 +3,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 import '../../experience/data/experience_snapshot.dart';
+import '../../activity/data/notification_api.dart';
+import '../../activity/data/notification_models.dart';
 import 'auth_account.dart';
 import 'auth_session.dart';
 import 'recovery_models.dart';
@@ -312,6 +314,23 @@ class AuthRepository {
     } on FormatException {
       throw const ApiException(code: 'invalid_server_response');
     }
+  }
+
+  NotificationApi get _notificationApi => NotificationApi(
+    apiClient: _apiClient,
+    accessTokenProvider: currentAccessToken,
+  );
+
+  Future<NotificationInbox> loadNotificationInbox() {
+    return _notificationApi.loadInbox();
+  }
+
+  Future<void> markNotificationRead(String notificationID) {
+    return _notificationApi.markRead(notificationID);
+  }
+
+  Future<int> markAllNotificationsRead() {
+    return _notificationApi.markAllRead();
   }
 
   Future<void> logout() async {
