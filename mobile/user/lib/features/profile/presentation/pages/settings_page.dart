@@ -14,6 +14,7 @@ import 'package:user/features/auth/presentation/shared/widgets/auth_floating_not
 import 'package:user/features/auth/presentation/shared/widgets/auth_icon_action_button.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_morphing_button.dart';
 import 'package:user/features/profile/data/indonesia_region_repository.dart';
+import 'package:user/features/profile/data/account_settings_api.dart';
 import 'package:user/features/profile/presentation/models/profile_location_cooldown.dart';
 import '../widgets/settings_field.dart';
 
@@ -30,6 +31,7 @@ class SettingsPage extends StatefulWidget {
     this.locationCooldown,
     this.onSetLocation,
     this.onChangeUsername,
+    this.loadUsernameState,
     this.onChangePassword,
     this.loadProvinces,
     this.loadRegencies,
@@ -51,6 +53,7 @@ class SettingsPage extends StatefulWidget {
 
   /// These callbacks are intentionally separate from account recovery.
   final Future<void> Function(String newUsername)? onChangeUsername;
+  final Future<AccountSettingsUsernameState> Function()? loadUsernameState;
   final Future<void> Function(String currentPassword, String newPassword)?
       onChangePassword;
 
@@ -271,7 +274,75 @@ class _SettingsPageState extends State<SettingsPage>
   }
 
   Future<void> _handleChangeUsernameTap() async {
-    final controller = TextEditingController(text: widget.currentUsername);
+    AccountSettingsUsernameState? usernameState;
+    final loadUsernameState = widget.loadUsernameState;
+    if (loadUsernameState != null) {
+      try {
+        usernameState = await loadUsernameState().timeout(
+          const Duration(seconds: 12),
+        );
+      } catch (error) {
+        if (mounted) _showFloatingNotification(_credentialFailure(error));
+        return;
+      }
+      if (!mounted) return;
+
+      if (!usernameState.canChange) {
+        final availableAt = usernameState.nextAvailableAt?.toLocal();
+        final date = availableAt == null
+            ? 'after the current 14-day cooldown ends'
+            : MaterialLocalizations.of(context).formatMediumDate(availableAt);
+        final time = availableAt == null
+            ? ''
+            : ' at ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(availableAt))}';
+        final colors = FixbackColors.of(context);
+        await showAuthAnchoredDialog<void>(
+          context: context,
+          stretch: true,
+          builder: (dialogContext) => AuthAnchoredDialog(
+            icon: Icons.lock_clock_outlined,
+            foregroundColor: colors.warning,
+            iconBackground: colors.warningContainer,
+            title: 'Username change unavailable',
+            description: 'Username changes are limited to once every 14 days.',
+            headerAction: AuthIconActionButton(
+              icon: Icons.close_rounded,
+              tooltip: 'Close username information',
+              semanticLabel: 'Close username information',
+              onPressed: () => Navigator.of(dialogContext).pop(),
+            ),
+            extra: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AuthDialogInformationOption(
+                  title: 'Current Username',
+                  description: '@${usernameState!.username}',
+                ),
+                const SizedBox(height: FixbackSizes.space3),
+                AuthDialogInformationOption(
+                  title: 'Available again',
+                  description: '$date$time',
+                ),
+              ],
+            ),
+            actions: SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(AuthFieldFrame.controlHeight),
+                ),
+                child: const Text('GOT IT'),
+              ),
+            ),
+          ),
+        );
+        return;
+      }
+    }
+
+    final currentUsername = usernameState?.username ?? widget.currentUsername;
+    final controller = TextEditingController(text: currentUsername);
     final onSave = widget.onChangeUsername;
     var isSaving = false;
     var isSuccess = false;
@@ -289,7 +360,7 @@ class _SettingsPageState extends State<SettingsPage>
             final colors = FixbackColors.of(dialogContext);
             final normalized = controller.text.replaceAll(RegExp(r'\s+'), '').toLowerCase();
             final valid = AuthValidators.isUsernameLengthValid(normalized) &&
-                normalized != widget.currentUsername.toLowerCase() &&
+                normalized != currentUsername.toLowerCase() &&
                 !isSaving &&
                 cooldownHelper == null &&
                 onSave != null;
@@ -323,9 +394,9 @@ class _SettingsPageState extends State<SettingsPage>
                 children: [
                   AuthDialogInformationOption(
                     title: 'Current Username',
-                    description: widget.currentUsername.isEmpty
+                    description: currentUsername.isEmpty
                         ? 'Unavailable'
-                        : '@${widget.currentUsername}',
+                        : '@${currentUsername}',
                   ),
                   const SizedBox(height: FixbackSizes.space3),
                   AuthFieldFrame(
