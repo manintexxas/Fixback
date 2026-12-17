@@ -48,36 +48,15 @@ class _AppEntryPointState extends State<AppEntryPoint> {
   }
 
   Future<bool> _confirmAndLogout() async {
+    // Settings owns the Auth-styled confirmation modal. This callback only
+    // executes the confirmed session revocation and must not show a second
+    // platform AlertDialog.
     if (_isLoggingOut) return false;
-    final shouldLogout = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Log out?'),
-        content: const Text('You will need to sign in again to use FIXBACK.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('CANCEL'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('LOG OUT'),
-          ),
-        ],
-      ),
-    );
-    if (shouldLogout != true || !mounted) return false;
     setState(() => _isLoggingOut = true);
     try {
       await widget.controller.logout();
       return true;
     } catch (_) {
-      if (!mounted) return false;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Unable to log out. Check your connection and try again.'),
-        ),
-      );
       return false;
     } finally {
       if (mounted) setState(() => _isLoggingOut = false);
