@@ -318,3 +318,53 @@ FOR UPDATE
 }
 
 var _ = time.RFC3339Nano
+
+func (r *ChatRepository) FindConnectionRecipients(
+	ctx context.Context,
+	userID string,
+	query string,
+	limit int,
+) ([]domainchat.ConnectionCandidate, error) {
+	if r == nil || r.pool == nil {
+		return nil, errors.New("chat repository database pool is nil")
+	}
+	rows, err := r.pool.Query(ctx, `
+SELECT candidate.id::text, candidate.username
+FROM public.users AS candidate
+WHERE candidate.id <> $1::uuid
+  AND candidate.status = 'ACTIVE'
+  AND candidate.deleted_at IS NULL
+  AND candidate.username ILIKE '%' || replace(replace(replace($2, '#', '##'), '%', '#%'), '_', '#_') || '%' ESCAPE '#'
+  AND EXISTS (
+      SELECT 1 FROM public.users AS requester
+      WHERE requester.id = $1::uuid
+        AND requester.status = 'ACTIVE'
+        AND requester.deleted_at IS NULL
+  )
+  AND NOT EXISTS (
+      SELECT 1
+      FROM public.user_connections AS connection
+      WHERE connection.participant_low_id = LEAST($1::uuid, candidate.id)
+        AND connection.participant_high_id = GREATEST($1::uuid, candidate.id)
+        AND connection.status IN ('PENDING', 'CONNECTED')
+  )
+ORDER BY LOWER(candidate.username), candidate.id
+LIMIT $3
+`, userID, query, limit)
+	if err != nil {
+		return nil, fmt.Errorf("find Connect recipients: %w", err)
+	}
+	defer rows.Close()
+	items := make([]domainchat.ConnectionCandidate, 0)
+	for rows.Next() {
+		var item domainchat.ConnectionCandidate
+		if err := rows.Scan(&item.UserID, &item.Username); err != nil {
+			return nil, fmt.Errorf("scan Connect recipient: %w", err)
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate Connect recipients: %w", err)
+	}
+	return items, nil
+}
