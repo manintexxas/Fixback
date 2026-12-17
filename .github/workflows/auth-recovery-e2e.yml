@@ -57,10 +57,6 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Resolve SecureImage module checksum
-        run: |
-          go mod download -json github.com/manintexxas/idiomatic-desain-pattern/03-SecureImage@v0.0.0-20261216161322-d4b38a97de1b
-
       - name: Install PostgreSQL client
         run: |
           sudo apt-get update
