@@ -12,6 +12,8 @@ on:
       - "mobile/user/**"
       - "go.mod"
       - "go.sum"
+      - "model-api/**"
+      - "model-api/**"
   pull_request:
     paths:
       - ".github/workflows/auth-recovery-e2e.yml"
@@ -99,7 +101,12 @@ jobs:
         run: |
           go test -race ./internal/application/auth ./internal/application/experience ./internal/domain/experience ./internal/infrastructure/email/smtp ./internal/infrastructure/persistence/postgres -count=1
 
-      - name: Run Posts API draft tests
+      - name: Run AI relevance-gate tests
+        run: |
+          go test ./model-api/... -count=1
+          go test -race ./model-api/... -count=1
+
+      - name: Run Posts API and issue-analysis HTTP tests
         run: |
           go test ./internal/domain/post ./internal/application/post ./internal/transport/http/handler -count=1
           go test ./internal/infrastructure/persistence/postgres -run "^TestPostRepository" -count=1
