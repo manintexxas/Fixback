@@ -89,7 +89,9 @@ The local `.env` must also contain `AUTH_REGISTRATION_GRANT_HMAC_KEY` as standar
 
 ```powershell
 $bytes = New-Object byte[] 48
-[System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+$rng.Dispose()
 $key = [Convert]::ToBase64String($bytes)
 Add-Content -Path .\.env -Value "AUTH_REGISTRATION_GRANT_HMAC_KEY=$key"
 ```
