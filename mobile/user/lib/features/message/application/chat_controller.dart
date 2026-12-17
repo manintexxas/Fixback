@@ -79,7 +79,13 @@ class ChatController extends ChangeNotifier {
   Future<ChatConversation> createOrGetConversation(String participantId) async {
     final conversation =
         await _repository.createOrGetDirectConversation(participantId);
-    await loadInbox(refresh: true);
+    // The conversation has been created successfully. A temporary inbox
+    // refresh failure must not prevent opening the new conversation.
+    try {
+      await loadInbox(refresh: true);
+    } catch (_) {
+      // The inbox can be refreshed independently when the page resumes.
+    }
     return conversation;
   }
 
