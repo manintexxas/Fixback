@@ -23,12 +23,21 @@ type Model2Input = domain.Model2Input
 type Model2Result = domain.Model2Result
 type Model1Response = providers.Model1Response
 type Model2Response = providers.Model2Response
+type AIError = domain.AIError
+type AIErrorCode = domain.ErrorCode
 
 const (
 	PipelineCompleted   = application.PipelineCompleted
 	PipelineEarlyExit   = application.PipelineEarlyExit
 	PipelineNeedsReview = application.PipelineNeedsReview
 	PipelineRejected    = application.PipelineRejected
+	AIErrorInvalidInput = domain.ErrorInvalidInput
+	AIErrorProviderConfig = domain.ErrorProviderConfig
+	AIErrorProviderUnavailable = domain.ErrorProviderUnavailable
+	AIErrorProviderTimeout = domain.ErrorProviderTimeout
+	AIErrorProviderRateLimit = domain.ErrorProviderRateLimit
+	AIErrorInvalidOutput = domain.ErrorInvalidOutput
+	AIErrorRequestCancelled = domain.ErrorRequestCancelled
 )
 
 // NewModel1 wires only Gemini and exposes Service.DescribeImage.

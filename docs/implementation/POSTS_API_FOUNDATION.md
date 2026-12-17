@@ -78,3 +78,44 @@ The mobile flow is:
 The crop output is a local PNG preview using the feed's 16:10 ratio. The original selected bytes remain unchanged in a separate state value. The later media-intake request must use the original bytes as the source evidence; the adjusted preview must not replace the source file before SecureImage extracts the source metadata. Camera-captured GPS evidence remains separate from gallery EXIF evidence.
 
 The current mobile confirmation is UI-only. It does not send image bytes or create a published post until the media-intake pipeline is implemented.
+
+
+## Issue-analysis preflight
+
+The authenticated `POST /v1/posts/analyze` endpoint is a preflight for a post
+the client intends to submit as a civic issue report. It is deliberately
+separate from ordinary social-post creation.
+
+Multipart fields:
+
+- `image`: one original image file, required, maximum 32 MiB.
+- `body`: optional user-authored post text, maximum 4,000 Unicode code points.
+
+Processing order:
+
+1. SecureImage validates the original and produces a sanitized derivative.
+2. The quality checker evaluates the original pixels. Its result is advisory
+   and never independently rejects a post.
+3. Model 1 (Gemini) evaluates the sanitized image for civic relevance and
+   eligible photograph evidence. `EARLY_EXIT` stops here; Model 2 is not called.
+4. Model 2 (Groq) receives only the Model 1 description and the user's text.
+   It checks whether the text is a relevant civic report and whether it is
+   consistent with the visual description.
+5. Only Model 2 `ACCEPT` returns `ISSUE_ELIGIBLE`. `REVIEW` returns
+   `NEEDS_REVIEW`; `REJECT` remains `REJECTED`. Both are terminal outcomes.
+
+The response includes `persisted: false`: this endpoint does not create a
+post, save media, or create a Maps marker. The client may proceed to a later
+post-persistence step only when the issue analysis is eligible. No radius,
+cluster, or geographic grouping calculation is performed here.
+
+The endpoint returns safe summaries only. Original EXIF/GPS, the full
+SecureImage source report, raw software declarations, and image bytes are not
+returned. An unavailable AI configuration leaves the API running, but this
+preflight endpoint returns `503 ai_unavailable` until both provider
+credentials are configured.
+
+The API server defaults to a 60-second read timeout and a 150-second write
+timeout so the synchronous AI preflight can finish within its 125-second
+request budget. These remain configurable through
+`HTTP_READ_TIMEOUT` and `HTTP_WRITE_TIMEOUT`.

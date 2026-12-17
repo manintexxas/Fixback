@@ -37,8 +37,10 @@ func (noopObserver) Observe(context.Context, Event) {}
 type PipelineStatus string
 
 const (
-	PipelineCompleted PipelineStatus = "COMPLETED"
-	PipelineEarlyExit PipelineStatus = "EARLY_EXIT"
+	PipelineCompleted   PipelineStatus = "COMPLETED"
+	PipelineEarlyExit   PipelineStatus = "EARLY_EXIT"
+	PipelineNeedsReview PipelineStatus = "NEEDS_REVIEW"
+	PipelineRejected    PipelineStatus = "REJECTED"
 )
 
 type PipelineResult struct {
@@ -90,9 +92,14 @@ func (s *Service) AnalyzeDescription(ctx context.Context, input domain.Model2Inp
 	return s.analyze(ctx, newCorrelationID(), input)
 }
 
-// AnalyzeImage runs Model 1 -> Model 2. Early exit is a normal terminal result.
-// Model 2 failure returns an error, never a completed result containing only M1.
+// AnalyzeImage runs Model 1 -> Model 2 without user-authored post text.
 func (s *Service) AnalyzeImage(ctx context.Context, input domain.Model1Input) (PipelineResult, error) {
+	return s.AnalyzePost(ctx, input, "")
+}
+
+// AnalyzePost runs Model 1 -> Model 2 and includes the user's post text in the
+// Model 2 relevance gate. The user text is never treated as visual evidence.
+func (s *Service) AnalyzePost(ctx context.Context, input domain.Model1Input, userPostText string) (PipelineResult, error) {
 	if s.model1 == nil || s.model2 == nil {
 		return PipelineResult{}, domain.NewAIError(domain.ErrorProviderConfig, "ai_handler.entry_point", false, fmt.Errorf("both Model 1 and Model 2 adapters are required for the full pipeline"))
 	}
@@ -117,6 +124,7 @@ func (s *Service) AnalyzeImage(ctx context.Context, input domain.Model1Input) (P
 
 	model2Input := domain.Model2Input{
 		ImageDescription: model1Response.Result.ImageDescription,
+		UserPostText:     userPostText,
 		OutputLocale:     s.config.OutputLocale,
 	}
 	model2Response, err := s.analyze(ctx, correlationID, model2Input)
@@ -125,13 +133,27 @@ func (s *Service) AnalyzeImage(ctx context.Context, input domain.Model1Input) (P
 		return PipelineResult{}, err
 	}
 
-	result.Status = PipelineCompleted
+	switch model2Response.Result.Decision {
+	case "ACCEPT":
+		result.Status = PipelineCompleted
+	case "REVIEW":
+		result.Status = PipelineNeedsReview
+	case "REJECT":
+		result.Status = PipelineRejected
+	default:
+		return PipelineResult{}, domain.NewAIError(
+			domain.ErrorInvalidOutput,
+			"model2.route_decision",
+			false,
+			fmt.Errorf("unsupported Model 2 decision %q", model2Response.Result.Decision),
+		)
+	}
 	result.Model2 = &model2Response.Result
 	result.Usage.InputTokens += model2Response.Usage.InputTokens
 	result.Usage.OutputTokens += model2Response.Usage.OutputTokens
 	result.Usage.TotalTokens += model2Response.Usage.TotalTokens
 	result.TotalLatency = time.Since(started)
-	s.observe(ctx, Event{CorrelationID: correlationID, Stage: "HANDLER", Duration: result.TotalLatency, Usage: result.Usage, Outcome: "COMPLETED", Decision: model2Response.Result.Decision})
+	s.observe(ctx, Event{CorrelationID: correlationID, Stage: "HANDLER", Duration: result.TotalLatency, Usage: result.Usage, Outcome: string(result.Status), Decision: model2Response.Result.Decision})
 	return result, nil
 }
 
