@@ -390,6 +390,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
   }
 
   void _openCommentsViewer() {
+    if (widget.post.isLivePost) return;
     _commentFocusNode.unfocus();
     showModalBottomSheet<void>(
       context: context,
@@ -594,7 +595,9 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     FixbackColors fixback,
   ) {
     return ClipRRect(
-      key: ValueKey<String>('home-post-image-${widget.post.username}'),
+      key: ValueKey<String>(
+        'home-post-image-${widget.post.id ?? widget.post.username}',
+      ),
       borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
       child: AspectRatio(
         aspectRatio: 16 / 10,
@@ -603,25 +606,39 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
             color: fixback.surfaceContainer,
             border: Border.all(color: fixback.borderSubtle),
           ),
-          child: Center(
-            child: Container(
-              width: 48,
-              height: 48,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
-                borderRadius: BorderRadius.circular(
-                  FixbackSizes.radiusMedium,
+          child: widget.post.imageBytes == null
+              ? Center(
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surface,
+                      borderRadius: BorderRadius.circular(
+                        FixbackSizes.radiusMedium,
+                      ),
+                      border: Border.all(color: fixback.borderSubtle),
+                    ),
+                    child: Icon(
+                      Icons.photo_outlined,
+                      size: 26,
+                      color: fixback.textSecondary.withValues(alpha: 0.8),
+                    ),
+                  ),
+                )
+              : Image.memory(
+                  widget.post.imageBytes!,
+                  fit: BoxFit.cover,
+                  width: double.infinity,
+                  height: double.infinity,
+                  errorBuilder: (context, error, stackTrace) => ColoredBox(
+                    color: fixback.surfaceContainer,
+                    child: Icon(
+                      Icons.broken_image_outlined,
+                      color: fixback.textSecondary,
+                    ),
+                  ),
                 ),
-                border: Border.all(color: fixback.borderSubtle),
-              ),
-              child: Icon(
-                Icons.photo_outlined,
-                size: 26,
-                color: fixback.textSecondary.withValues(alpha: 0.8),
-              ),
-            ),
-          ),
         ),
       ),
     );
@@ -660,7 +677,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     final commentAction = _PostIconAction(
       key: ValueKey<String>('home-post-comment-button-${widget.post.username}'),
       tooltip: 'Comment',
-      count: _comments.length,
+      count: widget.post.isLivePost ? 0 : _comments.length,
       icon: Icons.mode_comment_outlined,
       onTap: isDetail
           ? _focusCommentInput
@@ -725,6 +742,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     ThemeData theme,
     FixbackColors fixback,
   ) {
+    if (widget.post.isLivePost) return const SizedBox.shrink();
     final previewComments = _comments.take(3).toList();
 
     return Column(

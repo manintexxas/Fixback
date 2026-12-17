@@ -1,121 +1,117 @@
-# Posts API Foundation
+# FIXBACK Unified AI Post Flow
 
-## Scope
+## Scope and output
 
-The first Posts API increment creates a private post draft for the authenticated user. It is the lifecycle entry point for future post creation, not a media-upload or publication endpoint.
+All posts submitted through the current composer use one AI pipeline. There is no separate GENERAL path. A post requires one image; the user's accompanying text is optional context.
 
-A newly created row has status `DRAFT`. Drafts are not returned in the public feed, do not award EXP, and do not increment Profile post statistics.
+Model 2 generates `titleDisplay` and `descDisplay`. Those values are the card title and description. They are read-only in this implementation. No edit-title or edit-description UI or endpoint is introduced.
 
-## Create a draft
+## Lifecycle
+
+1. Flutter sends the selected image, optional body, and a stable `client_request_id`.
+2. The API validates the request and sends the original image through SecureImage.
+3. Media quality inspection is advisory and does not independently accept or reject a post.
+4. Model 1 performs the initial visual relevance check. `EARLY_EXIT` stops the pipeline before Model 2.
+5. Model 2 checks the image description, optional user text, relevance and consistency. `REJECT` and `REVIEW` do not create a publishable post.
+6. Only `ACCEPT` proceeds to the Duplicate Active Report Guard.
+7. If no duplicate is found, the backend stores a private `DRAFT`, Model 2 card fields, and the SecureImage-sanitized media derivative.
+8. Flutter retrieves that sanitized derivative through the owner-authorized media endpoint and displays a read-only preview using the existing anchored dialog/card assets.
+9. Cancel discards the private draft. Publish asks the backend to transition the draft to `PUBLISHED`.
+10. Feed API returns only published posts. Flutter maps the response to the existing `HomePreviewPostCard`.
+
+The database is the source of truth for publication. A draft is not visible in Feed, and an AI `ACCEPT` is not the same as a published post.
+
+## AI decisions
+
+| Pipeline result | Persistence | Next action |
+|---|---|---|
+| Model 1 `EARLY_EXIT` | None | Stop before Model 2 |
+| Model 2 `REJECT` | None | Stop |
+| Model 2 `REVIEW` | None | Stop publication |
+| Model 2 `ACCEPT` | Private draft after duplicate guard | Preview, then user confirmation |
+| Provider/validation error | None | Return safe error; Flutter uses floating notification |
+
+Model 2 receives the Model 1 visual description and optional user text, not the raw image bytes. The original image is processed transiently by SecureImage and the media-quality checker. Only the sanitized derivative is persisted and served.
+
+## Duplicate Active Report Guard
+
+The guard is scoped to the authenticated owner ID (`author_id` / `user_id`), never username. It considers only an existing published report whose status is `CYCLE` or `CONFIRMED`. Reports marked `FIXED` or `ARCHIVED` do not block a new report. An identical report from another user does not block the current user.
+
+For this first implementation, "identical" is intentionally strict. The signature combines the SHA-256 fingerprint of the SecureImage-sanitized image with normalized structured Model 2 identity fields: civic category, primary object class/type, event type, condition, material, scene context and visual features. Display title/description, GPS, location and radius are excluded.
+
+This detects a repeat submission of the same sanitized visual evidence with the same structured issue identity. It does not prove that two different photos depict different incidents. Without location/radius or a separate stable incident-identity signal, treating different photos in the same category as identical could block unrelated reports from the same user. The agreed radius check is therefore not implemented here.
+
+The application checks for a duplicate before it creates a draft. A partial unique PostgreSQL index on owner plus signature enforces the same rule during publication, so concurrent publish requests cannot create two active copies. A conflict returns `409 duplicate_active_report` and the existing report ID.
+
+## HTTP contract
+
+### Analyze and create a draft
 
 ```http
-POST /v1/posts
+POST /v1/posts/analyze
 Authorization: Bearer <access-token>
-Content-Type: application/json
+Content-Type: multipart/form-data
 ```
 
-Request:
+| Multipart field | Required | Rule |
+|---|---|---|
+| `image` | Yes | One image; maximum 32 MiB input |
+| `body` | No | Maximum 4,000 Unicode code points |
+| `client_request_id` | Yes | 8–128 safe characters; reused when retrying the same selected photo |
 
-```json
-{
-  "client_request_id": "client-generated-unique-key",
-  "body": "Optional post text"
-}
+For an accepted post, the response includes `status: ISSUE_ELIGIBLE`, `persisted: true`, and a `post` whose status is `DRAFT`. Here `persisted` means a private draft and its media metadata were saved, not that the post has been published.
+
+The draft response contains `id`, `title_display`, `desc_display`, `civic_category`, and `media_url`. The client cannot submit owner ID, AI-generated title/description, category, duplicate signature, GPS or EXIF.
+
+### Preview media
+
+```http
+GET /v1/posts/{post_id}/media
+Authorization: Bearer <access-token>
 ```
 
-- `client_request_id` is required, 8–128 characters, and scoped to the authenticated author.
-- Repeating the same key with the same body returns the same draft.
-- Reusing the same key with different text returns `409 idempotency_conflict`.
-- `body` is optional to allow image-only drafts in a later media increment. Maximum length is 4,000 Unicode code points.
-- The author ID is derived only from the verified access-token principal. It is never accepted from the request body.
+Published media can be read by an authenticated user. A `DRAFT` media asset can only be read by its owner. The endpoint serves only the sanitized derivative and uses the stored content type plus `X-Content-Type-Options: nosniff`.
 
-Successful response (`201 Created`):
+### Publish
 
-```json
-{
-  "data": {
-    "id": "post-uuid",
-    "body": null,
-    "status": "DRAFT",
-    "created_at": "2026-12-17T06:00:00Z",
-    "updated_at": "2026-12-17T06:00:00Z"
-  }
-}
+```http
+POST /v1/posts/{post_id}/publish
+Authorization: Bearer <access-token>
 ```
 
-Supported errors include `unauthorized`, `invalid_request`, `invalid_client_request_id`, `invalid_post_body`, `post_body_too_long`, `idempotency_conflict`, `account_not_found`, `request_timeout`, and `posts_unavailable`.
+The backend verifies ownership, active account state, AI-generated card content, duplicate signature and media metadata in a database transaction. Publication is idempotent for an already-published post. A concurrent duplicate conflict returns HTTP 409.
 
-## Lifecycle extension points
+### Discard
 
-The database state constraint reserves the following lifecycle states for later increments:
-
-```text
-DRAFT
-  -> MEDIA_PENDING
-  -> PROCESSING
-      -> PUBLISHED
-      -> SOFT_REJECTED
-      -> REJECTED
-PUBLISHED
-  -> ARCHIVED
+```http
+DELETE /v1/posts/{post_id}
+Authorization: Bearer <access-token>
 ```
 
-Future increments should add, in order:
+Only the authenticated owner's `DRAFT` can be discarded. Published posts cannot be removed through this draft endpoint.
 
-1. A media-asset registry and authenticated media intake route.
-2. SecureImage validation/sanitization, capture-time and location evidence checks, and private object storage.
-3. A post-media relationship that attaches only a successfully validated media asset to its owning draft.
-4. An explicit publish transition. Feed reads and EXP/Profile statistics should consume only published posts.
+### Feed
 
-The current endpoint deliberately does not accept base64, multipart image bytes, GPS coordinates, or client-supplied author IDs. Do not persist raw image binaries in the Posts table.
+```http
+GET /v1/posts/feed?limit=20&offset=0
+Authorization: Bearer <access-token>
+```
 
-## Photo adjustment and evidence preservation
+The feed returns only `PUBLISHED` posts joined to an active account and its media. It is ordered newest-first. Limit is 1–50; default is 20.
 
-The mobile flow is:
+## Persistence and storage
 
-`pick photo -> adjust (crop/reposition/zoom) -> preview -> upload confirmation`.
+Migration `000027_post_analysis_media` adds `title_display`, `desc_display`, `civic_category`, `duplicate_signature` and `report_status` to `posts`, plus a `post_media` table. Ownership remains tied to the stable user ID. Username is read only as feed display data.
 
-The crop output is a local PNG preview using the feed's 16:10 ratio. The original selected bytes remain unchanged in a separate state value. The later media-intake request must use the original bytes as the source evidence; the adjusted preview must not replace the source file before SecureImage extracts the source metadata. Camera-captured GPS evidence remains separate from gallery EXIF evidence.
+The local media adapter stores only sanitized files below `STORAGE_LOCAL_ROOT/posts` (default `./storage/posts`). Random storage keys are used, files are written with private permissions, and the root storage directory is ignored by Git. PostgreSQL stores the storage key, content type, byte size, SHA-256 and image dimensions, not the file contents or original EXIF.
 
-The current mobile confirmation is UI-only. It does not send image bytes or create a published post until the media-intake pipeline is implemented.
+The local filesystem adapter is for local development and a single API instance. A multi-instance production deployment needs a shared persistent volume or object-storage adapter before horizontal scaling.
 
+## Existing assets reused
 
-## Issue-analysis preflight
-
-The authenticated `POST /v1/posts/analyze` endpoint is a preflight for a post
-the client intends to submit as a civic issue report. It is deliberately
-separate from ordinary social-post creation.
-
-Multipart fields:
-
-- `image`: one original image file, required, maximum 32 MiB.
-- `body`: optional user-authored post text, maximum 4,000 Unicode code points.
-
-Processing order:
-
-1. SecureImage validates the original and produces a sanitized derivative.
-2. The quality checker evaluates the original pixels. Its result is advisory
-   and never independently rejects a post.
-3. Model 1 (Gemini) evaluates the sanitized image for civic relevance and
-   eligible photograph evidence. `EARLY_EXIT` stops here; Model 2 is not called.
-4. Model 2 (Groq) receives only the Model 1 description and the user's text.
-   It checks whether the text is a relevant civic report and whether it is
-   consistent with the visual description.
-5. Only Model 2 `ACCEPT` returns `ISSUE_ELIGIBLE`. `REVIEW` returns
-   `NEEDS_REVIEW`; `REJECT` remains `REJECTED`. Both are terminal outcomes.
-
-The response includes `persisted: false`: this endpoint does not create a
-post, save media, or create a Maps marker. The client may proceed to a later
-post-persistence step only when the issue analysis is eligible. No radius,
-cluster, or geographic grouping calculation is performed here.
-
-The endpoint returns safe summaries only. Original EXIF/GPS, the full
-SecureImage source report, raw software declarations, and image bytes are not
-returned. An unavailable AI configuration leaves the API running, but this
-preflight endpoint returns `503 ai_unavailable` until both provider
-credentials are configured.
-
-The API server defaults to a 60-second read timeout and a 150-second write
-timeout so the synchronous AI preflight can finish within its 125-second
-request budget. These remain configurable through
-`HTTP_READ_TIMEOUT` and `HTTP_WRITE_TIMEOUT`.
+- Existing home composer and photo picker.
+- Existing authenticated `ApiClient` for multipart, JSON, GET, DELETE and byte responses.
+- Existing anchored dialog for preview and blocked outcomes.
+- Existing floating notification for AI/network/server failures.
+- Existing `HomePreviewPostCard` for Feed display.
+- Model 2 `titleDisplay` and `descDisplay` are read-only. No text editing is included.

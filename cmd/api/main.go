@@ -183,8 +183,13 @@ func run() error {
 	}
 	experienceHandler.RegisterRoutes(apiHandler)
 
+	postService, err := bootstrap.NewPostService(pool, cfg.Storage)
+	if err != nil {
+		return fmt.Errorf("initialize post workflow: %w", err)
+	}
+
 	postsHandler, err := bootstrap.NewPostsHandler(
-		pool,
+		postService,
 		cfg.Auth,
 		appLogger,
 	)
@@ -205,6 +210,7 @@ func run() error {
 	postAnalysisHandler, err := bootstrap.NewPostAnalysisHandler(
 		cfg.Auth,
 		appLogger,
+		postService,
 	)
 	if err != nil {
 		return fmt.Errorf("initialize post analysis module: %w", err)

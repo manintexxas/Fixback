@@ -109,6 +109,7 @@ jobs:
       - name: Run Posts API and issue-analysis HTTP tests
         run: |
           go test ./internal/domain/post ./internal/application/post ./internal/transport/http/handler -count=1
+          go test ./internal/infrastructure/storage/localmedia -count=1
           go test ./internal/infrastructure/persistence/postgres -run "^TestPostRepository" -count=1
 
       - name: Run SecureImage adapter tests
