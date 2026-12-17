@@ -46,6 +46,27 @@ class AuthController extends ChangeNotifier {
     return _repository.loadExperienceSnapshot();
   }
 
+  Future<NotificationInbox> loadNotificationInbox() {
+    if (_status != AuthStatus.signedIn) {
+      throw StateError('A signed-in account is required.');
+    }
+    return _repository.loadNotificationInbox();
+  }
+
+  Future<void> markNotificationRead(String notificationID) {
+    if (_status != AuthStatus.signedIn) {
+      throw StateError('A signed-in account is required.');
+    }
+    return _repository.markNotificationRead(notificationID);
+  }
+
+  Future<int> markAllNotificationsRead() {
+    if (_status != AuthStatus.signedIn) {
+      throw StateError('A signed-in account is required.');
+    }
+    return _repository.markAllNotificationsRead();
+  }
+
   Future<void> setRememberMePreference(bool value) async {
     _rememberMe = value;
     notifyListeners();
