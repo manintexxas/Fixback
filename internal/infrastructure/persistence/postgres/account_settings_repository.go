@@ -191,6 +191,9 @@ WHERE user_id = $1::uuid
 func mapAccountSettingsPostgresError(err error) error {
 	var postgresErr *pgconn.PgError
 	if errors.As(err, &postgresErr) {
+		if postgresErr.Code == "42P01" || postgresErr.Code == "42703" {
+			return appauth.ErrSettingsMigrationRequired
+		}
 		if postgresErr.Code == "23505" && postgresErr.ConstraintName == "users_username_active_uq" {
 			return domainrecovery.ErrUsernameAlreadyTaken
 		}
