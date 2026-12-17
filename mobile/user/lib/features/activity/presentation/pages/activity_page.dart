@@ -30,20 +30,22 @@ enum ActivityKind {
 extension ActivityKindPresentation on ActivityKind {
   bool get isPostUpdate =>
       this == ActivityKind.postUploaded ||
-      this == ActivityKind.postUploadFailed;
+      this == ActivityKind.postUploadFailed ||
+      this == ActivityKind.postLike ||
+      this == ActivityKind.postComment ||
+      this == ActivityKind.postShare ||
+      this == ActivityKind.mention;
 
-  bool get isSystemEvent => switch (this) {
-    ActivityKind.postUploaded ||
-    ActivityKind.postUploadFailed ||
-    ActivityKind.usernameChanged ||
-    ActivityKind.usernameChangeAvailable ||
-    ActivityKind.passwordChanged ||
-    ActivityKind.profileUpdated ||
-    ActivityKind.profilePhotoUpdated ||
-    ActivityKind.profileLocationUpdated ||
-    ActivityKind.expRewarded => true,
-    _ => false,
-  };
+  bool get isSystemEvent =>
+      this == ActivityKind.postUploaded ||
+      this == ActivityKind.postUploadFailed ||
+      this == ActivityKind.usernameChanged ||
+      this == ActivityKind.usernameChangeAvailable ||
+      this == ActivityKind.passwordChanged ||
+      this == ActivityKind.profileUpdated ||
+      this == ActivityKind.profilePhotoUpdated ||
+      this == ActivityKind.profileLocationUpdated ||
+      this == ActivityKind.expRewarded;
 
   String get actionText {
     switch (this) {
@@ -171,10 +173,15 @@ class ActivityNotification {
         _payloadString(record.payload, 'location_label'),
       'EXP_REWARDED' =>
         '+${_payloadInt(record.payload, 'reward_exp') ?? 0} EXP',
-      'POST_PUBLISHED' =>
+      'POST_PUBLISHED' ||
+      'POST_LIKED' ||
+      'POST_SHARED' =>
         _payloadString(record.payload, 'post_title'),
+      'POST_COMMENTED' ||
+      'MENTIONED' =>
+        _payloadString(record.payload, 'comment_preview'),
       'POST_UPLOAD_FAILED' =>
-        _payloadString(record.payload, 'reason'),
+        _payloadString(record.payload, 'failure_message'),
       _ => null,
     };
 
