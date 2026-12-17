@@ -264,9 +264,17 @@ class _HomePageState extends State<HomePage>
       builder: (dialogContext) {
         final colors = FixbackColors.of(dialogContext);
         final theme = Theme.of(dialogContext);
-        final footprintMessage = result.footprintIndicatorCount == 0
-            ? 'No known editing-software declaration was found.'
-            : '${result.footprintIndicatorCount} editing-footprint indicator(s) recorded.';
+        final footprintMessage = switch (result.footprintStatus) {
+          'METADATA_UNAVAILABLE' =>
+            'Editing-footprint metadata was not available in this image.',
+          'NO_DECLARED_EDITING_TOOL' =>
+            'No known editing-software declaration was found in EXIF.',
+          'SOFTWARE_DECLARED_UNCLASSIFIED' =>
+            'Software metadata was found, but no known editor matched.',
+          'INDICATOR_OBSERVED' =>
+            '${result.footprintIndicatorCount} editing-footprint indicator(s) recorded.',
+          _ => 'Editing-footprint metadata was inspected.',
+        };
 
         return AuthAnchoredDialog(
           icon: Icons.verified_outlined,
@@ -904,13 +912,13 @@ class _SelectedPhotoPreview extends StatelessWidget {
               IconButton(
                 key: const ValueKey('home-photo-edit'),
                 tooltip: 'Adjust photo',
-                onPressed: onEdit,
+                onPressed: isBusy ? null : onEdit,
                 icon: const Icon(Icons.tune_rounded),
               ),
               IconButton(
                 key: const ValueKey('home-photo-remove'),
                 tooltip: 'Remove photo',
-                onPressed: onRemove,
+                onPressed: isBusy ? null : onRemove,
                 icon: const Icon(Icons.close_rounded),
               ),
             ],
