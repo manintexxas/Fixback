@@ -42,6 +42,13 @@ class ChatController extends ChangeNotifier {
   String? get inboxErrorCode => _inboxErrorCode;
   String? get messageErrorCode => _messageErrorCode;
 
+  bool isConversationConnected(String conversationId) {
+    for (final conversation in _conversations) {
+      if (conversation.id == conversationId) return conversation.isConnected;
+    }
+    return true;
+  }
+
   Future<void> loadInbox({bool refresh = false}) async {
     if (_isLoadingInbox) return;
     if (!refresh && !_hasMoreConversations) return;
@@ -263,6 +270,11 @@ class ChatController extends ChangeNotifier {
     } catch (error) {
       if (_activeConversationId == conversationId) {
         _messageErrorCode = _readErrorCode(error);
+      }
+      if (_readErrorCode(error) == 'connection_required') {
+        try {
+          await loadInbox(refresh: true);
+        } catch (_) {}
       }
       rethrow;
     } finally {
