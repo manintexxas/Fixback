@@ -6,7 +6,7 @@ import '../data/chat_models.dart';
 import '../data/chat_repository.dart';
 
 /// State and use-case coordinator for private one-to-one Chat.
-/// It is injected into AppShell only during the final integration stage.
+/// It is injected into the authenticated AppShell and Message tab.
 class ChatController extends ChangeNotifier {
   ChatController({required ChatRepository repository}) : _repository = repository;
 
