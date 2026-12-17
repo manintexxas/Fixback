@@ -1,0 +1,130 @@
+package notification
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+)
+
+type EventType string
+
+const (
+	EventConnectionRequested    EventType = "CONNECTION_REQUESTED"
+	EventConnectionAccepted     EventType = "CONNECTION_ACCEPTED"
+	EventPostLiked              EventType = "POST_LIKED"
+	EventPostCommented           EventType = "POST_COMMENTED"
+	EventPostShared              EventType = "POST_SHARED"
+	EventMentioned               EventType = "MENTIONED"
+	EventPostPublished           EventType = "POST_PUBLISHED"
+	EventPostUploadFailed        EventType = "POST_UPLOAD_FAILED"
+	EventUsernameChanged         EventType = "USERNAME_CHANGED"
+	EventUsernameChangeAvailable EventType = "USERNAME_CHANGE_AVAILABLE"
+	EventPasswordChanged         EventType = "PASSWORD_CHANGED"
+	EventProfileUpdated          EventType = "PROFILE_UPDATED"
+	EventProfilePhotoUpdated     EventType = "PROFILE_PHOTO_UPDATED"
+	EventProfileLocationUpdated  EventType = "PROFILE_LOCATION_UPDATED"
+	EventEXPRewarded              EventType = "EXP_REWARDED"
+)
+
+type Category string
+
+const (
+	CategorySocial Category = "SOCIAL"
+	CategorySystem Category = "SYSTEM"
+)
+
+var (
+	ErrInvalidEvent       = errors.New("invalid notification event")
+	ErrNotificationNotFound = errors.New("notification not found")
+)
+
+type Event struct {
+	RecipientUserID string
+	ActorUserID     string
+	Type            EventType
+	Category        Category
+	ResourceType    string
+	ResourceID      string
+	IdempotencyKey  string
+	Payload         json.RawMessage
+	FixtureRunID    string
+}
+
+type Notification struct {
+	ID              string          `json:"id"`
+	Type            EventType       `json:"event_type"`
+	Category        Category        `json:"category"`
+	ActorUserID     *string         `json:"actor_user_id,omitempty"`
+	ActorUsername   *string         `json:"actor_username,omitempty"`
+	ResourceType    *string         `json:"resource_type,omitempty"`
+	ResourceID      *string         `json:"resource_id,omitempty"`
+	Payload         json.RawMessage `json:"payload"`
+	CreatedAt       time.Time       `json:"created_at"`
+	ReadAt          *time.Time      `json:"read_at"`
+}
+
+type Inbox struct {
+	Items       []Notification `json:"items"`
+	UnreadCount int            `json:"unread_count"`
+}
+
+func (e Event) Validate() error {
+	if strings.TrimSpace(e.RecipientUserID) == "" ||
+		strings.TrimSpace(e.IdempotencyKey) == "" ||
+		len(e.IdempotencyKey) > 220 ||
+		!Supported(e.Type) {
+		return ErrInvalidEvent
+	}
+
+	switch e.Category {
+	case CategorySystem:
+		if strings.TrimSpace(e.ActorUserID) != "" {
+			return ErrInvalidEvent
+		}
+	case CategorySocial:
+		if strings.TrimSpace(e.ActorUserID) == "" ||
+			e.ActorUserID == e.RecipientUserID {
+			return ErrInvalidEvent
+		}
+	default:
+		return ErrInvalidEvent
+	}
+
+	if e.Payload != nil {
+		var value map[string]any
+		if err := json.Unmarshal(e.Payload, &value); err != nil || value == nil {
+			return ErrInvalidEvent
+		}
+		if len(e.Payload) > 16*1024 {
+			return ErrInvalidEvent
+		}
+	}
+	if len(e.ResourceType) > 48 || len(e.ResourceID) > 160 {
+		return ErrInvalidEvent
+	}
+	return nil
+}
+
+func Supported(eventType EventType) bool {
+	switch eventType {
+	case EventConnectionRequested,
+		EventConnectionAccepted,
+		EventPostLiked,
+		EventPostCommented,
+		EventPostShared,
+		EventMentioned,
+		EventPostPublished,
+		EventPostUploadFailed,
+		EventUsernameChanged,
+		EventUsernameChangeAvailable,
+		EventPasswordChanged,
+		EventProfileUpdated,
+		EventProfilePhotoUpdated,
+		EventProfileLocationUpdated,
+		EventEXPRewarded:
+		return true
+	default:
+		return false
+	}
+}
