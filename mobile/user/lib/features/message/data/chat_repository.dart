@@ -11,6 +11,9 @@ class ChatRepository {
   Future<List<ChatRecipient>> findRecipients(String query) =>
       _api.findRecipients(query);
 
+  Future<List<ChatRecipient>> findConnectionRecipients(String query) =>
+      _api.findConnectionRecipients(query);
+
   Future<ChatConversation> createOrGetDirectConversation(String participantId) =>
       _api.createOrGetDirectConversation(participantId);
 
