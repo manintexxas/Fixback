@@ -72,7 +72,7 @@ jobs:
         run: |
           set -euo pipefail
           for migration in migrations/*.up.sql; do
-            echo "Applying \${migration}"
+            echo "Applying migration file"
             psql "$LOGIN_FLOW_TEST_DATABASE_URL" --set ON_ERROR_STOP=1 --file "$migration"
           done
 
@@ -96,7 +96,6 @@ jobs:
         with:
           channel: stable
           cache: true
-          cache-key: chat-\${{ runner.os }}-\${{ hashFiles('mobile/user/pubspec.yaml') }}
 
       - name: Resolve Flutter dependencies
         working-directory: mobile/user
