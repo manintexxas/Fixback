@@ -8,6 +8,7 @@ import '../features/auth/application/auth_controller.dart';
 import '../features/auth/presentation/coordinator/auth_coordinator.dart';
 import '../features/profile/data/profile_photo_api.dart';
 import '../features/profile/data/profile_location_api.dart';
+import '../features/profile/data/account_settings_api.dart';
 import 'app_entry_point.dart';
 
 class FixbackApp extends StatefulWidget {
@@ -15,12 +16,14 @@ class FixbackApp extends StatefulWidget {
     this.authController,
     this.profilePhotoApi,
     this.profileLocationApi,
+    this.accountSettingsApi,
     super.key,
   });
 
   final AuthController? authController;
   final ProfilePhotoApi? profilePhotoApi;
   final ProfileLocationApi? profileLocationApi;
+  final AccountSettingsApi? accountSettingsApi;
 
   @override
   State<FixbackApp> createState() => _FixbackAppState();
@@ -93,6 +96,7 @@ class _FixbackAppState extends State<FixbackApp> {
               controller: widget.authController!,
               profilePhotoApi: widget.profilePhotoApi,
               profileLocationApi: widget.profileLocationApi,
+              accountSettingsApi: widget.accountSettingsApi,
               themeMode: _themeMode,
               onThemeModeChanged: _changeThemeMode,
             ),
