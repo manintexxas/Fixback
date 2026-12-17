@@ -68,8 +68,8 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
   final _commentInputKey = GlobalKey();
 
   bool _isLiked = false;
-  bool _isCardContentHidden = false;
-  bool _isDetailContentHidden = false;
+  final bool _isCardContentHidden = false;
+  final bool _isDetailContentHidden = false;
   bool _didFocusInitialComments = false;
   late int _likeCount;
 
