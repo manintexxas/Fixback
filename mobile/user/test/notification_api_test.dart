@@ -6,10 +6,9 @@ import 'package:user/core/network/api_client.dart';
 import 'package:user/features/activity/data/notification_api.dart';
 
 class _Reply {
-  const _Reply(this.body, {this.statusCode = 200});
+  const _Reply(this.body);
 
   final Map<String, dynamic> body;
-  final int statusCode;
 }
 
 class _QueueHttpClient extends http.BaseClient {
@@ -24,7 +23,7 @@ class _QueueHttpClient extends http.BaseClient {
     final reply = replies.removeAt(0);
     return http.StreamedResponse(
       Stream<List<int>>.value(utf8.encode(jsonEncode(reply.body))),
-      reply.statusCode,
+      200,
       headers: const {'content-type': 'application/json'},
     );
   }
