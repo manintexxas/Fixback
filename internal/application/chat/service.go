@@ -10,6 +10,7 @@ import (
 
 type Repository interface {
 	FindRecipients(ctx context.Context, userID, query string, limit int) ([]domainchat.Recipient, error)
+	FindConnectionRecipients(ctx context.Context, userID, query string, limit int) ([]domainchat.ConnectionCandidate, error)
 	CreateOrGetDirectConversation(ctx context.Context, userID, participantID string) (domainchat.Conversation, error)
 	ListConversations(ctx context.Context, userID string, before *domainchat.Cursor, limit int) ([]domainchat.Conversation, *domainchat.Cursor, error)
 	ListMessages(ctx context.Context, userID, conversationID string, before *domainchat.Cursor, limit int) ([]domainchat.Message, *domainchat.Cursor, error)
@@ -41,6 +42,17 @@ func (s *Service) FindRecipients(ctx context.Context, userID, rawQuery string) (
 		return nil, err
 	}
 	return s.repository.FindRecipients(ctx, userID, query, 20)
+}
+
+func (s *Service) FindConnectionRecipients(ctx context.Context, userID, rawQuery string) ([]domainchat.ConnectionCandidate, error) {
+	if err := domainchat.ValidateUserID(userID); err != nil {
+		return nil, err
+	}
+	query, err := domainchat.NormalizeRecipientQuery(rawQuery)
+	if err != nil {
+		return nil, err
+	}
+	return s.repository.FindConnectionRecipients(ctx, userID, query, 20)
 }
 
 func (s *Service) CreateOrGetDirectConversation(ctx context.Context, userID, participantID string) (domainchat.Conversation, error) {
