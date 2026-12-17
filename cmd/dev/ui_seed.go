@@ -343,6 +343,20 @@ WHERE p.author_id = $1::uuid
 		return fmt.Errorf("check existing UI Post: %w", err)
 	}
 
+	// Reserved UI usernames may not be repurposed after they accumulate any
+	// other Post. Stop before writing media or a new Post row.
+	var existingPostCount int64
+	if err := pool.QueryRow(ctx, `
+SELECT COUNT(*)
+FROM public.posts
+WHERE author_id = $1::uuid
+`, authorID).Scan(&existingPostCount); err != nil {
+		return fmt.Errorf("preflight existing account Posts: %w", err)
+	}
+	if existingPostCount != 0 {
+		return errors.New("reserved UI account already owns Posts outside the UI seed; refusing to add another")
+	}
+
 	identity := domainpost.DuplicateIdentity{
 		SanitizedSHA256: fingerprint.SanitizedSHA256,
 		CivicCategory:   spec.Category,
