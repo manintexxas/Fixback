@@ -40,20 +40,20 @@ var (
 var uuidPattern = regexp.MustCompile("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 
 type Recipient struct {
-	UserID string "json:\"user_id\""
-	Username string "json:\"username\""
+	UserID string `json:"user_id"`
+	Username string `json:"username"`
 }
 
 // Conversation relationships use immutable user UUIDs. Usernames are resolved
 // from users only when a response is read and are never persisted as keys.
 type Conversation struct {
-	ID string "json:\"id\""
-	OtherParticipant Recipient "json:\"other_participant\""
-	LastMessage *MessagePreview "json:\"last_message,omitempty\""
-	UnreadCount int "json:\"unread_count\""
-	CreatedAt time.Time "json:\"created_at\""
-	ActivityAt time.Time "json:\"activity_at\""
-	IsConnected bool "json:\"is_connected\""
+	ID string `json:"id"`
+	OtherParticipant Recipient `json:"other_participant"`
+	LastMessage *MessagePreview `json:"last_message,omitempty"`
+	UnreadCount int `json:"unread_count"`
+	CreatedAt time.Time `json:"created_at"`
+	ActivityAt time.Time `json:"activity_at"`
+	IsConnected bool `json:"is_connected"`
 }
 
 type Connection struct {
@@ -67,25 +67,25 @@ type Connection struct {
 }
 
 type MessagePreview struct {
-	SenderID string "json:\"sender_id\""
-	Body string "json:\"body\""
-	Sequence int64 "json:\"sequence\""
-	CreatedAt time.Time "json:\"created_at\""
+	SenderID string `json:"sender_id"`
+	Body string `json:"body"`
+	Sequence int64 `json:"sequence"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type Message struct {
-	ID string "json:\"id\""
-	ConversationID string "json:\"conversation_id\""
-	SenderID string "json:\"sender_id\""
-	Body string "json:\"body\""
-	Sequence int64 "json:\"sequence\""
-	CreatedAt time.Time "json:\"created_at\""
+	ID string `json:"id"`
+	ConversationID string `json:"conversation_id"`
+	SenderID string `json:"sender_id"`
+	Body string `json:"body"`
+	Sequence int64 `json:"sequence"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type Cursor struct {
-	At time.Time "json:\"at\""
-	ID string "json:\"id\""
-	Sequence int64 "json:\"sequence,omitempty\""
+	At time.Time `json:"at"`
+	ID string `json:"id"`
+	Sequence int64 `json:"sequence,omitempty"`
 }
 
 func ValidateUserID(raw string) error {
