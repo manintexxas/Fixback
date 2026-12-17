@@ -30,7 +30,7 @@ type chatService interface {
 	ListConversations(ctx context.Context, userID string, before *domainchat.Cursor, limit int) ([]domainchat.Conversation, *domainchat.Cursor, error)
 	ListMessages(ctx context.Context, userID, conversationID string, before *domainchat.Cursor, limit int) ([]domainchat.Message, *domainchat.Cursor, error)
 	SendMessage(ctx context.Context, userID, conversationID, clientMessageID, body string) (domainchat.Message, error)
-	MarkConversationRead(ctx context.Context, userID, conversationID string) error
+	MarkConversationRead(ctx context.Context, userID, conversationID string, throughSequence int64) error
 }
 
 type ChatHandler struct {
@@ -46,6 +46,10 @@ type createDirectConversationRequest struct {
 type sendChatMessageRequest struct {
 	ClientMessageID string "json:\"client_message_id\""
 	Body string "json:\"body\""
+}
+
+type markChatReadRequest struct {
+	ThroughSequence int64 "json:\"through_sequence\""
 }
 
 func NewChatHandler(service chatService, accessTokens httpmiddleware.AccessTokenVerifier, logger *slog.Logger) (*ChatHandler, error) {
@@ -143,11 +147,25 @@ func (h *ChatHandler) SendMessage(c *gin.Context) {
 
 func (h *ChatHandler) MarkConversationRead(c *gin.Context) {
 	principal, ok := httpmiddleware.PrincipalFromContext(c)
-	if !ok { c.JSON(http.StatusUnauthorized, gin.H{"error":"unauthorized"}); return }
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error":"unauthorized"})
+		return
+	}
+	var request markChatReadRequest
+	if err := decodeChatJSON(c, &request); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error":"invalid_request"})
+		return
+	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), chatRequestTimeout)
 	defer cancel()
-	if err := h.service.MarkConversationRead(ctx, principal.UserID, c.Param("conversationID")); err != nil {
-		h.fail(c, ctx, err); return
+	if err := h.service.MarkConversationRead(
+		ctx,
+		principal.UserID,
+		c.Param("conversationID"),
+		request.ThroughSequence,
+	); err != nil {
+		h.fail(c, ctx, err)
+		return
 	}
 	c.Status(http.StatusNoContent)
 }
@@ -207,6 +225,8 @@ func (h *ChatHandler) fail(c *gin.Context, ctx context.Context, err error) {
 		c.JSON(http.StatusConflict, gin.H{"error":"message_idempotency_conflict"})
 	case errors.Is(err, domainchat.ErrInvalidCursor):
 		c.JSON(http.StatusBadRequest, gin.H{"error":"invalid_cursor"})
+	case errors.Is(err, domainchat.ErrInvalidReadSequence):
+		c.JSON(http.StatusBadRequest, gin.H{"error":"invalid_read_sequence"})
 	case errors.Is(err, context.Canceled):
 		return
 	case errors.Is(err, context.DeadlineExceeded):
