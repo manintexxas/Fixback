@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"time"
 
-	appNotification "FB/internal/application/notification"
 	domainNotification "FB/internal/domain/notification"
 	httpMiddleware "FB/internal/transport/http/middleware"
 
@@ -22,9 +21,9 @@ type notificationService interface {
 }
 
 type NotificationHandler struct {
-	service notificationService
+	service  notificationService
 	verifier httpMiddleware.AccessTokenVerifier
-	logger *slog.Logger
+	logger   *slog.Logger
 }
 
 func NewNotificationHandler(
@@ -121,5 +120,3 @@ func (h *NotificationHandler) fail(c *gin.Context, ctx context.Context, event st
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "notifications_unavailable"})
 	}
 }
-
-var _ = appNotification.NewService
