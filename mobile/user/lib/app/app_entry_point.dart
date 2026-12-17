@@ -9,6 +9,7 @@ import 'package:user/features/auth/presentation/coordinator/auth_coordinator.dar
 import 'package:user/features/profile/data/profile_photo_api.dart';
 import 'package:user/features/profile/data/profile_location_api.dart';
 import 'package:user/features/profile/data/account_settings_api.dart';
+import 'package:user/features/media/data/media_inspection_api.dart';
 
 class AppEntryPoint extends StatefulWidget {
   const AppEntryPoint({
@@ -16,6 +17,7 @@ class AppEntryPoint extends StatefulWidget {
     this.profilePhotoApi,
     this.profileLocationApi,
     this.accountSettingsApi,
+    this.mediaInspectionApi,
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
     super.key,
@@ -25,6 +27,7 @@ class AppEntryPoint extends StatefulWidget {
   final ProfilePhotoApi? profilePhotoApi;
   final ProfileLocationApi? profileLocationApi;
   final AccountSettingsApi? accountSettingsApi;
+  final MediaInspectionApi? mediaInspectionApi;
   final ThemeMode themeMode;
   final Future<void> Function(ThemeMode mode)? onThemeModeChanged;
 
@@ -84,6 +87,7 @@ class _AppEntryPointState extends State<AppEntryPoint> {
           loadCurrentAccount: widget.controller.loadCurrentAccount,
           loadExperienceSnapshot: widget.controller.loadExperienceSnapshot,
           changeProfilePhoto: widget.profilePhotoApi?.changePhoto,
+          inspectMedia: widget.mediaInspectionApi?.inspect,
           updateProfileLocation: widget.profileLocationApi?.updateLocation,
           changeUsername: widget.accountSettingsApi?.changeUsername,
           loadUsernameState: widget.accountSettingsApi?.loadUsernameState,
