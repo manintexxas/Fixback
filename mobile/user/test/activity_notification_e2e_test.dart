@@ -71,7 +71,7 @@ void main() {
     expect(result.kind.isSystemEvent, isFalse);
     expect(result.isPostUpdate, isFalse);
     expect(result.username, 'nadia');
-    expect(result.actionText, ' sent you a message.');
+    expect(result.kind.actionText, ' sent you a message.');
     expect(result.resourceType, 'CHAT_CONVERSATION');
     expect(result.resourceId, 'conversation-1');
   });
