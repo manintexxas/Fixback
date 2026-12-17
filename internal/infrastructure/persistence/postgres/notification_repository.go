@@ -44,6 +44,15 @@ WHERE recipient.id = $1::uuid
   AND recipient.status = 'ACTIVE'
   AND recipient.deleted_at IS NULL
   AND ($2 = '' OR (actor.status = 'ACTIVE' AND actor.deleted_at IS NULL))
+  AND (
+      $9 = ''
+      OR EXISTS (
+          SELECT 1
+          FROM public.user_experience_fixture_runs AS fixture
+          WHERE fixture.id = $9::uuid
+            AND fixture.created_by_user_id = recipient.id
+      )
+  )
 ON CONFLICT (recipient_user_id, idempotency_key) DO NOTHING
 `, event.RecipientUserID, event.ActorUserID, string(event.Type), string(event.Category),
 		event.ResourceType, event.ResourceID, event.IdempotencyKey, payloadOrEmpty(event.Payload), event.FixtureRunID)
