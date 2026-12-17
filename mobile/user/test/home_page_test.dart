@@ -32,7 +32,7 @@ Future<void> _pumpHome(
 }
 
 void main() {
-  testWidgets('Composer hides the add-photo control when a photo is selected', (
+  testWidgets('Composer is hidden while a photo is selected', (
     tester,
   ) async {
     _setPhoneViewport(tester);
