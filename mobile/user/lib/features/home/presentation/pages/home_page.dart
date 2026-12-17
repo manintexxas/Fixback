@@ -22,7 +22,6 @@ import 'package:user/features/media/data/media_inspection_api.dart';
 import 'package:user/features/posts/data/posts_api.dart';
 import 'package:user/features/social/data/social_api.dart';
 import 'package:user/features/media/presentation/widgets/media_inspection_details.dart';
-import 'package:user/features/home/presentation/data/home_preview_posts.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
 import 'package:user/features/home/presentation/models/home_profile_preview.dart';
 import 'package:user/features/home/presentation/widgets/home_post_composer_card.dart';
