@@ -89,6 +89,9 @@ class ChatController extends ChangeNotifier {
     return conversation;
   }
 
+  Future<List<ChatRecipient>> findConnectionRecipients(String query) =>
+      _repository.findConnectionRecipients(query);
+
   Future<ChatConnection> requestConnection(String recipientID) =>
       _repository.requestConnection(recipientID);
 
