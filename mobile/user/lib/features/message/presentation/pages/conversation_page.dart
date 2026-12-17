@@ -252,115 +252,113 @@ class _ConversationPageState extends State<ConversationPage> {
               AnimatedBuilder(
                 animation: widget.controller,
                 builder: (context, _) {
-                  if (widget.controller.isConversationConnected(widget.conversation.id)) {
+                  if (widget.controller.isConversationConnected(
+                    widget.conversation.id,
+                  )) {
                     return SafeArea(
-                top: false,
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(
-                    FixbackSizes.pagePadding,
-                    FixbackSizes.space2,
-                    FixbackSizes.pagePadding,
-                    FixbackSizes.space2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surface,
-                    border: Border(
-                      top: BorderSide(color: fixback.borderSubtle),
-                    ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Expanded(
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: fixback.surfaceContainer,
-                            border: Border.all(color: fixback.borderSubtle),
-                            borderRadius: BorderRadius.circular(
-                              FixbackSizes.radiusLarge,
-                            ),
+                      top: false,
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(
+                          FixbackSizes.pagePadding,
+                          FixbackSizes.space2,
+                          FixbackSizes.pagePadding,
+                          FixbackSizes.space2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surface,
+                          border: Border(
+                            top: BorderSide(color: fixback.borderSubtle),
                           ),
-                          child: TextField(
-                            controller: _composerController,
-                            focusNode: _composerFocusNode,
-                            minLines: 1,
-                            maxLines: 5,
-                            maxLength: 4000,
-                            textCapitalization: TextCapitalization.sentences,
-                            keyboardType: TextInputType.multiline,
-                            decoration: const InputDecoration(
-                              hintText: 'Tulis pesan...',
-                              counterText: '',
-                              border: InputBorder.none,
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: FixbackSizes.space3,
-                                vertical: FixbackSizes.space3,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: fixback.surfaceContainer,
+                                  border: Border.all(color: fixback.borderSubtle),
+                                  borderRadius: BorderRadius.circular(
+                                    FixbackSizes.radiusLarge,
+                                  ),
+                                ),
+                                child: TextField(
+                                  controller: _composerController,
+                                  focusNode: _composerFocusNode,
+                                  minLines: 1,
+                                  maxLines: 5,
+                                  maxLength: 4000,
+                                  textCapitalization: TextCapitalization.sentences,
+                                  keyboardType: TextInputType.multiline,
+                                  decoration: const InputDecoration(
+                                    hintText: 'Tulis pesan...',
+                                    counterText: '',
+                                    border: InputBorder.none,
+                                    contentPadding: EdgeInsets.symmetric(
+                                      horizontal: FixbackSizes.space3,
+                                      vertical: FixbackSizes.space3,
+                                    ),
+                                  ),
+                                  onSubmitted: (_) => _sendMessage(),
+                                ),
                               ),
                             ),
-                            onSubmitted: (_) => _sendMessage(),
-                          ),
+                            const SizedBox(width: FixbackSizes.space2),
+                            IconButton.filled(
+                              tooltip: 'Kirim pesan',
+                              onPressed: widget.controller.isSending
+                                  ? null
+                                  : _sendMessage,
+                              icon: widget.controller.isSending
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.arrow_upward_rounded),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: FixbackSizes.space2),
-                      AnimatedBuilder(
-                        animation: widget.controller,
-                        builder: (context, _) {
-                          final sending = widget.controller.isSending;
-                          return IconButton.filled(
-                            tooltip: 'Kirim pesan',
-                            onPressed: sending ? null : _sendMessage,
-                            icon: sending
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.arrow_upward_rounded),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),;
+                    );
                   }
                   return SafeArea(
-                top: false,
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(
-                    FixbackSizes.pagePadding,
-                    FixbackSizes.space3,
-                    FixbackSizes.pagePadding,
-                    FixbackSizes.space3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surface,
-                    border: Border(
-                      top: BorderSide(color: fixback.borderSubtle),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.link_off_rounded,
-                        color: fixback.textSecondary,
+                    top: false,
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(
+                        FixbackSizes.pagePadding,
+                        FixbackSizes.space3,
+                        FixbackSizes.pagePadding,
+                        FixbackSizes.space3,
                       ),
-                      const SizedBox(width: FixbackSizes.space2),
-                      Expanded(
-                        child: Text(
-                          'Koneksi sudah terputus. Riwayat pesan tetap tersedia, tetapi pesan baru tidak dapat dikirim.',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: fixback.textSecondary,
-                          ),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surface,
+                        border: Border(
+                          top: BorderSide(color: fixback.borderSubtle),
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              ),;
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.link_off_rounded,
+                            color: fixback.textSecondary,
+                          ),
+                          const SizedBox(width: FixbackSizes.space2),
+                          Expanded(
+                            child: Text(
+                              'Koneksi sudah terputus. Riwayat pesan tetap tersedia, tetapi pesan baru tidak dapat dikirim.',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: fixback.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
                 },
               ),
             ],
