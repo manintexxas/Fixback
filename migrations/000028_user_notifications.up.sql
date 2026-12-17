@@ -42,6 +42,35 @@ CREATE TABLE public.user_notifications (
             idempotency_key <> ''
             AND idempotency_key = btrim(idempotency_key)
         ),
+    CONSTRAINT user_notifications_event_category_chk
+        CHECK (
+            (
+                event_type IN (
+                    'CONNECTION_REQUESTED',
+                    'CONNECTION_ACCEPTED',
+                    'POST_LIKED',
+                    'POST_COMMENTED',
+                    'POST_SHARED',
+                    'MENTIONED'
+                )
+                AND category = 'SOCIAL'
+            )
+            OR
+            (
+                event_type IN (
+                    'POST_PUBLISHED',
+                    'POST_UPLOAD_FAILED',
+                    'USERNAME_CHANGED',
+                    'USERNAME_CHANGE_AVAILABLE',
+                    'PASSWORD_CHANGED',
+                    'PROFILE_UPDATED',
+                    'PROFILE_PHOTO_UPDATED',
+                    'PROFILE_LOCATION_UPDATED',
+                    'EXP_REWARDED'
+                )
+                AND category = 'SYSTEM'
+            )
+        ),
     CONSTRAINT user_notifications_payload_object_chk
         CHECK (jsonb_typeof(payload) = 'object'),
     CONSTRAINT user_notifications_actor_category_chk
