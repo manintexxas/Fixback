@@ -170,6 +170,7 @@ func run() error {
 	authModule.RecoveryHandler.RegisterRoutes(apiHandler)
 	authModule.RegistrationHandler.RegisterRoutes(apiHandler)
 	authModule.ProfileHandler.RegisterRoutes(apiHandler)
+	authModule.AccountSettingsHandler.RegisterRoutes(apiHandler)
 
 	experienceHandler, err := bootstrap.NewExperienceHandler(
 		pool,
