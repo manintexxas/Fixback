@@ -75,6 +75,55 @@ class ApiClient {
 );
   }
 
+  Future<Map<String, dynamic>> postMultipartBytes(
+    String path, {
+    required String fieldName,
+    required String fileName,
+    required List<int> bytes,
+    String? bearerToken,
+  }) async {
+    final request = http.MultipartRequest('POST', _endpoint(path))
+      ..headers['Accept'] = 'application/json';
+
+    if (bearerToken != null && bearerToken.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $bearerToken';
+    }
+
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        fieldName,
+        bytes,
+        filename: fileName,
+      ),
+    );
+
+    late final http.Response response;
+    try {
+      final streamedResponse = await _client
+          .send(request)
+          .timeout(requestTimeout);
+      response = await http.Response.fromStream(
+        streamedResponse,
+      ).timeout(requestTimeout);
+    } on TimeoutException {
+      throw const ApiException(code: 'request_timeout');
+    } on http.ClientException {
+      throw const ApiException(code: 'network_unavailable');
+    }
+
+    final payload = _decodeResponse(response.body, response.statusCode);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return payload;
+    }
+
+    throw ApiException(
+      code: _readErrorCode(payload),
+      statusCode: response.statusCode,
+      retryAfterSeconds: _readRetryAfter(response.headers, payload),
+      details: payload,
+    );
+  }
+
   Future<Map<String, dynamic>> patchJson(
     String path, {
     required Map<String, Object?> body,
