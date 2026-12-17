@@ -3,6 +3,7 @@ package handler
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"image"
 	"image/color"
@@ -146,6 +147,34 @@ func TestMediaInspectionReturnsProcessableSummaryWithoutEvidenceLeaks(t *testing
 		if strings.Contains(strings.ToLower(body), forbidden) {
 			t.Fatalf("response leaked internal data %q: %s", forbidden, body)
 		}
+	}
+}
+
+func TestMediaInspectionRunsSecureImageInMemory(t *testing.T) {
+	engine := newMediaInspectionTestEngine(t, mediaimage.NewProcessor())
+	response := httptest.NewRecorder()
+	engine.ServeHTTP(response, makeMultipartImageRequest(t, "Bearer valid", validPNG(t)))
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s, want %d", response.Code, response.Body.String(), http.StatusOK)
+	}
+
+	var payload struct {
+		Data struct {
+			Status string `json:"status"`
+			Sanitized struct {
+				VerificationState string `json:"verification_state"`
+			} `json:"sanitized"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode inspection response: %v", err)
+	}
+	if payload.Data.Status != "PROCESSABLE" {
+		t.Fatalf("status = %q, want PROCESSABLE", payload.Data.Status)
+	}
+	if payload.Data.Sanitized.VerificationState != "passed" {
+		t.Fatalf("sanitized verification = %q, want passed", payload.Data.Sanitized.VerificationState)
 	}
 }
 
