@@ -194,6 +194,27 @@ LIMIT 1
 	}
 
 	if errors.Is(err, pgx.ErrNoRows) {
+		// An interrupted synthetic challenge may have expired before a grant
+		// was issued. Retire it through the allowed VERIFIED -> SUPERSEDED
+		// transition so the active-email index can accept a fresh challenge.
+		if _, updateErr := pool.Exec(ctx, `
+UPDATE public.auth_email_otp_challenges AS c
+SET status = 'SUPERSEDED',
+    updated_at = clock_timestamp()
+WHERE c.purpose = 'REGISTRATION'
+  AND c.email = $1
+  AND c.user_id IS NULL
+  AND c.status = 'VERIFIED'
+  AND c.expires_at <= clock_timestamp()
+  AND NOT EXISTS (
+      SELECT 1
+      FROM public.auth_email_otp_deliveries AS d
+      WHERE d.challenge_id = c.id
+  )
+`, email); updateErr != nil {
+			return "", fmt.Errorf("retire expired synthetic OTP challenge: %w", updateErr)
+		}
+
 		// If a real pending/verified OTP exists for this reserved address,
 		// refuse to bypass it. UI seed emails are expected to be unused.
 		var activeChallenge bool
