@@ -100,7 +100,7 @@ class PhotoAdjustmentDialog extends StatefulWidget {
   static Future<Uint8List> _renderCrop(
     ui.Image source,
     Rect sourceRect, {
-    int outputWidth = 1600,
+    int outputWidth = 1024,
     int? outputHeight,
   }) async {
     final resolvedHeight = outputHeight ??
@@ -465,7 +465,7 @@ class _PhotoAdjustmentDialogState extends State<PhotoAdjustmentDialog> {
                                         _isExporting ||
                                         _errorMessage != null
                                     ? null
-                                                    : () => _usePhoto(cropSize),
+                                    : () => _usePhoto(cropSize),
                                 child: _isExporting
                                     ? const SizedBox(
                                         width: 18,
