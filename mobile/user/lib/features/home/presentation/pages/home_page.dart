@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart';
@@ -11,6 +12,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'package:user/core/location/location_access_dialog.dart';
 import 'package:user/core/location/location_permission_service.dart';
+import 'package:user/core/location/photo_capture_page.dart';
 import 'package:user/features/home/presentation/data/home_preview_posts.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
 import 'package:user/features/home/presentation/models/home_profile_preview.dart';
@@ -43,6 +45,7 @@ class _HomePageState extends State<HomePage>
       PhotoSourcePopoverController();
   OverlayEntry? _profileOverlayEntry;
   Uint8List? _selectedPhoto;
+  PhotoCaptureResult? _selectedCaptureEvidence;
   bool _isPickingPhoto = false;
   int _lastComposerRequest = 0;
 
@@ -140,8 +143,24 @@ class _HomePageState extends State<HomePage>
           if (mounted) await showLocationAccessGuidance(context, access);
           return;
         }
+
+        if (!mounted) return;
+        final capture = await Navigator.of(context).push<PhotoCaptureResult>(
+          MaterialPageRoute<PhotoCaptureResult>(
+            builder: (_) => const PhotoCapturePage(),
+          ),
+        );
+        if (!mounted || capture == null) return;
+
+        setState(() {
+          _selectedPhoto = capture.bytes;
+          _selectedCaptureEvidence = capture;
+        });
+        return;
       }
 
+      // Gallery selection deliberately does not request device GPS.
+      // Its embedded metadata is checked by the SecureImage upload batch.
       final file = await _imagePicker.pickImage(
         source: source,
         imageQuality: 88,
@@ -151,7 +170,10 @@ class _HomePageState extends State<HomePage>
 
       final bytes = await file.readAsBytes();
       if (!mounted) return;
-      setState(() => _selectedPhoto = bytes);
+      setState(() {
+        _selectedPhoto = bytes;
+        _selectedCaptureEvidence = null;
+      });
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -447,8 +469,12 @@ class _HomePageState extends State<HomePage>
                                 const SizedBox(height: FixbackSizes.space3),
                                 _SelectedPhotoPreview(
                                   photo: _selectedPhoto!,
-                                  onRemove: () =>
-                                      setState(() => _selectedPhoto = null),
+                                  onRemove: () {
+                                    setState(() {
+                                      _selectedPhoto = null;
+                                      _selectedCaptureEvidence = null;
+                                    });
+                                  },
                                 ),
                               ],
                               const SizedBox(height: FixbackSizes.space4),
