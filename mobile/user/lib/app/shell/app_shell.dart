@@ -9,6 +9,7 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/core/location/location_permission_service.dart';
 import 'package:user/features/auth/data/auth_account.dart';
 import 'package:user/features/experience/data/experience_snapshot.dart';
+import 'package:user/features/activity/data/notification_models.dart';
 import 'package:user/features/activity/presentation/pages/activity_page.dart';
 import 'package:user/features/home/presentation/pages/home_page.dart';
 import 'package:user/features/maps/presentation/pages/maps_page.dart';
@@ -21,6 +22,8 @@ import 'package:user/features/profile/presentation/pages/profile_page.dart';
 import 'package:user/features/profile/presentation/pages/settings_page.dart';
 import 'package:user/features/profile/data/account_settings_api.dart';
 import 'package:user/features/media/data/media_inspection_api.dart';
+import 'package:user/features/posts/data/posts_api.dart';
+import 'package:user/features/social/data/social_api.dart';
 import 'widgets/floating_navigation_dock.dart';
 
 /// Hosts authenticated feature pages and preserves their state across tabs.
@@ -30,6 +33,9 @@ class AppShell extends StatefulWidget {
     required this.onLogoutTap,
     required this.loadCurrentAccount,
     required this.loadExperienceSnapshot,
+    this.loadNotificationInbox,
+    this.markNotificationRead,
+    this.markAllNotificationsRead,
     this.updateProfileLocation,
     this.changeUsername,
     this.loadUsernameState,
@@ -38,12 +44,17 @@ class AppShell extends StatefulWidget {
     this.onThemeModeChanged,
     this.changeProfilePhoto,
     this.inspectMedia,
+    this.postsApi,
+    this.socialApi,
     super.key,
   });
 
   final Future<bool> Function() onLogoutTap;
   final Future<AuthAccount> Function() loadCurrentAccount;
   final Future<ExperienceSnapshot> Function() loadExperienceSnapshot;
+  final Future<NotificationInbox> Function()? loadNotificationInbox;
+  final Future<void> Function(String notificationID)? markNotificationRead;
+  final Future<int> Function()? markAllNotificationsRead;
   final Future<ProfileLocationUpdateResult> Function(String locationLabel)?
       updateProfileLocation;
   final Future<void> Function(String username)? changeUsername;
@@ -54,6 +65,8 @@ class AppShell extends StatefulWidget {
   final Future<void> Function(ThemeMode mode)? onThemeModeChanged;
   final Future<ProfilePhotoChangeResult> Function()? changeProfilePhoto;
   final Future<MediaInspectionResult> Function(Uint8List originalBytes)? inspectMedia;
+  final PostsApi? postsApi;
+  final SocialApi? socialApi;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -70,6 +83,13 @@ class _AppShellState extends State<AppShell> {
   ExperienceSnapshot? _experienceSnapshot;
   bool _isLoadingCurrentAccount = true;
 
+  List<ActivityNotification> _activityNotifications =
+      activityPreviewNotifications;
+  bool _activityLoading = false;
+  bool _activityLoadError = false;
+  int _activityUnreadCount = activityPreviewNotifications
+      .where((notification) => notification.isUnread)
+      .length;
   bool _hasUnreadActivity = activityPreviewNotifications.any(
     (notification) => notification.isUnread,
   );
@@ -82,6 +102,13 @@ class _AppShellState extends State<AppShell> {
     super.initState();
     unawaited(_loadCurrentAccount());
     unawaited(_loadExperienceSnapshot());
+    if (widget.loadNotificationInbox != null) {
+      _activityNotifications = const [];
+      _activityUnreadCount = 0;
+      _hasUnreadActivity = false;
+      _activityLoading = true;
+      unawaited(_loadNotificationInbox());
+    }
   }
 
   Future<void> _loadCurrentAccount() async {
@@ -162,6 +189,51 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  Future<void> _loadNotificationInbox({bool showLoading = true}) async {
+    final loader = widget.loadNotificationInbox;
+    if (loader == null) return;
+    if (showLoading && mounted) {
+      setState(() {
+        _activityLoading = _activityNotifications.isEmpty;
+        _activityLoadError = false;
+      });
+    }
+
+    try {
+      final inbox = await loader();
+      if (!mounted) return;
+      setState(() {
+        _activityNotifications = inbox.items
+            .map(ActivityNotification.fromRecord)
+            .toList(growable: false);
+        _activityUnreadCount = inbox.unreadCount;
+        _hasUnreadActivity = inbox.unreadCount > 0;
+        _activityLoading = false;
+        _activityLoadError = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _activityLoading = false;
+        _activityLoadError = true;
+      });
+    }
+  }
+
+  Future<void> _markActivityNotificationRead(String notificationID) async {
+    final markRead = widget.markNotificationRead;
+    if (markRead == null) return;
+    await markRead(notificationID);
+    await _loadNotificationInbox(showLoading: false);
+  }
+
+  Future<void> _markAllActivityNotificationsRead() async {
+    final markAll = widget.markAllNotificationsRead;
+    if (markAll == null) return;
+    await markAll();
+    await _loadNotificationInbox(showLoading: false);
+  }
+
   @override
   void dispose() {
     _homeComposerRequest.dispose();
@@ -171,15 +243,22 @@ class _AppShellState extends State<AppShell> {
 
   void _handleActivityUnreadChanged(bool hasUnread) {
     if (_hasUnreadActivity == hasUnread) return;
-    setState(() => _hasUnreadActivity = hasUnread);
+    setState(() {
+      _hasUnreadActivity = hasUnread;
+      _activityUnreadCount = hasUnread
+          ? (_activityUnreadCount > 0 ? _activityUnreadCount : 1)
+          : 0;
+    });
   }
 
   void _selectTab(int index) {
     if (index == _selectedIndex) {
+      if (index == 1) unawaited(_loadNotificationInbox());
       if (index == 4) unawaited(_loadExperienceSnapshot());
       return;
     }
     setState(() => _selectedIndex = index);
+    if (index == 1) unawaited(_loadNotificationInbox());
     if (index == 4) unawaited(_loadExperienceSnapshot());
   }
 
@@ -357,8 +436,19 @@ class _AppShellState extends State<AppShell> {
                   composerRequest: _homeComposerRequest,
                   postDetailExpanded: _homePostDetailExpanded,
                   inspectMedia: widget.inspectMedia,
+                  postsApi: widget.postsApi,
+           socialApi: widget.socialApi,
                 ),
-                ActivityPage(onUnreadChanged: _handleActivityUnreadChanged),
+                ActivityPage(
+                  notifications: _activityNotifications,
+                  unreadCount: _activityUnreadCount,
+                  isLoading: _activityLoading,
+                  loadError: _activityLoadError,
+                  onRetry: () => unawaited(_loadNotificationInbox()),
+                  onMarkRead: _markActivityNotificationRead,
+                  onMarkAllRead: _markAllActivityNotificationsRead,
+                  onUnreadChanged: _handleActivityUnreadChanged,
+                ),
                 const MapsPage(),
                 const MessagePage(),
                 ProfilePage(

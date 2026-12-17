@@ -10,6 +10,8 @@ import 'package:user/features/profile/data/profile_photo_api.dart';
 import 'package:user/features/profile/data/profile_location_api.dart';
 import 'package:user/features/profile/data/account_settings_api.dart';
 import 'package:user/features/media/data/media_inspection_api.dart';
+import 'package:user/features/posts/data/posts_api.dart';
+import 'package:user/features/social/data/social_api.dart';
 
 class AppEntryPoint extends StatefulWidget {
   const AppEntryPoint({
@@ -18,6 +20,8 @@ class AppEntryPoint extends StatefulWidget {
     this.profileLocationApi,
     this.accountSettingsApi,
     this.mediaInspectionApi,
+    this.postsApi,
+    this.socialApi,
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
     super.key,
@@ -28,6 +32,8 @@ class AppEntryPoint extends StatefulWidget {
   final ProfileLocationApi? profileLocationApi;
   final AccountSettingsApi? accountSettingsApi;
   final MediaInspectionApi? mediaInspectionApi;
+  final PostsApi? postsApi;
+  final SocialApi? socialApi;
   final ThemeMode themeMode;
   final Future<void> Function(ThemeMode mode)? onThemeModeChanged;
 
@@ -86,8 +92,13 @@ class _AppEntryPointState extends State<AppEntryPoint> {
           onThemeModeChanged: widget.onThemeModeChanged,
           loadCurrentAccount: widget.controller.loadCurrentAccount,
           loadExperienceSnapshot: widget.controller.loadExperienceSnapshot,
+          loadNotificationInbox: widget.controller.loadNotificationInbox,
+          markNotificationRead: widget.controller.markNotificationRead,
+          markAllNotificationsRead: widget.controller.markAllNotificationsRead,
           changeProfilePhoto: widget.profilePhotoApi?.changePhoto,
           inspectMedia: widget.mediaInspectionApi?.inspect,
+          postsApi: widget.postsApi,
+           socialApi: widget.socialApi,
           updateProfileLocation: widget.profileLocationApi?.updateLocation,
           changeUsername: widget.accountSettingsApi?.changeUsername,
           loadUsernameState: widget.accountSettingsApi?.loadUsernameState,

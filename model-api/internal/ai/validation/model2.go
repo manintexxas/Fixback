@@ -12,12 +12,14 @@ import (
 )
 
 const (
-	MaxTitleCharacters       = 100
-	MaxDescriptionCharacters = 500
-	MaxVisualFeatures        = 15
-	MaxDistinctiveFeatures   = 10
-	MaxReferenceObjects      = 15
-	MaxLimitations           = 10
+	MaxTitleCharacters        = 100
+	MaxDescriptionCharacters  = 500
+	MaxTitleDisplayCharacters = 100
+	MaxDescDisplayCharacters  = 500
+	MaxVisualFeatures         = 15
+	MaxDistinctiveFeatures    = 10
+	MaxReferenceObjects       = 15
+	MaxLimitations            = 10
 )
 
 func DecodeModel2Strict(data []byte) (domain.Model2Result, error) {
@@ -40,9 +42,37 @@ func DecodeModel2Strict(data []byte) (domain.Model2Result, error) {
 	return result, nil
 }
 
+func ValidateModel2ForInput(result domain.Model2Result, input domain.Model2Input) error {
+	if err := ValidateModel2(result); err != nil {
+		return err
+	}
+	hasPostText := strings.TrimSpace(input.UserPostText) != ""
+	if hasPostText && result.UserPostRelevance == "NOT_PROVIDED" {
+		return fmt.Errorf("user_post_relevance cannot be NOT_PROVIDED when user_post_text is present")
+	}
+	if !hasPostText && result.UserPostRelevance != "NOT_PROVIDED" {
+		return fmt.Errorf("user_post_relevance must be NOT_PROVIDED when user_post_text is empty")
+	}
+	return nil
+}
+
 func ValidateModel2(result domain.Model2Result) error {
 	if !oneOf(result.Decision, "ACCEPT", "REVIEW", "REJECT") {
 		return fmt.Errorf("invalid decision %q", result.Decision)
+	}
+	if !oneOf(result.UserPostRelevance, "NOT_PROVIDED", "RELEVANT", "IRRELEVANT", "UNCERTAIN") {
+		return fmt.Errorf("invalid user_post_relevance %q", result.UserPostRelevance)
+	}
+	if result.Decision == "ACCEPT" {
+		if result.UserPostRelevance == "IRRELEVANT" || result.UserPostRelevance == "UNCERTAIN" {
+			return fmt.Errorf("ACCEPT requires user_post_relevance RELEVANT or NOT_PROVIDED")
+		}
+		if result.DescriptionConsistency == "INCONSISTENT" || result.DescriptionConsistency == "UNCERTAIN" {
+			return fmt.Errorf("ACCEPT requires a sufficiently consistent Model 1 description")
+		}
+		if result.CivicCategory == "UNKNOWN" {
+			return fmt.Errorf("ACCEPT requires a known civic_category")
+		}
 	}
 	if !oneOf(result.DescriptionConsistency, "CONSISTENT", "PARTIALLY_CONSISTENT", "INCONSISTENT", "UNCERTAIN") {
 		return fmt.Errorf("invalid description_consistency %q", result.DescriptionConsistency)
@@ -83,6 +113,7 @@ func ValidateModel2(result domain.Model2Result) error {
 	if !oneOf(result.VisualContext.SceneContext, "URBAN_ROAD", "RESIDENTIAL_AREA", "PUBLIC_FACILITY", "WATERWAY", "PARK_GREEN_SPACE", "CONSTRUCTION_SITE", "PUBLIC_SPACE", "OTHER", "UNKNOWN") {
 		return fmt.Errorf("invalid scene_context %q", result.VisualContext.SceneContext)
 	}
+
 	if utf8.RuneCountInString(result.Content.Title) > MaxTitleCharacters {
 		return fmt.Errorf("content.title exceeds %d characters", MaxTitleCharacters)
 	}
@@ -95,6 +126,19 @@ func ValidateModel2(result domain.Model2Result) error {
 	if strings.TrimSpace(result.Content.Description) == "" {
 		return fmt.Errorf("content.description is required")
 	}
+	if utf8.RuneCountInString(result.Content.TitleDisplay) > MaxTitleDisplayCharacters {
+		return fmt.Errorf("content.titleDisplay exceeds %d characters", MaxTitleDisplayCharacters)
+	}
+	if strings.TrimSpace(result.Content.TitleDisplay) == "" {
+		return fmt.Errorf("content.titleDisplay is required")
+	}
+	if utf8.RuneCountInString(result.Content.DescDisplay) > MaxDescDisplayCharacters {
+		return fmt.Errorf("content.descDisplay exceeds %d characters", MaxDescDisplayCharacters)
+	}
+	if strings.TrimSpace(result.Content.DescDisplay) == "" {
+		return fmt.Errorf("content.descDisplay is required")
+	}
+
 	if err := validateUniqueStrings(result.VisualCharacteristics.VisualFeatures); err != nil {
 		return fmt.Errorf("visual_features: %w", err)
 	}

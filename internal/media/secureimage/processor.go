@@ -106,9 +106,8 @@ type FootprintStatus string
 
 const (
 	FootprintMetadataUnavailable FootprintStatus = "METADATA_UNAVAILABLE"
-	FootprintNoIndicator         FootprintStatus = "NO_DECLARED_EDITING_TOOL"
-	FootprintSoftwareUnclassified FootprintStatus = "SOFTWARE_DECLARED_UNCLASSIFIED"
-	FootprintIndicatorObserved   FootprintStatus = "INDICATOR_OBSERVED"
+	FootprintNoStrongCandidate   FootprintStatus = "NO_STRONG_CANDIDATE"
+	FootprintCandidatesFound     FootprintStatus = "CANDIDATES_FOUND"
 )
 
 type FootprintCategory string
@@ -125,12 +124,16 @@ type EditingFootprint struct {
 	Caveat           string              `json:"caveat"`
 }
 
+type FootprintMatchStrength string
+
+const FootprintMatchStrong FootprintMatchStrength = "STRONG_METADATA_MATCH"
+
 type FootprintIndicator struct {
-	Code     string            `json:"code"`
-	Category FootprintCategory `json:"category"`
-	Source   string            `json:"source"`
-	Value    string            `json:"value"`
-	Severity string            `json:"severity"`
+	Code          string                 `json:"code"`
+	Category      FootprintCategory      `json:"category"`
+	MatchStrength FootprintMatchStrength `json:"match_strength"`
+	Source        string                 `json:"source"`
+	Value         string                 `json:"value"`
 }
 
 type softwareMarker struct {
@@ -140,33 +143,37 @@ type softwareMarker struct {
 }
 
 var knownSoftwareMarkers = []softwareMarker{
-	{needle: "adobe photoshop", code: "EDITING_SOFTWARE_DECLARED", category: FootprintImageEditor},
-	{needle: "photoshop", code: "EDITING_SOFTWARE_DECLARED", category: FootprintImageEditor},
-	{needle: "lightroom", code: "EDITING_SOFTWARE_DECLARED", category: FootprintImageEditor},
-	{needle: "camera raw", code: "EDITING_SOFTWARE_DECLARED", category: FootprintImageEditor},
-	{needle: "gimp", code: "EDITING_SOFTWARE_DECLARED", category: FootprintImageEditor},
-	{needle: "affinity photo", code: "EDITING_SOFTWARE_DECLARED", category: FootprintImageEditor},
-	{needle: "pixelmator", code: "EDITING_SOFTWARE_DECLARED", category: FootprintImageEditor},
-	{needle: "canva", code: "EDITING_SOFTWARE_DECLARED", category: FootprintImageEditor},
-	{needle: "snapseed", code: "EDITING_SOFTWARE_DECLARED", category: FootprintImageEditor},
-	{needle: "picsart", code: "EDITING_SOFTWARE_DECLARED", category: FootprintImageEditor},
-	{needle: "paint.net", code: "EDITING_SOFTWARE_DECLARED", category: FootprintImageEditor},
-	{needle: "corel paintshop", code: "EDITING_SOFTWARE_DECLARED", category: FootprintImageEditor},
-	{needle: "capture one", code: "EDITING_SOFTWARE_DECLARED", category: FootprintImageEditor},
-	{needle: "luminar", code: "EDITING_SOFTWARE_DECLARED", category: FootprintImageEditor},
-	{needle: "darktable", code: "EDITING_SOFTWARE_DECLARED", category: FootprintImageEditor},
-	{needle: "dxo photolab", code: "EDITING_SOFTWARE_DECLARED", category: FootprintImageEditor},
-	{needle: "stable diffusion", code: "AI_GENERATION_SOFTWARE_DECLARED", category: FootprintAIGenerator},
-	{needle: "midjourney", code: "AI_GENERATION_SOFTWARE_DECLARED", category: FootprintAIGenerator},
-	{needle: "dall-e", code: "AI_GENERATION_SOFTWARE_DECLARED", category: FootprintAIGenerator},
-	{needle: "dalle", code: "AI_GENERATION_SOFTWARE_DECLARED", category: FootprintAIGenerator},
-	{needle: "adobe firefly", code: "AI_GENERATION_SOFTWARE_DECLARED", category: FootprintAIGenerator},
-	{needle: "leonardo.ai", code: "AI_GENERATION_SOFTWARE_DECLARED", category: FootprintAIGenerator},
-	{needle: "ideogram", code: "AI_GENERATION_SOFTWARE_DECLARED", category: FootprintAIGenerator},
-	{needle: "comfyui", code: "AI_GENERATION_SOFTWARE_DECLARED", category: FootprintAIGenerator},
-	{needle: "automatic1111", code: "AI_GENERATION_SOFTWARE_DECLARED", category: FootprintAIGenerator},
-	{needle: "fooocus", code: "AI_GENERATION_SOFTWARE_DECLARED", category: FootprintAIGenerator},
-	{needle: "invokeai", code: "AI_GENERATION_SOFTWARE_DECLARED", category: FootprintAIGenerator},
+	// Known image-editing tools. A match records a metadata candidate only.
+	{needle: "photoshop", code: "IMAGE_EDITOR_DECLARED", category: FootprintImageEditor},
+	{needle: "lightroom", code: "IMAGE_EDITOR_DECLARED", category: FootprintImageEditor},
+	{needle: "camera raw", code: "IMAGE_EDITOR_DECLARED", category: FootprintImageEditor},
+	{needle: "affinity photo", code: "IMAGE_EDITOR_DECLARED", category: FootprintImageEditor},
+	{needle: "capture one", code: "IMAGE_EDITOR_DECLARED", category: FootprintImageEditor},
+	{needle: "gimp", code: "IMAGE_EDITOR_DECLARED", category: FootprintImageEditor},
+	{needle: "snapseed", code: "IMAGE_EDITOR_DECLARED", category: FootprintImageEditor},
+	{needle: "picsart", code: "IMAGE_EDITOR_DECLARED", category: FootprintImageEditor},
+	{needle: "canva", code: "IMAGE_EDITOR_DECLARED", category: FootprintImageEditor},
+	{needle: "pixelmator", code: "IMAGE_EDITOR_DECLARED", category: FootprintImageEditor},
+	{needle: "paint.net", code: "IMAGE_EDITOR_DECLARED", category: FootprintImageEditor},
+	{needle: "luminar", code: "IMAGE_EDITOR_DECLARED", category: FootprintImageEditor},
+	{needle: "dxo photolab", code: "IMAGE_EDITOR_DECLARED", category: FootprintImageEditor},
+	{needle: "topaz photo ai", code: "IMAGE_EDITOR_DECLARED", category: FootprintImageEditor},
+	{needle: "photopea", code: "IMAGE_EDITOR_DECLARED", category: FootprintImageEditor},
+	{needle: "darktable", code: "IMAGE_EDITOR_DECLARED", category: FootprintImageEditor},
+
+	// Known image generators. Generic vendor or platform names are excluded.
+	{needle: "stable diffusion", code: "AI_IMAGE_GENERATOR_DECLARED", category: FootprintAIGenerator},
+	{needle: "automatic1111", code: "AI_IMAGE_GENERATOR_DECLARED", category: FootprintAIGenerator},
+	{needle: "midjourney", code: "AI_IMAGE_GENERATOR_DECLARED", category: FootprintAIGenerator},
+	{needle: "dall-e", code: "AI_IMAGE_GENERATOR_DECLARED", category: FootprintAIGenerator},
+	{needle: "dall·e", code: "AI_IMAGE_GENERATOR_DECLARED", category: FootprintAIGenerator},
+	{needle: "adobe firefly", code: "AI_IMAGE_GENERATOR_DECLARED", category: FootprintAIGenerator},
+	{needle: "leonardo ai", code: "AI_IMAGE_GENERATOR_DECLARED", category: FootprintAIGenerator},
+	{needle: "leonardo.ai", code: "AI_IMAGE_GENERATOR_DECLARED", category: FootprintAIGenerator},
+	{needle: "ideogram", code: "AI_IMAGE_GENERATOR_DECLARED", category: FootprintAIGenerator},
+	{needle: "comfyui", code: "AI_IMAGE_GENERATOR_DECLARED", category: FootprintAIGenerator},
+	{needle: "fooocus", code: "AI_IMAGE_GENERATOR_DECLARED", category: FootprintAIGenerator},
+	{needle: "invokeai", code: "AI_IMAGE_GENERATOR_DECLARED", category: FootprintAIGenerator},
 }
 
 // Process extracts evidence from the original bytes, then sanitizes a
@@ -321,8 +328,9 @@ func detectEditingFootprint(report secureimageapi.MetadataReport) EditingFootpri
 		Status:           FootprintMetadataUnavailable,
 		DeclaredSoftware: make([]string, 0, len(report.Metadata.Software)),
 		Indicators:       make([]FootprintIndicator, 0),
-		Caveat: "A software declaration is only an indicator, not proof of pixel manipulation. Missing or removed metadata does not prove the image is original.",
+		Caveat: "A software-name match is evidence of a declared tool only. It does not prove pixel editing or AI generation. Missing or stripped metadata does not prove originality.",
 	}
+
 	exifAvailable := false
 	for _, source := range report.Sources {
 		if source.Source == secureimageapi.SourceEXIF &&
@@ -335,7 +343,7 @@ func detectEditingFootprint(report secureimageapi.MetadataReport) EditingFootpri
 		return footprint
 	}
 
-	footprint.Status = FootprintNoIndicator
+	footprint.Status = FootprintNoStrongCandidate
 	seenSoftware := make(map[string]struct{})
 	seenIndicators := make(map[string]struct{})
 	for _, observation := range report.Metadata.Software {
@@ -350,9 +358,10 @@ func detectEditingFootprint(report secureimageapi.MetadataReport) EditingFootpri
 			seenSoftware[value] = struct{}{}
 			footprint.DeclaredSoftware = append(footprint.DeclaredSoftware, value)
 		}
+
 		lower := strings.ToLower(value)
 		for _, marker := range knownSoftwareMarkers {
-			if !strings.Contains(lower, marker.needle) {
+			if !hasSoftwareMarker(lower, marker.needle) {
 				continue
 			}
 			key := marker.code + ":" + lower
@@ -362,18 +371,39 @@ func detectEditingFootprint(report secureimageapi.MetadataReport) EditingFootpri
 			seenIndicators[key] = struct{}{}
 			footprint.Indicators = append(footprint.Indicators, FootprintIndicator{
 				Code: marker.code, Category: marker.category,
-				Source: observation.Source.String(), Value: value, Severity: "WARNING",
+				MatchStrength: FootprintMatchStrong,
+				Source: observation.Source.String(), Value: value,
 			})
 			break
 		}
 	}
-	switch {
-	case len(footprint.Indicators) > 0:
-		footprint.Status = FootprintIndicatorObserved
-	case len(footprint.DeclaredSoftware) > 0:
-		footprint.Status = FootprintSoftwareUnclassified
+	if len(footprint.Indicators) > 0 {
+		footprint.Status = FootprintCandidatesFound
 	}
 	return footprint
+}
+
+func hasSoftwareMarker(value, marker string) bool {
+	offset := 0
+	for offset <= len(value)-len(marker) {
+		index := strings.Index(value[offset:], marker)
+		if index < 0 {
+			return false
+		}
+		start := offset + index
+		end := start + len(marker)
+		leftBoundary := start == 0 || !isSoftwareIdentifierByte(value[start-1])
+		rightBoundary := end == len(value) || !isSoftwareIdentifierByte(value[end])
+		if leftBoundary && rightBoundary {
+			return true
+		}
+		offset = start + 1
+	}
+	return false
+}
+
+func isSoftwareIdentifierByte(value byte) bool {
+	return value >= 'a' && value <= 'z' || value >= '0' && value <= '9'
 }
 
 func timeKindName(kind secureimageapi.TimeKind) string {

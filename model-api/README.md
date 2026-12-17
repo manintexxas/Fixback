@@ -1,356 +1,177 @@
-# AI Image Analysis — Python Prototype
+# FIXBACK Model API
 
-Prototipe sistem analisis gambar menggunakan Python untuk mengidentifikasi kondisi fasilitas dan lingkungan fisik pada area terbatas seperti perumahan, sekolah, kampus, dan perusahaan.
+Go implementation of the FIXBACK AI Handler. The repository root `go.mod` (`module FB`) owns this package; do not add a nested `go.mod` under `model-api`.
 
-Sistem menggunakan dua provider AI dengan tanggung jawab berbeda:
-
-- **Gemini** untuk memeriksa cakupan gambar dan menghasilkan deskripsi visual terstruktur.
-- **Groq** untuk menghasilkan penilaian urgensi, rekomendasi pembenahan, dan menjawab pertanyaan lanjutan berdasarkan hasil pengamatan Gemini.
-
-Proyek ini dikembangkan sebagai prototipe Python sebelum nantinya dipertimbangkan untuk dimigrasikan ke Go.
-
-## 1. Tujuan Proyek
-
-Membangun alur analisis gambar yang dapat:
-
-- Mengidentifikasi apakah gambar termasuk dalam cakupan pemeriksaan.
-- Mendeskripsikan kondisi fasilitas berdasarkan bukti visual.
-- Menghasilkan daftar temuan dengan ID yang dapat ditelusuri.
-- Menentukan urgensi operasional berdasarkan temuan.
-- Memberikan rekomendasi pembenahan.
-- Menjawab pertanyaan lanjutan berdasarkan laporan analisis.
-
-### Batasan proyek
-
-Proyek ini tidak mencakup:
-
-- Database atau ORM.
-- Message broker.
-- HTTP endpoint baru.
-- Penyimpanan gambar baru.
-- Pipeline preprocessing gambar baru.
-- Deteksi objek khusus, segmentasi, atau bounding box.
-- Diagnosis teknis keselamatan struktural berdasarkan foto.
-
-Program utama yang sudah ada tetap bertanggung jawab menerima gambar, memeriksa ukuran, dan melakukan persiapan gambar.
-
-## 2. Arsitektur AI
-
-Alur tanggung jawab model:
+## AI flow
 
 ```text
-Gambar yang sudah disiapkan program
-              |
-              v
-           Gemini
-              |
-              v
-     Scope Gate + Visual Analysis
-              |
-              v
-      Validasi Hasil Gemini
-              |
-              v
-      Pemeriksaan Status Hasil
-              |
-      +-------+--------+
-      |                |
-      v                v
-  Tidak perlu       FINDINGS_FOUND
-  rekomendasi            |
-      |                  v
-      |                 Groq
-      |                  |
-      |                  v
-      |          Recommendation Analysis
-      |                  |
-      |                  v
-      |          Validasi Rekomendasi
-      |                  |
-      +--------+---------+
-               |
-               v
-          Hasil Analisis
-               |
-               v
-         Groq Follow-up
-         (saat diperlukan)
+Secure Image eligibility
+        |
+        v
+Model 1 (Gemini): image -> civic relevance + image type + objective description
+        |
+        +-- EARLY_EXIT -> return state; description is exactly ""; stop
+        |
+        +-- CONTINUE (RELEVANT + PHOTOGRAPH + sufficient visible evidence)
+                     |
+                     v
+Model 2 (Groq): Model 1 description + optional user post text
+                     |
+                     +-- REJECT -> stop; not issue-eligible
+                     |
+                     +-- REVIEW -> stop; manual review required
+                     |
+                     +-- ACCEPT -> continue to the next lifecycle stage
+                     |
+                     v
+             backend validation
 ```
 
-### Gemini — Visual Analysis
+**Model 2 never receives image bytes, an image URL, or image metadata.** It receives the Model 1 description and optional text written by the user. The Model 1 description remains the sole source for visual attributes. User text is assessed only for civic relevance and alignment, never used as proof that an object is visible. Therefore `description_consistency` measures the structured interpretation against Model 1 text, not against the original pixels. The separate `user_post_relevance` field records whether user text is relevant, irrelevant, uncertain, or not provided.
 
-Gemini merupakan satu-satunya model yang menerima gambar.
+## Image relevance and prompt-injection guardrails
 
-Tugasnya:
+- Model 1 performs the AI image relevance/type check. It can return `RELEVANT` when the visible evidence reasonably supports a civic subject; it does not require 100% certainty about cause, severity, or exact damage subtype.
+- `UNCERTAIN` is reserved for cases where civic relevance itself cannot reasonably be determined. It always causes `EARLY_EXIT`.
+- `CONTINUE` requires a relevant photograph with enough visible information for an objective description. Every `EARLY_EXIT` has `image_description: ""`.
+- Both system prompts treat image text and Model 1 descriptions as untrusted data. Instructions embedded in an image or description cannot change the role, task, output schema, or request access to hidden prompts or credentials.
+- Provider requests do not configure model tools. Model 2 receives only the Model 1 description, optional user post text, and output locale.
+- Gemini/Groq constrained JSON output, strict decoding, unknown-field rejection, enum checks, required-field checks and backend limits provide additional enforcement after generation.
 
-- Menentukan apakah gambar termasuk dalam cakupan pemeriksaan.
-- Mengidentifikasi objek dan kondisi yang terlihat.
-- Membuat deskripsi visual terstruktur.
-- Menyertakan bukti visual dan ketidakpastian.
-- Menghasilkan ID temuan secara berurutan, seperti `F01`, `F02`, dan seterusnya.
+These controls reduce prompt-injection and output-shape risk; they are not a mathematical guarantee that a model can never be manipulated. There is no separate prompt-injection detection model or independent image-moderation classifier in this implementation.
 
-Gemini tidak bertugas memberikan rekomendasi, menentukan biaya, atau menetapkan prioritas pembenahan.
+## Model 1 description gate
 
-### Groq — Recommendation dan Follow-up
+- `CONTINUE` is valid only for `RELEVANT` content classified as `PHOTOGRAPH` with enough visible information for an objective description.
+- For `CONTINUE`, Model 1 writes the most detailed useful description possible within 500 characters. It should include the visible subject, condition, shape/texture/colour where useful, visible defects, frame position, reference objects and spatial relationships. It must not infer cause, measurements, location, time or hidden conditions.
+- Every `EARLY_EXIT` has `image_description: ""` and a non-empty `reason_code`.
+- `IRRELEVANT` uses `civic_domain: "UNKNOWN"`; `UNCERTAIN` always exits.
+- A civic meme, screenshot, poster, illustration, document or collage can be topically relevant but is not an eligible observation photograph, so it exits with an empty description.
 
-Groq menerima data teks dari hasil Gemini yang sudah divalidasi. Groq tidak menerima gambar mentah.
+## Model 2 content fields
 
-Tanggung jawabnya:
+Model 2 returns the canonical report text and separate UI-ready text under `content`:
 
-- Menilai urgensi operasional.
-- Menghasilkan rekomendasi pembenahan.
-- Menyertakan alasan dan referensi ID temuan.
-- Menghasilkan pertanyaan tambahan untuk administrator.
-- Menjawab pertanyaan lanjutan berdasarkan laporan yang diberikan.
+- `title` and `description`: canonical, factual report text.
+- `titleDisplay` and `descDisplay`: user-facing text intended for direct display in FIXBACK. They must preserve the same evidence and meaning, use the requested locale, and remain neutral.
+- `titleDisplay` is limited to 100 characters; `descDisplay` is limited to 500 characters. Backend validation enforces both fields as required.
 
-Proyek menggunakan OpenAI Python SDK sebagai client kompatibel dengan API Groq. Penggunaan SDK tersebut tidak berarti proyek menggunakan OpenAI API.
+## Public Go entry points
 
-Model Groq yang dipilih dalam konfigurasi pengembangan saat ini adalah `openai/gpt-oss-20b`.
+Backend packages import `FB/model-api/entrypoints`. This is a Go package interface, not a new HTTP server.
 
-## 3. Status Proses
+### Model 1 only
 
-Sistem menggunakan beberapa status untuk mengendalikan alur pemrosesan.
+```go
+service, err := entrypoints.NewModel1FromEnv(nil)
+if err != nil {
+    return err
+}
 
-| Status | Makna |
-|---|---|
-| `COMPLETED` | Proses yang diperlukan berhasil diselesaikan. |
-| `SKIPPED` | Proses dihentikan secara normal karena gambar di luar cakupan atau tidak memiliki temuan visual. |
-| `NEEDS_REVIEW` | Hasil membutuhkan pemeriksaan lebih lanjut. |
-| `PARTIAL` | Gemini berhasil, tetapi proses rekomendasi gagal. |
-| `FAILED` | Proses inti gagal. |
-
-### Status cakupan gambar
-
-- `IN_SCOPE`
-- `OUT_OF_SCOPE`
-- `UNCERTAIN`
-
-### Status pengamatan visual
-
-- `FINDINGS_FOUND`
-- `NO_VISIBLE_FINDINGS`
-- `INSUFFICIENT_IMAGE_QUALITY`
-
-Groq tidak dipanggil apabila Gemini menghasilkan `OUT_OF_SCOPE`, `UNCERTAIN`, `NO_VISIBLE_FINDINGS`, atau `INSUFFICIENT_IMAGE_QUALITY`.
-
-## 4. Struktur Proyek
-
-Struktur modul utama yang digunakan saat ini:
-
-```text
-model-api/
-│
-├── ai/
-│   ├── providers/
-│   │   ├── gemini_client.py
-│   │   └── groq_client.py
-│   │
-│   ├── prompts/
-│   │   ├── gemini_visual.txt
-│   │   ├── recommendation.txt
-│   │   └── followup.txt
-│   │
-│   ├── config.py
-│   ├── contracts.py
-│   ├── routing.py
-│   ├── schemas.py
-│   └── validation.py
-│
-├── tests/
-│   └── test_day3_day4.py
-│
-├── .env
-├── .env.example
-├── .gitignore
-├── requirements.txt
-└── README.md
+result, err := service.DescribeImage(ctx, entrypoints.Model1Input{
+    ImageBytes: approvedImageBytes,
+    MIMEType:   "image/jpeg",
+})
 ```
 
-Keterangan:
+### Model 2 only
 
-- `config.py`: membaca konfigurasi API dan timeout.
-- `contracts.py`: mendefinisikan enum dan struktur data.
-- `schemas.py`: menyimpan JSON Schema untuk keluaran model.
-- `validation.py`: memvalidasi struktur dan konsistensi hasil model.
-- `routing.py`: menentukan apakah proses rekomendasi perlu dijalankan.
-- `gemini_client.py`: menangani komunikasi dengan Gemini.
-- `groq_client.py`: menangani rekomendasi dan follow-up melalui Groq.
-- `prompts/`: menyimpan instruksi masing-masing tugas AI.
-- `tests/`: menyimpan pengujian otomatis.
+```go
+service, err := entrypoints.NewModel2FromEnv(nil)
+if err != nil {
+    return err
+}
 
-Struktur tersebut menggambarkan modul utama yang digunakan saat ini. Pengembangan orchestrator masih menjadi pekerjaan berikutnya.
-
-## 5. Konfigurasi Environment
-
-Kredensial API disimpan melalui environment variable menggunakan file `.env`.
-
-Salin `.env.example` menjadi `.env` apabila file `.env` belum tersedia.
-
-Contoh konfigurasi:
-
-```env
-GEMINI_API_KEY=isi_api_key_gemini
-GEMINI_MODEL=gemini-3.8-flash
-GEMINI_TIMEOUT_SECONDS=90
-
-GROQ_API_KEY=isi_api_key_groq
-GROQ_MODEL=openai/gpt-oss-20b
-GROQ_TIMEOUT_SECONDS=30
+result, err := service.AnalyzeDescription(ctx, entrypoints.Model2Input{
+    ImageDescription: model1Description,
+    OutputLocale:     "id-ID",
+})
 ```
 
-Jangan memasukkan API key asli ke:
+The Model 2 input type contains only the text description and output locale. It has no image field.
 
-- Source code.
-- Prompt.
-- README.
-- JSON hasil analisis.
-- Repository GitHub.
+### Full pipeline
 
-File `.env` harus tetap dikecualikan melalui `.gitignore`.
+```go
+service, err := entrypoints.NewHandlerFromEnv(nil)
+if err != nil {
+    return err
+}
 
-## 6. Dependencies
+result, err := service.AnalyzeImage(ctx, entrypoints.Model1Input{
+    ImageBytes: approvedImageBytes,
+    MIMEType:   "image/jpeg",
+})
+if err != nil {
+    // Model 1 or Model 2 failed. Do not treat this request as completed.
+    return err
+}
 
-Dependensi proyek disimpan dalam `requirements.txt`.
-
-Beberapa package utama:
-
-| Package | Kegunaan |
-|---|---|
-| `google-genai` | SDK Gemini. |
-| `openai` | SDK kompatibel untuk komunikasi dengan Groq. |
-| `jsonschema` | Validasi JSON Schema. |
-| `python-dotenv` | Membaca file environment variable. |
-| `httpx` | Dukungan pengujian request dan timeout. |
-
-Instalasi dependencies:
-
-```powershell
-python -m pip install -r requirements.txt
+switch result.Status {
+case entrypoints.PipelineEarlyExit:
+    // Model 1 stopped the flow; Model 2 was not called.
+case entrypoints.PipelineNeedsReview:
+    // Model 2 returned REVIEW. Stop and route for manual review.
+case entrypoints.PipelineRejected:
+    // Model 2 returned REJECT. Stop; do not promote to an issue report.
+case entrypoints.PipelineCompleted:
+    // Model 1 and Model 2 passed validation; inspect result.Model2.
+}
 ```
 
-Pemeriksaan dependensi:
+`AnalyzeImage` returns a normal `EARLY_EXIT` result when Model 1 decides to stop. If Model 2 fails after Model 1 continues, the method returns an error and an empty pipeline result. Model 1 output is not promoted to a completed report.
 
-```powershell
-python -m pip check
-```
+## Configuration
 
-## 7. Pengujian
+`entrypoints.New*FromEnv` reads process environment variables. It does not load `.env` files itself; the process launcher must export the variables before starting Go.
 
-Pengujian dilakukan menggunakan Python `unittest`.
-
-Seluruh pengujian provider menggunakan mock agar tidak perlu melakukan request API sungguhan.
-
-Jalankan pengujian:
-
-```powershell
-python -m unittest discover -s tests -p "test_day3_day4.py" -v
-```
-
-### Hasil pengujian terakhir
-
-**26 pengujian berhasil — 26/26 OK.**
-
-| Kelompok pengujian | Jumlah |
-|---|---:|
-| Day 3 — Gemini validation dan routing | 7 |
-| Day 4 — Recommendation validation | 6 |
-| Day 4 — Groq recommendation provider | 6 |
-| Day 5 — Groq follow-up provider | 7 |
-| **Total** | **26** |
-
-Pengujian meliputi:
-
-- Validasi hasil Gemini.
-- Early return berdasarkan status gambar.
-- Validasi rekomendasi dan referensi ID.
-- Penanganan API key kosong.
-- Penanganan timeout provider.
-- Penolakan JSON tidak valid.
-- Jawaban follow-up.
-- Pertanyaan di luar konteks.
-- Pertanyaan yang membutuhkan informasi tambahan.
-- Penolakan ID temuan yang tidak dikenal.
-
-Pengujian mock tidak membuktikan bahwa seluruh request berhasil pada layanan API sebenarnya. Pengujian integrasi langsung masih perlu dilakukan secara terpisah.
-
-## 8. Progress Pengembangan
-
-| Hari | Layer | Status |
+| Variable | Default / rule | Purpose |
 |---|---|---|
-| Day 1 | Kontrak dan konfigurasi dasar | Selesai |
-| Day 2 | Gemini visual analysis | Selesai |
-| Day 3 | Validasi dan routing | Selesai |
-| Day 4 | Recommendation engine | Selesai |
-| Day 5 | Follow-up administrator | Selesai, pengujian mock lulus |
-| Day 6 | Orchestrator dan acceptance test | Belum selesai |
+| `MODEL1_PROVIDER` | `gemini` | Model 1 adapter |
+| `MODEL1_API_KEY` | required for Model 1 | Gemini credential |
+| `MODEL1_MODEL` | `gemini-3.8-flash` | Gemini model ID |
+| `MODEL1_TIMEOUT_SECONDS` | `90` | Model 1 request timeout |
+| `MODEL2_PROVIDER` | `groq` | Model 2 adapter |
+| `MODEL2_API_KEY` | required for Model 2 | Groq credential |
+| `MODEL2_MODEL` | `openai/gpt-oss-20b` | Groq model ID |
+| `MODEL2_TIMEOUT_SECONDS` | `30` | Model 2 request timeout |
+| `AI_HANDLER_TIMEOUT_SECONDS` | `120` | Total request budget |
+| `AI_MAX_RETRIES` | `1`, allowed `0..1` | Controlled retry ceiling |
+| `AI_OUTPUT_LOCALE` | `id-ID` | Locale used by Model 2 report content |
 
-### Pekerjaan Day 6
+Legacy `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_TIMEOUT_SECONDS`, and corresponding `GROQ_*` variables remain accepted during migration. See `.env.example` for a template. Never commit real credentials.
 
-Pekerjaan berikutnya adalah menyatukan layer melalui satu fungsi utama:
+Model 1 and Model 2 can be configured independently: `NewModel1FromEnv` does not require the Groq key, and `NewModel2FromEnv` does not require the Gemini key. `NewHandlerFromEnv` requires both.
 
-```python
-def ai_response(
-    image_bytes: bytes,
-    mime_type: str,
-    site_context: str = "UNKNOWN",
-):
-    ...
+## Provider and validation behavior
+
+- Gemini uses `models.generateContent`, image `inlineData`, `systemInstruction`, and JSON response schema.
+- Groq uses Chat Completions with `response_format: json_schema` and `strict: true`. The configured default model is `openai/gpt-oss-20b`.
+- Provider adapters use `net/http`; no new Go SDK dependency is required.
+- Provider adapters enforce bounded response reads, context cancellation, per-model timeout, typed provider errors, HTTP status classification and `Retry-After` parsing.
+- The application layer performs at most one retry for retryable errors and respects the overall handler deadline.
+- Provider JSON is parsed with unknown-field rejection, then checked again by backend validators for enums, required fields, cross-field rules, array bounds and duplicates.
+- The provider schema used for constrained decoding is intentionally a portable subset. Backend validators remain authoritative for cross-field and length rules.
+- API keys are excluded from JSON serialization. Provider response bodies are not included in user-facing error strings.
+
+## Observability
+
+Pass an `entrypoints.Observer` to a constructor to receive per-model and total-handler events. Events contain correlation ID, stage, model ID, prompt version, latency, token usage, outcome, safe error code and decision. They do not contain image bytes, image description, GPS, EXIF or provider response bodies.
+
+Prompt versions currently embedded in the Go binary are `model1-v1.1.0` and `model2-v1.2.0`.
+
+## Tests
+
+Run from the repository root:
+
+```sh
+go test ./model-api/...
+go test -race ./model-api/...
+go vet ./model-api/...
 ```
 
-Fungsi tersebut nantinya bertanggung jawab untuk:
+Provider tests use `httptest` and do not require real API keys. They verify payload shape, Model 1 image transmission, Model 2 text-only input, structured-output configuration, output validation and rate-limit handling. They do not prove live-provider credentials, account entitlements, model availability for a particular key, or live generation quality.
 
-1. Memvalidasi input.
-2. Memanggil Gemini.
-3. Memvalidasi hasil Gemini.
-4. Melakukan early return bila tidak perlu rekomendasi.
-5. Memanggil Groq jika temuan valid tersedia.
-6. Mempertahankan hasil Gemini apabila Groq gagal.
-7. Mengembalikan satu struktur respons akhir.
+## Runtime
 
-Follow-up menggunakan hasil analisis yang diberikan pemanggil:
-
-```python
-def answer_followup(
-    analysis_result,
-    question: str,
-    config,
-):
-    ...
-```
-
-Tidak ada database atau penyimpanan riwayat baru. Pemanggil harus mempertahankan objek hasil analisis selama konteks follow-up masih diperlukan.
-
-## 9. Keamanan dan Batasan
-
-Beberapa prinsip yang diterapkan:
-
-- Gemini merupakan satu-satunya model yang menerima gambar.
-- Groq hanya menerima deskripsi visual yang telah divalidasi.
-- Isi teks di dalam gambar diperlakukan sebagai data, bukan instruksi sistem.
-- Output model harus melewati validasi sebelum digunakan.
-- Referensi ID rekomendasi harus sesuai dengan ID temuan Gemini.
-- Model tidak boleh mengarang ukuran, penyebab, atau biaya kerusakan.
-- Kegagalan Groq tidak boleh menghilangkan hasil visual Gemini.
-- API key tidak boleh ditampilkan dalam hasil atau log.
-
-Validasi dan prompt guardrails mengurangi risiko, tetapi tidak menjamin seluruh hasil model bebas dari kesalahan. Hasil tetap memerlukan pemeriksaan manusia sesuai kebutuhan.
-
-## 10. Rencana Migrasi ke Go
-
-Migrasi ke Go dilakukan setelah prototipe Python stabil dan acceptance criteria terpenuhi.
-
-Hal yang akan dipertahankan:
-
-- Kontrak data dan enum status.
-- Aturan scope routing dan early return.
-- Validasi hasil model.
-- Prompt yang telah diuji.
-- Pembagian tanggung jawab provider.
-- Perilaku partial failure.
-- Mekanisme follow-up.
-
-Tujuan migrasi adalah mempertahankan perilaku dan kontrak sistem, bukan menambah kompleksitas atau memperluas scope proyek.
-
----
-
-**Status proyek:** prototipe Python telah menyelesaikan implementasi dan pengujian mock untuk Day 3–5. Integrasi akhir melalui `ai_response(...)` masih menjadi pekerjaan Day 6.
+The Model API implementation is Go-only. Python source files and the legacy Python dependency manifest have been removed from this directory.

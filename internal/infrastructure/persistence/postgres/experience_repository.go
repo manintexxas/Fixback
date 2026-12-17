@@ -8,6 +8,7 @@ import (
 	"time"
 
 	appExperience "FB/internal/application/experience"
+	domainNotification "FB/internal/domain/notification"
 	domainExperience "FB/internal/domain/experience"
 
 	"github.com/jackc/pgx/v5"
@@ -209,6 +210,20 @@ INSERT INTO public.user_experience_notifications (user_id, reward_id)
 VALUES ($1::uuid, $2::uuid)
 `, userID, result.RewardID); err != nil {
 				return nil, fmt.Errorf("create EXP system notification: %w", err)
+			}
+		}
+		if status == domainExperience.RewardStatusGranted {
+			if err := recordSystemNotification(
+				ctx, tx, userID, domainNotification.EventEXPRewarded,
+				"exp-reward:"+result.RewardID,
+				"REWARD", result.RewardID,
+				map[string]any{
+					"activity_type": string(activity),
+					"reward_exp": rewardEXP,
+				},
+				fixtureRunID,
+			); err != nil {
+				return nil, err
 			}
 		}
 		results = append(results, result)

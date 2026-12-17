@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,34 +19,39 @@ import (
 )
 
 const (
-	postRequestTimeout       = 5 * time.Second
+	postRequestTimeout       = 10 * time.Second
 	maxPostDraftRequestBytes = 24 * 1024
 )
 
 type postDraftCreator interface {
-	CreateDraft(
-		ctx context.Context,
-		authorID string,
-		clientRequestID string,
-		body string,
-	) (domainpost.Post, error)
+	CreateDraft(ctx context.Context, authorID, clientRequestID string, body string) (domainpost.Post, error)
+}
+
+type postLifecycleActions interface {
+	Publish(ctx context.Context, authorID, postID string) (domainpost.Post, error)
+	ListFeed(ctx context.Context, limit, offset int) ([]domainpost.FeedPost, error)
+	OpenPostMedia(ctx context.Context, authorID, postID string) (io.ReadCloser, domainpost.MediaAsset, error)
+	DiscardDraft(ctx context.Context, authorID, postID string) error
 }
 
 type PostsHandler struct {
 	service      postDraftCreator
+	lifecycle    postLifecycleActions
 	accessTokens httpmiddleware.AccessTokenVerifier
 	logger       *slog.Logger
+	mode         string
 }
 
 type createPostDraftRequest struct {
 	ClientRequestID string `json:"client_request_id"`
-	Body             string `json:"body"`
+	Body            string `json:"body"`
 }
 
 func NewPostsHandler(
 	service postDraftCreator,
 	accessTokens httpmiddleware.AccessTokenVerifier,
 	logger *slog.Logger,
+	mode ...string,
 ) (*PostsHandler, error) {
 	if service == nil {
 		return nil, errors.New("post draft service is required")
@@ -53,43 +59,68 @@ func NewPostsHandler(
 	if accessTokens == nil {
 		return nil, errors.New("post access token verifier is required")
 	}
+	if len(mode) > 1 {
+		return nil, errors.New("only one Posts mode may be configured")
+	}
 	if logger == nil {
 		logger = slog.Default()
 	}
 
-	return &PostsHandler{
+	postsMode := "LIVE"
+	if len(mode) == 1 {
+		postsMode = normalizePostsMode(mode[0])
+	}
+
+	handler := &PostsHandler{
 		service:      service,
 		accessTokens: accessTokens,
 		logger:       logger,
-	}, nil
+		mode:         postsMode,
+	}
+	if lifecycle, ok := service.(postLifecycleActions); ok {
+		handler.lifecycle = lifecycle
+	}
+	return handler, nil
+}
+
+func normalizePostsMode(mode string) string {
+	if strings.EqualFold(strings.TrimSpace(mode), "mock") {
+		return "MOCK"
+	}
+	return "LIVE"
+}
+
+func markPostsMode(c *gin.Context, mode string) {
+	c.Header("X-FIXBACK-POSTS-MODE", mode)
+	if mode == "MOCK" {
+		c.Header("Cache-Control", "no-store")
+	}
 }
 
 func (h *PostsHandler) RegisterRoutes(engine *gin.Engine) {
-	engine.POST(
-		"/v1/posts",
-		httpmiddleware.Authentication(h.accessTokens),
-		h.CreateDraft,
-	)
+	// The legacy JSON draft endpoint is retained for compatibility. Such drafts
+	// have no AI assessment or media and cannot be published by this API.
+	engine.POST("/v1/posts", httpmiddleware.Authentication(h.accessTokens), h.CreateDraft)
+	if h.lifecycle == nil {
+		return
+	}
+	engine.POST("/v1/posts/:id/publish", httpmiddleware.Authentication(h.accessTokens), h.Publish)
+	engine.DELETE("/v1/posts/:id", httpmiddleware.Authentication(h.accessTokens), h.DiscardDraft)
+	engine.GET("/v1/posts/feed", httpmiddleware.Authentication(h.accessTokens), h.ListFeed)
+	engine.GET("/v1/posts/:id/media", httpmiddleware.Authentication(h.accessTokens), h.GetMedia)
 }
 
-// CreateDraft records an authenticated, private post entry. It deliberately
-// does not accept image bytes or publish content; media intake and validation
-// are separate stages of the post lifecycle.
 func (h *PostsHandler) CreateDraft(c *gin.Context) {
 	principal, ok := httpmiddleware.PrincipalFromContext(c)
 	if !ok {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 		return
 	}
+	markPostsMode(c, h.mode)
 
-	c.Request.Body = http.MaxBytesReader(
-		c.Writer,
-		c.Request.Body,
-		maxPostDraftRequestBytes,
-	)
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxPostDraftRequestBytes)
 	decoder := json.NewDecoder(c.Request.Body)
 	decoder.DisallowUnknownFields()
-
 	var request createPostDraftRequest
 	if err := decoder.Decode(&request); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
@@ -101,26 +132,137 @@ func (h *PostsHandler) CreateDraft(c *gin.Context) {
 	}
 
 	request.ClientRequestID = strings.TrimSpace(request.ClientRequestID)
-
 	ctx, cancel := context.WithTimeout(c.Request.Context(), postRequestTimeout)
 	defer cancel()
 
-	post, err := h.service.CreateDraft(
-		ctx,
-		principal.UserID,
-		request.ClientRequestID,
-		request.Body,
-	)
+	post, err := h.service.CreateDraft(ctx, principal.UserID, request.ClientRequestID, request.Body)
 	if err != nil {
 		h.fail(c, ctx, err)
 		return
 	}
+	c.JSON(http.StatusCreated, gin.H{
+		"data": post,
+		"meta": gin.H{"posts_mode": h.mode},
+	})
+}
 
-	c.JSON(http.StatusCreated, gin.H{"data": post})
+func (h *PostsHandler) Publish(c *gin.Context) {
+	principal, ok := httpmiddleware.PrincipalFromContext(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	markPostsMode(c, h.mode)
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), postRequestTimeout)
+	defer cancel()
+	post, err := h.lifecycle.Publish(ctx, principal.UserID, c.Param("id"))
+	if err != nil {
+		h.fail(c, ctx, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"data": post,
+		"meta": gin.H{"posts_mode": h.mode},
+	})
+}
+
+func (h *PostsHandler) DiscardDraft(c *gin.Context) {
+	principal, ok := httpmiddleware.PrincipalFromContext(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	markPostsMode(c, h.mode)
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), postRequestTimeout)
+	defer cancel()
+	if err := h.lifecycle.DiscardDraft(ctx, principal.UserID, c.Param("id")); err != nil {
+		h.fail(c, ctx, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (h *PostsHandler) ListFeed(c *gin.Context) {
+	if _, ok := httpmiddleware.PrincipalFromContext(c); !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	markPostsMode(c, h.mode)
+
+	limit, offset := 20, 0
+	var err error
+	if raw := c.Query("limit"); raw != "" {
+		limit, err = strconv.Atoi(raw)
+		if err != nil || limit < 1 || limit > 50 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_limit"})
+			return
+		}
+	}
+	if raw := c.Query("offset"); raw != "" {
+		offset, err = strconv.Atoi(raw)
+		if err != nil || offset < 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_offset"})
+			return
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), postRequestTimeout)
+	defer cancel()
+	posts, err := h.lifecycle.ListFeed(ctx, limit, offset)
+	if err != nil {
+		h.fail(c, ctx, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"data": posts,
+		"meta": gin.H{
+			"limit":      limit,
+			"offset":     offset,
+			"count":      len(posts),
+			"posts_mode": h.mode,
+		},
+	})
+}
+
+func (h *PostsHandler) GetMedia(c *gin.Context) {
+	principal, ok := httpmiddleware.PrincipalFromContext(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	markPostsMode(c, h.mode)
+
+	ctx, cancel := context.WithTimeout(c.Request.Context(), postRequestTimeout)
+	defer cancel()
+	reader, media, err := h.lifecycle.OpenPostMedia(ctx, principal.UserID, c.Param("id"))
+	if err != nil {
+		h.fail(c, ctx, err)
+		return
+	}
+	defer reader.Close()
+
+	c.Header("Content-Type", media.ContentType)
+	c.Header("Content-Length", strconv.FormatInt(media.ByteSize, 10))
+	if h.mode != "MOCK" {
+		c.Header("Cache-Control", "private, max-age=300")
+	}
+	c.Header("X-Content-Type-Options", "nosniff")
+	c.Status(http.StatusOK)
+	if _, err := io.Copy(c.Writer, reader); err != nil {
+		h.logger.WarnContext(ctx, "posts.media.stream_failed",
+			"component", "posts",
+			"reason_code", "POST_MEDIA_STREAM_FAILED",
+		)
+	}
 }
 
 func (h *PostsHandler) fail(c *gin.Context, ctx context.Context, err error) {
+	var duplicate *domainpost.DuplicateActiveReportError
 	switch {
+	case errors.As(err, &duplicate):
+		c.JSON(http.StatusConflict, gin.H{"error": "duplicate_active_report", "active_post_id": duplicate.PostID})
 	case errors.Is(err, domainpost.ErrInvalidRequestID):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_client_request_id"})
 	case errors.Is(err, domainpost.ErrInvalidBody):
@@ -129,6 +271,10 @@ func (h *PostsHandler) fail(c *gin.Context, ctx context.Context, err error) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "post_body_too_long"})
 	case errors.Is(err, domainpost.ErrIdempotencyConflict):
 		c.JSON(http.StatusConflict, gin.H{"error": "idempotency_conflict"})
+	case errors.Is(err, domainpost.ErrPostNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": "post_not_found"})
+	case errors.Is(err, domainpost.ErrPostNotPublishable):
+		c.JSON(http.StatusConflict, gin.H{"error": "post_not_publishable"})
 	case errors.Is(err, identity.ErrUserNotFound):
 		c.JSON(http.StatusNotFound, gin.H{"error": "account_not_found"})
 	case errors.Is(err, context.Canceled):
@@ -136,11 +282,9 @@ func (h *PostsHandler) fail(c *gin.Context, ctx context.Context, err error) {
 	case errors.Is(err, context.DeadlineExceeded):
 		c.JSON(http.StatusGatewayTimeout, gin.H{"error": "request_timeout"})
 	default:
-		h.logger.ErrorContext(
-			ctx,
-			"posts.draft.create_failed",
+		h.logger.ErrorContext(ctx, "posts.request.failed",
 			"component", "posts",
-			"reason_code", "POST_DRAFT_CREATE_FAILED",
+			"reason_code", "POST_REQUEST_FAILED",
 		)
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "posts_unavailable"})
 	}

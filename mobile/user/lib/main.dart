@@ -10,6 +10,8 @@ import 'features/profile/data/profile_photo_api.dart';
 import 'features/profile/data/profile_location_api.dart';
 import 'features/profile/data/account_settings_api.dart';
 import 'features/media/data/media_inspection_api.dart';
+import 'features/posts/data/posts_api.dart';
+import 'features/social/data/social_api.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -44,6 +46,16 @@ void main() {
     accessTokenProvider: authRepository.currentAccessToken,
   );
 
+  final postsApi = PostsApi(
+    apiClient: apiClient,
+    accessTokenProvider: authRepository.currentAccessToken,
+  );
+
+  final socialApi = SocialApi(
+    apiClient: apiClient,
+    accessTokenProvider: authRepository.currentAccessToken,
+  );
+
   final authController = AuthController(repository: authRepository);
 
   runApp(
@@ -53,6 +65,8 @@ void main() {
       profileLocationApi: profileLocationApi,
       accountSettingsApi: accountSettingsApi,
       mediaInspectionApi: mediaInspectionApi,
+      postsApi: postsApi,
+      socialApi: socialApi,
     ),
   );
 }

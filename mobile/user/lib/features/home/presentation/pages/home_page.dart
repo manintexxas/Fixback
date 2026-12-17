@@ -13,10 +13,14 @@ import 'package:user/core/location/location_access_dialog.dart';
 import 'package:user/core/location/location_permission_service.dart';
 import 'package:user/core/location/photo_capture_page.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_anchored_dialog.dart';
+import 'package:user/features/auth/presentation/shared/widgets/auth_floating_notification.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_icon_action_button.dart';
 import 'package:user/core/media/photo_adjustment_dialog.dart';
 import 'package:user/core/network/api_exception.dart';
 import 'package:user/features/media/data/media_inspection_api.dart';
+import 'package:user/features/posts/data/posts_api.dart';
+import 'package:user/features/social/data/social_api.dart';
+import 'package:user/features/media/presentation/widgets/media_inspection_details.dart';
 import 'package:user/features/home/presentation/data/home_preview_posts.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
 import 'package:user/features/home/presentation/models/home_profile_preview.dart';
@@ -30,11 +34,15 @@ class HomePage extends StatefulWidget {
     this.composerRequest,
     this.postDetailExpanded,
     this.inspectMedia,
+    this.postsApi,
+    this.socialApi,
   });
 
   final ValueListenable<int>? composerRequest;
   final ValueNotifier<bool>? postDetailExpanded;
   final Future<MediaInspectionResult> Function(Uint8List originalBytes)? inspectMedia;
+  final PostsApi? postsApi;
+  final SocialApi? socialApi;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -56,6 +64,12 @@ class _HomePageState extends State<HomePage>
   PhotoCaptureResult? _selectedCaptureEvidence;
   bool _isPickingPhoto = false;
   int _lastComposerRequest = 0;
+  String? _selectedClientRequestID;
+  List<HomePreviewPostData> _feedPosts = <HomePreviewPostData>[];
+  OverlayEntry? _notificationEntry;
+  Timer? _notificationDismissTimer;
+  Timer? _notificationRemoveTimer;
+  bool _notificationVisible = false;
 
   final GlobalKey _explorationHostKey = GlobalKey();
   final HomeProfileSheetController _profileSheetController =
@@ -68,6 +82,7 @@ class _HomePageState extends State<HomePage>
   Rect? _postSourceRect;
   bool _isProfileClosing = false;
   bool _focusCommentsOnNextPostOpen = false;
+  bool _socialActionsEnabled = false;
 
   @override
   void initState() {
@@ -84,11 +99,26 @@ class _HomePageState extends State<HomePage>
     );
     _lastComposerRequest = widget.composerRequest?.value ?? 0;
     widget.composerRequest?.addListener(_handleComposerRequest);
+    if (widget.postsApi != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_loadFeed());
+      });
+    }
   }
 
   @override
   void didUpdateWidget(covariant HomePage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.postsApi != widget.postsApi) {
+      if (widget.postsApi == null) {
+        setState(() {
+        _feedPosts = <HomePreviewPostData>[];
+        _socialActionsEnabled = false;
+      });
+      } else {
+        unawaited(_loadFeed());
+      }
+    }
     if (oldWidget.composerRequest == widget.composerRequest) return;
     oldWidget.composerRequest?.removeListener(_handleComposerRequest);
     _lastComposerRequest = widget.composerRequest?.value ?? 0;
@@ -115,6 +145,10 @@ class _HomePageState extends State<HomePage>
     widget.composerRequest?.removeListener(_handleComposerRequest);
     _removePhotoSourcePopover();
     _removeProfileOverlay();
+    _notificationDismissTimer?.cancel();
+    _notificationRemoveTimer?.cancel();
+    _notificationEntry?.remove();
+    _notificationEntry = null;
     if (widget.postDetailExpanded?.value == true) {
       widget.postDetailExpanded!.value = false;
     }
@@ -189,6 +223,7 @@ class _HomePageState extends State<HomePage>
         _originalSelectedPhoto = originalBytes;
         _selectedPhoto = adjustedPreview;
         _selectedCaptureEvidence = captureEvidence;
+        _selectedClientRequestID = widget.postsApi?.newClientRequestID();
       });
     } catch (_) {
       if (!mounted) return;
@@ -230,9 +265,14 @@ class _HomePageState extends State<HomePage>
 
   Future<void> _confirmPhotoUpload() async {
     final original = _originalSelectedPhoto;
-    final inspectMedia = widget.inspectMedia;
     if (original == null || _selectedPhoto == null || _isPickingPhoto) return;
 
+    if (widget.postsApi != null) {
+      await _analyzeAndPreviewPost(original);
+      return;
+    }
+
+    final inspectMedia = widget.inspectMedia;
     if (inspectMedia == null) {
       await _showMediaInspectionFailure('Media inspection is not configured.');
       return;
@@ -257,6 +297,451 @@ class _HomePageState extends State<HomePage>
     await _showMediaInspectionFailure(_mediaInspectionMessage(failure));
   }
 
+  Future<void> _analyzeAndPreviewPost(Uint8List originalBytes) async {
+    final api = widget.postsApi;
+    if (api == null) return;
+
+    setState(() => _isPickingPhoto = true);
+    PostAnalysisResult? result;
+    Object? failure;
+    try {
+      final requestID = _selectedClientRequestID ?? api.newClientRequestID();
+      _selectedClientRequestID = requestID;
+      result = await api.analyze(
+        imageBytes: originalBytes,
+        clientRequestId: requestID,
+      );
+    } catch (error) {
+      failure = error;
+    } finally {
+      if (mounted) setState(() => _isPickingPhoto = false);
+    }
+
+    if (!mounted) return;
+    if (failure != null) {
+      await _handlePostAnalysisFailure(failure);
+      return;
+    }
+    if (result == null) {
+      _showFloatingNotification(
+        const AuthNotificationData(
+          title: 'Analysis unavailable',
+          message: 'FIXBACK did not receive a valid analysis result. Please try again.',
+          tone: AuthNotificationTone.error,
+        ),
+      );
+      return;
+    }
+
+    if (result.status != 'ISSUE_ELIGIBLE' ||
+        !result.issueEligible ||
+        !result.persisted ||
+        result.post == null) {
+      await _showPostAnalysisBlocked(result.status);
+      return;
+    }
+
+    await _showAnalyzedPostPreview(result.post!);
+  }
+
+  Future<void> _showAnalyzedPostPreview(AnalyzedPostDraft draft) async {
+    final api = widget.postsApi;
+    if (api == null) return;
+
+    late final Uint8List sanitizedBytes;
+    try {
+      sanitizedBytes = await api.loadMedia(draft.mediaUrl);
+    } catch (error) {
+      try {
+        await api.discardDraft(draft.id);
+      } catch (_) {
+        // A private draft may remain if cleanup also fails.
+      }
+      if (mounted) await _handlePostAnalysisFailure(error);
+      return;
+    }
+    if (!mounted) return;
+
+    final confirmed = await showAuthAnchoredDialog<bool>(
+      context: context,
+      cardAnchorKey: _selectedPhotoPreviewKey,
+      builder: (dialogContext) {
+        final colors = FixbackColors.of(dialogContext);
+        final theme = Theme.of(dialogContext);
+        return AuthAnchoredDialog(
+          icon: Icons.auto_awesome_outlined,
+          foregroundColor: colors.info,
+          iconBackground: colors.infoContainer,
+          title: 'Review Post Card',
+          description:
+              'FIXBACK AI has prepared the post content. The title and description are generated automatically and cannot be edited.',
+          headerAction: AuthIconActionButton(
+            icon: Icons.close_rounded,
+            tooltip: 'Close post preview',
+            semanticLabel: 'Close post preview',
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+          ),
+          extra: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+                child: AspectRatio(
+                  aspectRatio: 16 / 10,
+                  child: Image.memory(
+                    sanitizedBytes,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => ColoredBox(
+                      color: colors.surfaceContainer,
+                      child: Icon(
+                        Icons.broken_image_outlined,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: FixbackSizes.space3),
+              Text(
+                draft.titleDisplay,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: theme.colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: FixbackSizes.space2),
+              Text(
+                draft.descDisplay,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colors.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: FixbackSizes.space2),
+              Text(
+                draft.civicCategory.replaceAll('_', ' '),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.textSecondary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          actions: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  key: const ValueKey('home-post-preview-cancel'),
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: const Text('CANCEL'),
+                ),
+              ),
+              const SizedBox(width: FixbackSizes.space2),
+              Expanded(
+                child: FilledButton(
+                  key: const ValueKey('home-post-preview-publish'),
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  child: const Text('PUBLISH'),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (!mounted) return;
+
+    if (confirmed != true) {
+      try {
+        await api.discardDraft(draft.id);
+      } catch (_) {
+        _showFloatingNotification(
+          const AuthNotificationData(
+            title: 'Draft cleanup failed',
+            message: 'The preview was closed, but its private draft could not be removed.',
+            tone: AuthNotificationTone.warning,
+          ),
+        );
+      }
+      _clearSelectedPhoto();
+      return;
+    }
+
+    setState(() => _isPickingPhoto = true);
+    try {
+      await api.publish(draft.id);
+      _clearSelectedPhoto();
+      await _loadFeed(notifyOnError: false);
+      if (!mounted) return;
+      _showFloatingNotification(
+        const AuthNotificationData(
+          title: 'Post published',
+          message: 'Your post is now available in the FIXBACK Feed.',
+          tone: AuthNotificationTone.success,
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      if (error is ApiException && error.code == 'duplicate_active_report') {
+        try {
+          await api.discardDraft(draft.id);
+        } catch (_) {
+          // A failed cleanup leaves only a private, unpublished draft.
+        }
+      }
+      await _handlePostAnalysisFailure(error);
+    } finally {
+      if (mounted) setState(() => _isPickingPhoto = false);
+    }
+  }
+
+  Future<void> _showPostAnalysisBlocked(String status) async {
+    final colors = FixbackColors.of(context);
+    final message = switch (status) {
+      'EARLY_EXIT' =>
+        'This image did not pass the initial relevance check for a public issue report. Choose a different photo.',
+      'NEEDS_REVIEW' =>
+        'The AI could not confirm the report confidently. This post cannot be published yet.',
+      'REJECTED' =>
+        'The image or its accompanying information does not meet the issue-report requirements.',
+      _ =>
+        'The report could not be prepared for publication. Please try again with a clearer, relevant photo.',
+    };
+    await showAuthAnchoredDialog<void>(
+      context: context,
+      cardAnchorKey: _selectedPhotoPreviewKey,
+      builder: (dialogContext) => AuthAnchoredDialog(
+        icon: Icons.info_outline_rounded,
+        foregroundColor: colors.warning,
+        iconBackground: colors.warningContainer,
+        title: 'Post Cannot Continue',
+        description: message,
+        headerAction: AuthIconActionButton(
+          icon: Icons.close_rounded,
+          tooltip: 'Close analysis result',
+          semanticLabel: 'Close analysis result',
+          onPressed: () => Navigator.of(dialogContext).pop(),
+        ),
+        actions: SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('GOT IT'),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handlePostAnalysisFailure(Object error) async {
+    if (error is ApiException && error.code == 'duplicate_active_report') {
+      final activeID = error.details?['active_post_id'];
+      final detail = activeID is String && activeID.isNotEmpty
+          ? 'An identical active report already exists in your account. Existing report reference: $activeID.'
+          : 'An identical active report already exists in your account.';
+      final colors = FixbackColors.of(context);
+      await showAuthAnchoredDialog<void>(
+        context: context,
+        cardAnchorKey: _selectedPhotoPreviewKey,
+        builder: (dialogContext) => AuthAnchoredDialog(
+          icon: Icons.content_copy_rounded,
+          foregroundColor: colors.warning,
+          iconBackground: colors.warningContainer,
+          title: 'Active Report Already Exists',
+          description: detail,
+          headerAction: AuthIconActionButton(
+            icon: Icons.close_rounded,
+            tooltip: 'Close duplicate report information',
+            semanticLabel: 'Close duplicate report information',
+            onPressed: () => Navigator.of(dialogContext).pop(),
+          ),
+          actions: SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('GOT IT'),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+
+    final code = error is ApiException ? error.code : 'posts_unavailable';
+    final message = switch (code) {
+      'request_timeout' || 'ai_timeout' =>
+        'AI analysis took too long to finish. Your selected photo is still available. Please try again.',
+      'network_unavailable' =>
+        'FIXBACK could not connect to the post service. Check your connection and try again.',
+      'unauthorized' =>
+        'Your session is no longer valid. Sign in again before creating a post.',
+      'ai_unavailable' || 'posts_unavailable' =>
+        'The post service is temporarily unavailable. Your selected photo has not been published.',
+      _ =>
+        'FIXBACK could not complete this post. Your selected photo has not been published.',
+    };
+    _showFloatingNotification(
+      AuthNotificationData(
+        title: 'Post not completed',
+        message: message,
+        tone: AuthNotificationTone.error,
+      ),
+    );
+  }
+
+  Future<void> _loadFeed({bool notifyOnError = true}) async {
+    final api = widget.postsApi;
+    if (api == null) return;
+
+    try {
+      final entries = await api.loadFeed(limit: 20);
+      final socialActionsEnabled = widget.socialApi != null && api.isMockMode;
+      final posts = await Future.wait(entries.map((entry) async {
+        Uint8List? imageBytes;
+        try {
+          imageBytes = await api.loadMedia(entry.mediaUrl);
+        } catch (_) {
+          // Keep the post visible with the existing image placeholder.
+        }
+        final age = DateTime.now().difference(entry.publishedAt);
+        final safeAge = age.isNegative ? Duration.zero : age;
+        final status = switch (entry.reportStatus) {
+          'CONFIRMED' => HomePostStatus.confirmed,
+          'FIXED' => HomePostStatus.fixed,
+          'ARCHIVED' => HomePostStatus.archived,
+          _ => HomePostStatus.cycle,
+        };
+        final username = entry.username;
+        final initialsParts = username
+            .split(RegExp(r'[._\s-]+'))
+            .where((part) => part.isNotEmpty)
+            .toList(growable: false);
+        final initials = initialsParts.length > 1
+            ? '${initialsParts[0][0]}${initialsParts[1][0]}'.toUpperCase()
+            : (username.length > 1 ? username.substring(0, 2) : username).toUpperCase();
+        return HomePreviewPostData(
+          id: entry.id,
+          username: username,
+          authorInitials: initials,
+          freshnessLabel: _freshnessLabel(safeAge),
+          locationLabel: 'Location not attached',
+          title: entry.titleDisplay,
+          description: entry.descDisplay,
+          contributionLevel: 'Report',
+          contextColorRole: status == HomePostStatus.confirmed
+              ? FixbackSemanticColorRole.warning
+              : FixbackSemanticColorRole.primary,
+          freshnessAge: safeAge,
+          likeCount: 0,
+          shareCount: 0,
+          postCount: 0,
+          locationCount: 0,
+          markerIcon: _categoryIcon(entry.civicCategory),
+          categoryLabel: _categoryLabel(entry.civicCategory),
+          status: status,
+          imageBytes: imageBytes,
+          isLivePost: true,
+        );
+      }).toList(growable: false));
+
+      if (!mounted) return;
+      setState(() {
+        _feedPosts = posts;
+        _socialActionsEnabled = socialActionsEnabled;
+      });
+    } catch (error) {
+      if (notifyOnError && mounted) {
+        _showFloatingNotification(
+          const AuthNotificationData(
+            title: 'Feed could not be loaded',
+            message: 'FIXBACK could not retrieve published posts. Check your connection and try again.',
+            tone: AuthNotificationTone.error,
+          ),
+        );
+      }
+    }
+  }
+
+  String _freshnessLabel(Duration age) {
+    if (age.inMinutes < 1) return 'Just now';
+    if (age.inHours < 1) return '${age.inMinutes}m ago';
+    if (age.inDays < 1) return '${age.inHours}h ago';
+    return '${age.inDays}d ago';
+  }
+
+  String _categoryLabel(String value) {
+    final normalized = value.replaceAll('_', ' ').toLowerCase().trim();
+    if (normalized.isEmpty) return 'Civic issue';
+    return normalized[0].toUpperCase() + normalized.substring(1);
+  }
+
+  IconData _categoryIcon(String value) {
+    return switch (value.toUpperCase()) {
+      'ROAD_DAMAGE' => Icons.add_road_rounded,
+      'DRAINAGE' => Icons.water_drop_outlined,
+      'PUBLIC_LIGHTING' => Icons.lightbulb_outline_rounded,
+      'WASTE' || 'ILLEGAL_DUMPING' => Icons.delete_outline_rounded,
+      'PEDESTRIAN_ACCESS' => Icons.directions_walk_outlined,
+      _ => Icons.report_problem_outlined,
+    };
+  }
+
+  void _clearSelectedPhoto() {
+    if (!mounted) return;
+    setState(() {
+      _originalSelectedPhoto = null;
+      _selectedPhoto = null;
+      _selectedCaptureEvidence = null;
+      _selectedClientRequestID = null;
+    });
+  }
+
+  void _showFloatingNotification(AuthNotificationData notification) {
+    _notificationDismissTimer?.cancel();
+    _notificationRemoveTimer?.cancel();
+    _notificationEntry?.remove();
+    _notificationVisible = true;
+
+    _notificationEntry = OverlayEntry(
+      builder: (overlayContext) {
+        final top = MediaQuery.viewPaddingOf(overlayContext).top;
+        return Positioned(
+          top: top + FixbackSizes.space2,
+          left: FixbackSizes.space3,
+          right: FixbackSizes.space3,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: AuthFloatingNotification(
+                data: notification,
+                visible: _notificationVisible,
+                onDismiss: _dismissFloatingNotification,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+    Overlay.of(context, rootOverlay: true).insert(_notificationEntry!);
+    _notificationDismissTimer = Timer(
+      const Duration(seconds: 4),
+      _dismissFloatingNotification,
+    );
+  }
+
+  void _dismissFloatingNotification() {
+    _notificationDismissTimer?.cancel();
+    if (!_notificationVisible) return;
+    _notificationVisible = false;
+    _notificationEntry?.markNeedsBuild();
+    _notificationRemoveTimer?.cancel();
+    _notificationRemoveTimer = Timer(const Duration(milliseconds: 260), () {
+      _notificationEntry?.remove();
+      _notificationEntry = null;
+    });
+  }
+
   Future<void> _showMediaInspectionSuccess(MediaInspectionResult result) async {
     await showAuthAnchoredDialog<void>(
       context: context,
@@ -264,18 +749,6 @@ class _HomePageState extends State<HomePage>
       builder: (dialogContext) {
         final colors = FixbackColors.of(dialogContext);
         final theme = Theme.of(dialogContext);
-        final footprintMessage = switch (result.footprintStatus) {
-          'METADATA_UNAVAILABLE' =>
-            'Editing-footprint metadata was not available in this image.',
-          'NO_DECLARED_EDITING_TOOL' =>
-            'No known editing-software declaration was found in EXIF.',
-          'SOFTWARE_DECLARED_UNCLASSIFIED' =>
-            'Software metadata was found, but no known editor matched.',
-          'INDICATOR_OBSERVED' =>
-            '${result.footprintIndicatorCount} editing-footprint indicator(s) recorded.',
-          _ => 'Editing-footprint metadata was inspected.',
-        };
-
         return AuthAnchoredDialog(
           icon: Icons.verified_outlined,
           foregroundColor: colors.info,
@@ -316,12 +789,8 @@ class _HomePageState extends State<HomePage>
                   style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: FixbackSizes.space2),
-                Text(
-                  footprintMessage,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.textSecondary,
-                  ),
-                ),
+                const Divider(height: FixbackSizes.space4),
+                MediaInspectionDetails(result: result),
               ],
             ),
           ),
@@ -452,6 +921,26 @@ class _HomePageState extends State<HomePage>
     unawaited(_profileTransitionController.forward());
   }
 
+  Future<void> _handleProfileConnection(String username, bool connect) async {
+    final api = widget.socialApi;
+    if (api == null) throw StateError('Social actions are unavailable in this feed mode.');
+    final state = connect
+        ? await api.requestConnection(username)
+        : await api.cancelConnection(username);
+    if (!mounted) return;
+    final current = _activeProfile;
+    if (current == null || current.username.toLowerCase() != username.toLowerCase()) {
+      return;
+    }
+    setState(() {
+      _activeProfile = current.copyWith(
+        isConnected: state == 'CONNECTED',
+        isConnectionPending: state == 'OUTGOING_PENDING',
+      );
+    });
+    _profileOverlayEntry?.markNeedsBuild();
+  }
+
   void _insertProfileOverlay() {
     if (!mounted || _activeProfile == null || _profileOverlayEntry != null) {
       return;
@@ -573,6 +1062,7 @@ class _HomePageState extends State<HomePage>
               ),
               post: post,
               onOpenProfile: _openProfile,
+              socialApi: _socialActionsEnabled ? widget.socialApi : null,
               onBackDetail: _handlePostBack,
               onCloseDetail: _closePostToHome,
               focusCommentsOnOpen: _focusCommentsOnNextPostOpen,
@@ -630,6 +1120,9 @@ class _HomePageState extends State<HomePage>
                     initiallyExpanded: false,
                     onBack: _closeProfile,
                     controller: _profileSheetController,
+                    onConnectionAction: _socialActionsEnabled
+                        ? _handleProfileConnection
+                        : null,
                   ),
                 ),
               ),
@@ -643,6 +1136,7 @@ class _HomePageState extends State<HomePage>
   @override
   Widget build(BuildContext context) {
     final fixback = FixbackColors.of(context);
+    final feedPosts = widget.postsApi == null ? homePreviewPosts : _feedPosts;
 
     return PopScope<Object?>(
       canPop: _activeProfile == null && _activePost == null,
@@ -721,14 +1215,15 @@ class _HomePageState extends State<HomePage>
                               const SizedBox(height: FixbackSizes.space4),
                               Divider(color: fixback.borderSubtle, height: 1),
                               const SizedBox(height: FixbackSizes.space4),
-                              for (final post in homePreviewPosts) ...[
+                              for (final post in feedPosts) ...[
                                 HomePreviewPostCard(
                                   key: ValueKey<String>(
-                                    'home-preview-post-${post.username}',
+                                    'home-preview-post-${post.id ?? post.username}',
                                   ),
                                   post: post,
                                   onOpenProfile: _openProfile,
-                                  onExpandPost: _openPostDetail,
+                                  socialApi: _socialActionsEnabled ? widget.socialApi : null,
+                                   onExpandPost: _openPostDetail,
                                   cardContentOpacity:
                                       _activePost?.transitionTag ==
                                           post.transitionTag

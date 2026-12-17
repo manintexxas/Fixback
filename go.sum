@@ -108,3 +108,7 @@ gopkg.in/check.v1 v0.0.0-20161208181325-20d25e280405/go.mod h1:Co6ibVJAznAaIkqp8
 gopkg.in/yaml.v3 v3.0.0-20200313102051-9f266ea9e77c/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
 gopkg.in/yaml.v3 v3.0.1 h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
 gopkg.in/yaml.v3 v3.0.1/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
+github.com/jotadrilo/exif v0.1.0 h1:dYX1V3afvHwoyCF1ZbwTZRNctapFl/Clf/mu+lAMmV8=
+github.com/jotadrilo/exif v0.1.0/go.mod h1:BoACnDMDNLy8VTjuo6ShEOXfVd0rWeOskl02tFFZ2ZI=
+github.com/manintexxas/idiomatic-desain-pattern/03-SecureImage v0.0.0-20261216161322-d4b38a97de1b h1:gqN9QZOikednI7AZ9/9V9ssr6knxQUyz8cKkpDTgSDM=
+github.com/manintexxas/idiomatic-desain-pattern/03-SecureImage v0.0.0-20261216161322-d4b38a97de1b/go.mod h1:VCuBDCMAID/XCYrIa70uZjrS/6VYbsaynqMR2lWwFqw=

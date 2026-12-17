@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/app/shell/widgets/app_icon_action_button.dart';
@@ -8,6 +10,8 @@ import 'package:user/features/home/presentation/data/home_profile_previews.dart'
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
 import 'package:user/features/home/presentation/models/home_profile_preview.dart';
 import 'package:user/features/home/presentation/widgets/home_profile_motion.dart';
+import 'package:user/features/social/data/social_api.dart';
+import 'package:user/features/social/data/social_models.dart';
 
 typedef HomePostExpandCallback = void Function(
   HomePreviewPostData post, {
@@ -20,6 +24,7 @@ class HomePreviewPostCard extends StatefulWidget {
   const HomePreviewPostCard({
     required this.post,
     this.onOpenProfile,
+    this.socialApi,
     this.onExpandPost,
     this.cardContentOpacity = 1,
     super.key,
@@ -34,6 +39,7 @@ class HomePreviewPostCard extends StatefulWidget {
   const HomePreviewPostCard.detail({
     required this.post,
     this.onOpenProfile,
+    this.socialApi,
     this.onBackDetail,
     this.onCloseDetail,
     this.focusCommentsOnOpen = false,
@@ -47,6 +53,7 @@ class HomePreviewPostCard extends StatefulWidget {
 
   final HomePreviewPostData post;
   final ValueChanged<HomeProfilePreviewData>? onOpenProfile;
+  final SocialApi? socialApi;
   final HomePostExpandCallback? onExpandPost;
   final VoidCallback? onBackDetail;
   final VoidCallback? onCloseDetail;
@@ -71,7 +78,12 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
   final bool _isCardContentHidden = false;
   final bool _isDetailContentHidden = false;
   bool _didFocusInitialComments = false;
+  bool _isActionBusy = false;
+  bool _isConnectionBusy = false;
+  String _connectionState = 'NONE';
   late int _likeCount;
+  late int _commentCount;
+  late int _shareCount;
 
   final List<_PreviewComment> _comments = List<_PreviewComment>.generate(
     24,
@@ -106,6 +118,75 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
   void initState() {
     super.initState();
     _likeCount = widget.post.likeCount;
+    _commentCount = widget.post.isLivePost ? 0 : _comments.length;
+    _shareCount = widget.post.shareCount;
+    if (widget.post.isLivePost && widget.socialApi != null) {
+      _comments.clear();
+      unawaited(_loadSocialInteractions());
+      if (widget._isDetailRoute) unawaited(_loadSocialComments());
+    }
+  }
+
+  Future<void> _loadSocialInteractions() async {
+    final api = widget.socialApi;
+    final postID = widget.post.id;
+    if (api == null || postID == null || postID.isEmpty) return;
+    try {
+      final result = await api.loadInteractions(postID);
+      if (!mounted) return;
+      setState(() {
+        _isLiked = result.liked;
+        _likeCount = result.likeCount;
+        _commentCount = result.commentCount;
+        _shareCount = result.shareCount;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      _showSocialError('Post interactions could not be loaded.');
+    }
+  }
+
+  Future<void> _loadSocialComments() async {
+    final api = widget.socialApi;
+    final postID = widget.post.id;
+    if (api == null || postID == null || postID.isEmpty) return;
+    try {
+      final result = await api.loadComments(postID);
+      if (!mounted) return;
+      setState(() {
+        _comments
+          ..clear()
+          ..addAll(result.map(_toPreviewComment));
+        _commentCount = result.length;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      _showSocialError('Comments could not be loaded.');
+    }
+  }
+
+  _PreviewComment _toPreviewComment(SocialComment comment) {
+    return _PreviewComment(
+      author: comment.authorUsername,
+      initials: comment.authorInitials,
+      message: comment.message,
+      timeLabel: _relativeCommentTime(comment.createdAt),
+    );
+  }
+
+  String _relativeCommentTime(DateTime createdAt) {
+    final age = DateTime.now().difference(createdAt);
+    if (age.inMinutes < 1) return 'Now';
+    if (age.inHours < 1) return '${age.inMinutes}m ago';
+    if (age.inDays < 1) return '${age.inHours}h ago';
+    return '${age.inDays}d ago';
+  }
+
+  void _showSocialError(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   @override
@@ -129,11 +210,37 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     super.dispose();
   }
 
-  void _toggleLike() {
-    setState(() {
-      _isLiked = !_isLiked;
-      _likeCount += _isLiked ? 1 : -1;
-    });
+  Future<void> _toggleLike() async {
+    final api = widget.socialApi;
+    final postID = widget.post.id;
+    if (api == null || postID == null || postID.isEmpty) {
+      if (widget.post.isLivePost) {
+        _showSocialError('Post interactions are not available in this feed mode.');
+        return;
+      }
+      setState(() {
+        _isLiked = !_isLiked;
+        _likeCount += _isLiked ? 1 : -1;
+      });
+      return;
+    }
+    if (_isActionBusy) return;
+    final nextLiked = !_isLiked;
+    setState(() => _isActionBusy = true);
+    try {
+      final result = await api.setLiked(postID, nextLiked);
+      if (!mounted) return;
+      setState(() {
+        _isLiked = result.liked;
+        _likeCount = result.likeCount;
+        _commentCount = result.commentCount;
+        _shareCount = result.shareCount;
+      });
+    } catch (_) {
+      _showSocialError('Like could not be updated. Please try again.');
+    } finally {
+      if (mounted) setState(() => _isActionBusy = false);
+    }
   }
 
   String get _containerTransformTag => widget.post.transitionTag;
@@ -180,22 +287,34 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     await showHomeUserProfileBottomSheet(context: context, profile: profile);
   }
 
-  void _showAuthorProfile() {
-    _openProfile(
-      homeProfilePreviewForUsername(
-        widget.post.username,
-        fallbackInitials: widget.post.authorInitials,
-      ),
+  Future<void> _openProfileByUsername(String username, String fallbackInitials) async {
+    var profile = homeProfilePreviewForUsername(
+      username,
+      fallbackInitials: fallbackInitials,
     );
+    final api = widget.socialApi;
+    if (api != null && username != 'you') {
+      try {
+        profile = (await api.loadProfile(username)).toHomeProfilePreview(
+          fallbackInitials: fallbackInitials,
+        );
+      } catch (_) {
+        // Keep the existing safe preview when public profile lookup is unavailable.
+      }
+    }
+    if (!mounted) return;
+    await _openProfile(profile);
+  }
+
+  void _showAuthorProfile() {
+    unawaited(_openProfileByUsername(
+      widget.post.username,
+      widget.post.authorInitials,
+    ));
   }
 
   void _showCommentProfile(_PreviewComment comment) {
-    _openProfile(
-      homeProfilePreviewForUsername(
-        comment.author,
-        fallbackInitials: comment.initials,
-      ),
-    );
+    unawaited(_openProfileByUsername(comment.author, comment.initials));
   }
 
   void _handleDetailBack() {
@@ -370,23 +489,44 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     );
   }
 
-  void _addComment(String message) {
+  Future<void> _addComment(String message) async {
     final trimmed = message.trim();
-    if (trimmed.isEmpty) return;
-
-    final comment = _PreviewComment(
-      author: 'you',
-      initials: 'YO',
-      message: trimmed,
-      timeLabel: 'Now',
-    );
-
-    setState(() {
-      _comments.insert(0, comment);
-      _commentController.clear();
-    });
+    if (trimmed.isEmpty || _isActionBusy) return;
+    final api = widget.socialApi;
+    final postID = widget.post.id;
+    if (widget.post.isLivePost && api == null) {
+      _showSocialError('Comments are not available in this feed mode.');
+      return;
+    }
+    if (api != null && postID != null && postID.isNotEmpty) {
+      setState(() => _isActionBusy = true);
+      try {
+        final created = await api.addComment(postID, trimmed);
+        if (!mounted) return;
+        setState(() {
+          _comments.insert(0, _toPreviewComment(created));
+          _commentCount += 1;
+          _commentController.clear();
+        });
+      } catch (_) {
+        _showSocialError('Comment could not be sent. Please try again.');
+      } finally {
+        if (mounted) setState(() => _isActionBusy = false);
+      }
+    } else {
+      final comment = _PreviewComment(
+        author: 'you',
+        initials: 'YO',
+        message: trimmed,
+        timeLabel: 'Now',
+      );
+      setState(() {
+        _comments.insert(0, comment);
+        _commentCount = _comments.length;
+        _commentController.clear();
+      });
+    }
     _commentFocusNode.unfocus();
-
   }
 
   void _openCommentsViewer() {
@@ -409,7 +549,14 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
             postTitle: widget.post.title,
             onCommentAdded: (comment) {
               if (!mounted) return;
-              setState(() => _comments.insert(0, comment));
+              if (widget.socialApi != null && widget.post.isLivePost) {
+                unawaited(_addComment(comment.message));
+              } else {
+                setState(() {
+                  _comments.insert(0, comment);
+                  _commentCount = _comments.length;
+                });
+              }
             },
             onOpenProfile: _openProfile,
           ),
@@ -423,7 +570,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     final box = renderObject is RenderBox ? renderObject : null;
 
     try {
-      await SharePlus.instance.share(
+      final shareResult = await SharePlus.instance.share(
         ShareParams(
           title: 'FIXBACK: ${widget.post.title}',
           text:
@@ -436,20 +583,41 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
               : null,
         ),
       );
+      final api = widget.socialApi;
+      final postID = widget.post.id;
+      if (shareResult.status == ShareResultStatus.success &&
+          api != null && postID != null && postID.isNotEmpty) {
+        final result = await api.recordShare(postID);
+        if (!mounted) return;
+        setState(() => _shareCount = result.shareCount);
+      }
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Unable to open the share sheet.')),
+        const SnackBar(content: Text('Unable to complete the share action.')),
       );
     }
   }
 
-  void _showConnectFeedback() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Connections are not available yet.'),
-      ),
-    );
+  Future<void> _connectPostAuthor() async {
+    final api = widget.socialApi;
+    if (api == null) {
+      _showSocialError('Connections are not available in this feed mode.');
+      return;
+    }
+    if (_isConnectionBusy || _connectionState == 'SELF' ||
+        _connectionState == 'OUTGOING_PENDING') return;
+    setState(() => _isConnectionBusy = true);
+    try {
+      final state = await api.requestConnection(widget.post.username);
+      if (!mounted) return;
+      setState(() => _connectionState = state);
+      _showSocialError('Connection request sent.');
+    } catch (_) {
+      _showSocialError('Connection request could not be sent.');
+    } finally {
+      if (mounted) setState(() => _isConnectionBusy = false);
+    }
   }
 
   @override
@@ -548,7 +716,11 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
                         key: ValueKey<String>(
                           'home-post-connect-${widget.post.username}',
                         ),
-                        onPressed: _showConnectFeedback,
+                        onPressed: widget.socialApi == null || _isConnectionBusy ||
+                            _connectionState == 'SELF' ||
+                            _connectionState == 'OUTGOING_PENDING'
+                            ? null
+                            : () => unawaited(_connectPostAuthor()),
                         style: TextButton.styleFrom(
                           visualDensity: VisualDensity.compact,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -559,7 +731,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
                           ),
                         ),
                         child: Text(
-                          'Connect',
+                          _connectionState == 'SELF' ? 'You' : (_connectionState == 'OUTGOING_PENDING' ? 'Requested' : 'Connect'),
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: theme.colorScheme.primary,
                             fontWeight: FontWeight.w700,
@@ -594,7 +766,9 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     FixbackColors fixback,
   ) {
     return ClipRRect(
-      key: ValueKey<String>('home-post-image-${widget.post.username}'),
+      key: ValueKey<String>(
+        'home-post-image-${widget.post.id ?? widget.post.username}',
+      ),
       borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
       child: AspectRatio(
         aspectRatio: 16 / 10,
@@ -603,25 +777,39 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
             color: fixback.surfaceContainer,
             border: Border.all(color: fixback.borderSubtle),
           ),
-          child: Center(
-            child: Container(
-              width: 48,
-              height: 48,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
-                borderRadius: BorderRadius.circular(
-                  FixbackSizes.radiusMedium,
+          child: widget.post.imageBytes == null
+              ? Center(
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surface,
+                      borderRadius: BorderRadius.circular(
+                        FixbackSizes.radiusMedium,
+                      ),
+                      border: Border.all(color: fixback.borderSubtle),
+                    ),
+                    child: Icon(
+                      Icons.photo_outlined,
+                      size: 26,
+                      color: fixback.textSecondary.withValues(alpha: 0.8),
+                    ),
+                  ),
+                )
+              : Image.memory(
+                  widget.post.imageBytes!,
+                  fit: BoxFit.cover,
+                  width: double.infinity,
+                  height: double.infinity,
+                  errorBuilder: (context, error, stackTrace) => ColoredBox(
+                    color: fixback.surfaceContainer,
+                    child: Icon(
+                      Icons.broken_image_outlined,
+                      color: fixback.textSecondary,
+                    ),
+                  ),
                 ),
-                border: Border.all(color: fixback.borderSubtle),
-              ),
-              child: Icon(
-                Icons.photo_outlined,
-                size: 26,
-                color: fixback.textSecondary.withValues(alpha: 0.8),
-              ),
-            ),
-          ),
         ),
       ),
     );
@@ -660,16 +848,18 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     final commentAction = _PostIconAction(
       key: ValueKey<String>('home-post-comment-button-${widget.post.username}'),
       tooltip: 'Comment',
-      count: _comments.length,
+      count: widget.post.isLivePost ? _commentCount : _comments.length,
       icon: Icons.mode_comment_outlined,
-      onTap: isDetail
-          ? _focusCommentInput
-          : () => _openPostDetail(focusComments: true),
+      onTap: widget.post.isLivePost && widget.socialApi == null
+          ? () => _showSocialError('Comments are not available in this feed mode.')
+          : isDetail
+              ? _focusCommentInput
+              : () => _openPostDetail(focusComments: true),
     );
     final shareAction = _PostIconAction(
       key: ValueKey<String>('home-post-share-button-${widget.post.username}'),
       tooltip: 'Share',
-      count: widget.post.shareCount,
+      count: _shareCount,
       icon: Icons.ios_share_outlined,
       onTap: _sharePost,
     );
@@ -725,6 +915,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
     ThemeData theme,
     FixbackColors fixback,
   ) {
+    if (widget.post.isLivePost && widget.socialApi == null) return const SizedBox.shrink();
     final previewComments = _comments.take(3).toList();
 
     return Column(
@@ -744,7 +935,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
           sendButtonKey: ValueKey<String>('home-post-send-comment-${widget.post.username}'),
           controller: _commentController,
           focusNode: _commentFocusNode,
-          onSend: () => _addComment(_commentController.text),
+          onSend: () => unawaited(_addComment(_commentController.text)),
         ),
         const SizedBox(height: FixbackSizes.space3),
         for (final comment in previewComments) ...[

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
@@ -145,6 +146,7 @@ class HomeProfileBottomSheet extends StatefulWidget {
     required this.initiallyExpanded,
     required this.onBack,
     this.controller,
+    this.onConnectionAction,
     super.key,
   });
 
@@ -152,6 +154,7 @@ class HomeProfileBottomSheet extends StatefulWidget {
   final bool initiallyExpanded;
   final VoidCallback onBack;
   final HomeProfileSheetController? controller;
+  final Future<void> Function(String username, bool connect)? onConnectionAction;
 
   @override
   State<HomeProfileBottomSheet> createState() => _HomeProfileBottomSheetState();
@@ -276,6 +279,28 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
       return;
     }
     widget.onBack();
+  }
+
+  Future<void> _performConnectionAction(bool connect) async {
+    final callback = widget.onConnectionAction;
+    if (callback == null) {
+      _showConnectFeedback();
+      return;
+    }
+    try {
+      await callback(widget.profile.username, connect);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(connect ? 'Connection request sent.' : 'Connection request cancelled.'),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Connection could not be updated.')),
+      );
+    }
   }
 
   void _showConnectFeedback() {
@@ -419,13 +444,19 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
                             height: 42,
                             child: FilledButton(
                               key: ValueKey<String>(
-                                widget.profile.isConnected
-                                    ? 'home-profile-message'
-                                    : 'home-profile-connect',
+                                widget.profile.isOwner
+                                    ? 'home-profile-owner'
+                                    : widget.profile.isConnected
+                                        ? 'home-profile-message'
+                                        : 'home-profile-connect',
                               ),
-                              onPressed: widget.profile.isConnected
-                                  ? _showMessageFeedback
-                                  : _showConnectFeedback,
+                              onPressed: widget.profile.isOwner
+                                  ? null
+                                  : widget.profile.isConnected
+                                      ? _showMessageFeedback
+                                      : () => unawaited(_performConnectionAction(
+                                            !widget.profile.isConnectionPending,
+                                          )),
                               style: FilledButton.styleFrom(
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(
@@ -437,7 +468,13 @@ class _HomeProfileBottomSheetState extends State<HomeProfileBottomSheet>
                                 ),
                               ),
                               child: Text(
-                                widget.profile.isConnected ? 'Message' : 'Connect',
+                                widget.profile.isOwner
+                                    ? 'You'
+                                    : widget.profile.isConnected
+                                        ? 'Message'
+                                        : widget.profile.isConnectionPending
+                                            ? 'Requested'
+                                            : 'Connect',
                               ),
                             ),
                           ),

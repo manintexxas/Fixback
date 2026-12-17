@@ -75,8 +75,10 @@ func Load() (Config, error) {
 		HTTP: HTTPConfig{
 			Host:            getEnv("HTTP_HOST", "127.0.0.1"),
 			Port:            8080,
-			ReadTimeout:     10 * time.Second,
-			WriteTimeout:    15 * time.Second,
+			// Image-backed AI preflight can run for up to 125 seconds.
+			// Keep the HTTP deadlines above that request budget.
+			ReadTimeout:     60 * time.Second,
+			WriteTimeout:    150 * time.Second,
 			IdleTimeout:     60 * time.Second,
 			ShutdownTimeout: 10 * time.Second,
 		},

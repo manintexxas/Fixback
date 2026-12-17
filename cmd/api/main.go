@@ -34,6 +34,11 @@ func run() error {
 		return fmt.Errorf("load config: %w", err)
 	}
 
+	postsConfig, err := config.LoadPostsConfig(cfg.App.Environment)
+	if err != nil {
+		return fmt.Errorf("load Posts mode config: %w", err)
+	}
+
 	if err := cfg.Auth.ValidateRecovery(); err != nil {
 		return fmt.Errorf("validate authentication and recovery secrets: %w", err)
 	}
@@ -183,15 +188,47 @@ func run() error {
 	}
 	experienceHandler.RegisterRoutes(apiHandler)
 
-	postsHandler, err := bootstrap.NewPostsHandler(
+	notificationsHandler, err := bootstrap.NewNotificationHandler(
 		pool,
+		cfg.Auth.JWTSigningKey,
+		appLogger,
+	)
+	if err != nil {
+		return fmt.Errorf("initialize notification module: %w", err)
+	}
+	notificationsHandler.RegisterRoutes(apiHandler)
+
+	postService, err := bootstrap.NewPostService(pool, cfg.Storage, postsConfig)
+	if err != nil {
+		return fmt.Errorf("initialize post workflow: %w", err)
+	}
+
+	postsHandler, err := bootstrap.NewPostsHandler(
+		postService,
 		cfg.Auth,
 		appLogger,
+		postsConfig,
 	)
 	if err != nil {
 		return fmt.Errorf("initialize Posts module: %w", err)
 	}
 	postsHandler.RegisterRoutes(apiHandler)
+
+	// Social interactions are deliberately process-local and development-only.
+	// They are exposed only beside the explicit isolated Posts mock mode, so
+	// testing never writes Like/Comment/Share/Connect state to PostgreSQL.
+	if cfg.App.Environment == "development" && postsConfig.Mode == config.PostsModeMock {
+		socialHandler, err := bootstrap.NewMockSocialHandler(
+			postService,
+			pool,
+			cfg.Auth,
+			appLogger,
+		)
+		if err != nil {
+			return fmt.Errorf("initialize mock social actions: %w", err)
+		}
+		socialHandler.RegisterRoutes(apiHandler)
+	}
 
 	mediaInspectionHandler, err := bootstrap.NewMediaInspectionHandler(
 		cfg.Auth,
@@ -201,6 +238,23 @@ func run() error {
 		return fmt.Errorf("initialize media inspection module: %w", err)
 	}
 	mediaInspectionHandler.RegisterRoutes(apiHandler)
+
+	postAnalysisHandler, err := bootstrap.NewPostAnalysisHandler(
+		cfg.Auth,
+		appLogger,
+		postService,
+		postsConfig,
+	)
+	if err != nil {
+		return fmt.Errorf("initialize post analysis module: %w", err)
+	}
+
+	postNotificationService, err := bootstrap.NewNotificationService(pool)
+	if err != nil {
+		return fmt.Errorf("initialize post notification publisher: %w", err)
+	}
+	postAnalysisHandler.SetNotificationPublisher(postNotificationService)
+	postAnalysisHandler.RegisterRoutes(apiHandler)
 
 	var serverHandler http.Handler = apiHandler
 

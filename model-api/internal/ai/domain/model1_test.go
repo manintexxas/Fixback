@@ -6,6 +6,12 @@ import (
 	"testing"
 )
 
+func TestModel1InputRejectsNonImageMIMEType(t *testing.T) {
+	if err := (Model1Input{ImageBytes: []byte("payload"), MIMEType: "text/plain"}).Validate(); err == nil {
+		t.Fatal("expected non-image MIME type to be rejected")
+	}
+}
+
 func TestModel1ContinueRequiresRelevantDescription(t *testing.T) {
 	result := Model1Result{Decision: DecisionContinue, CivicRelevance: CivicRelevanceRelevant, CivicDomain: "ROAD_TRANSPORT", ImageType: "PHOTOGRAPH", ImageDescription: "A pothole is visible on the asphalt road."}
 	if err := result.Validate(); err != nil {
@@ -39,6 +45,17 @@ func TestModel1ContinueRejectsIrrelevant(t *testing.T) {
 func TestModel2InputRejectsEmptyDescription(t *testing.T) {
 	if err := (Model2Input{OutputLocale: "id-ID"}).Validate(); err == nil {
 		t.Fatal("expected empty description to fail")
+	}
+}
+
+func TestModel2InputRejectsOverlongUserPostText(t *testing.T) {
+	input := Model2Input{
+		ImageDescription: "A pothole is visible.",
+		UserPostText: strings.Repeat("x", MaximumUserPostTextRunes+1),
+		OutputLocale: "id-ID",
+	}
+	if err := input.Validate(); err == nil {
+		t.Fatal("expected overlong user post text to fail")
 	}
 }
 

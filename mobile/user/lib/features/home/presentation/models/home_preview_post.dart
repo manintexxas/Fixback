@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
@@ -37,6 +39,9 @@ class HomePreviewPostData {
     this.status = HomePostStatus.cycle,
     this.latitude,
     this.longitude,
+    this.id,
+    this.imageBytes,
+    this.isLivePost = false,
   }) : assert((latitude == null) == (longitude == null)),
        assert(latitude == null || (latitude >= -90 && latitude <= 90)),
        assert(longitude == null || (longitude >= -180 && longitude <= 180));
@@ -59,11 +64,15 @@ class HomePreviewPostData {
   final HomePostStatus status;
   final double? latitude;
   final double? longitude;
+  final String? id;
+  final Uint8List? imageBytes;
+  final bool isLivePost;
 
   bool get hasLocation => latitude != null && longitude != null;
 
-  String get transitionTag =>
-      'home-post-container-$username-${title.hashCode}';
+  String get transitionTag => id == null || id!.isEmpty
+      ? 'home-post-container-$username-${title.hashCode}'
+      : 'home-post-container-$id';
 
   double get freshnessStrength {
     final ageFraction = freshnessAge.inMinutes / (12 * 60);

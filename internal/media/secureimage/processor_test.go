@@ -72,34 +72,69 @@ func TestProcessorRejectsNilContextAndReceiver(t *testing.T) {
 	if _, err := processor.Process(context.Background(), []byte("x")); !errors.Is(err, ErrNilProcessor) { t.Fatalf("nil receiver error = %v", err) }
 }
 
-func TestDetectEditingFootprintRecognizesPhotoshopAsWarning(t *testing.T) {
+func TestDetectEditingFootprintClassifiesPhotoshopAsEditorCandidate(t *testing.T) {
 	software := "Adobe Photoshop 2026"
 	report := secureimageapi.MetadataReport{
-		Sources: []secureimageapi.SourceResult{{Source:secureimageapi.SourceEXIF, State:secureimageapi.ExtractionCompleted}},
+		Sources: []secureimageapi.SourceResult{{Source: secureimageapi.SourceEXIF, State: secureimageapi.ExtractionCompleted}},
 		Metadata: secureimageapi.ExtractedMetadata{Software: []secureimageapi.StringObservation{{
-			Source:secureimageapi.SourceEXIF, State:secureimageapi.FieldPresent, Name:"software", Value:&software,
+			Source: secureimageapi.SourceEXIF, State: secureimageapi.FieldPresent, Name: "software", Value: &software,
 		}}},
 	}
 	footprint := detectEditingFootprint(report)
-	if footprint.Status != FootprintIndicatorObserved || len(footprint.Indicators) != 1 {
+	if footprint.Status != FootprintCandidatesFound || len(footprint.Indicators) != 1 {
 		t.Fatalf("unexpected footprint: %+v", footprint)
 	}
-	if footprint.Indicators[0].Code != "EDITING_SOFTWARE_DECLARED" || footprint.Indicators[0].Severity != "WARNING" {
-		t.Fatalf("unexpected indicator: %+v", footprint.Indicators[0])
+	indicator := footprint.Indicators[0]
+	if indicator.Code != "IMAGE_EDITOR_DECLARED" ||
+		indicator.Category != FootprintImageEditor ||
+		indicator.MatchStrength != FootprintMatchStrong {
+		t.Fatalf("unexpected editor candidate: %+v", indicator)
 	}
 }
 
-func TestDetectEditingFootprintRecognizesDeclaredAIGenerator(t *testing.T) {
+func TestDetectEditingFootprintClassifiesDeclaredAIGenerator(t *testing.T) {
 	software := "Stable Diffusion WebUI"
 	report := secureimageapi.MetadataReport{
-		Sources: []secureimageapi.SourceResult{{Source:secureimageapi.SourceEXIF, State:secureimageapi.ExtractionCompleted}},
+		Sources: []secureimageapi.SourceResult{{Source: secureimageapi.SourceEXIF, State: secureimageapi.ExtractionCompleted}},
 		Metadata: secureimageapi.ExtractedMetadata{Software: []secureimageapi.StringObservation{{
-			Source:secureimageapi.SourceEXIF, State:secureimageapi.FieldPresent, Value:&software,
+			Source: secureimageapi.SourceEXIF, State: secureimageapi.FieldPresent, Value: &software,
 		}}},
 	}
 	footprint := detectEditingFootprint(report)
-	if len(footprint.Indicators) != 1 || footprint.Indicators[0].Code != "AI_GENERATION_SOFTWARE_DECLARED" {
+	if len(footprint.Indicators) != 1 {
 		t.Fatalf("unexpected footprint: %+v", footprint)
+	}
+	indicator := footprint.Indicators[0]
+	if indicator.Code != "AI_IMAGE_GENERATOR_DECLARED" ||
+		indicator.Category != FootprintAIGenerator ||
+		indicator.MatchStrength != FootprintMatchStrong {
+		t.Fatalf("unexpected AI candidate: %+v", indicator)
+	}
+}
+
+func TestUnknownCameraSoftwareIsNotAnEditingCandidate(t *testing.T) {
+	software := "Samsung Camera"
+	report := secureimageapi.MetadataReport{
+		Sources: []secureimageapi.SourceResult{{Source: secureimageapi.SourceEXIF, State: secureimageapi.ExtractionCompleted}},
+		Metadata: secureimageapi.ExtractedMetadata{Software: []secureimageapi.StringObservation{{
+			Source: secureimageapi.SourceEXIF, State: secureimageapi.FieldPresent, Value: &software,
+		}}},
+	}
+	footprint := detectEditingFootprint(report)
+	if footprint.Status != FootprintNoStrongCandidate || len(footprint.Indicators) != 0 {
+		t.Fatalf("camera software was incorrectly classified: %+v", footprint)
+	}
+	if len(footprint.DeclaredSoftware) != 1 || footprint.DeclaredSoftware[0] != software {
+		t.Fatalf("unknown software declaration was not retained: %+v", footprint.DeclaredSoftware)
+	}
+}
+
+func TestSoftwareMarkerRequiresIdentifierBoundaries(t *testing.T) {
+	if hasSoftwareMarker("myphotoshopclone", "photoshop") {
+		t.Fatal("embedded substring was incorrectly matched")
+	}
+	if !hasSoftwareMarker("exported with adobe photoshop 2026", "photoshop") {
+		t.Fatal("standalone application name did not match")
 	}
 }
 

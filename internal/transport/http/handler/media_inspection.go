@@ -1,8 +1,12 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"log/slog"
 	"mime"
@@ -12,9 +16,11 @@ import (
 	"time"
 
 	mediaimage "FB/internal/media/secureimage"
+	mediaquality "FB/internal/media/quality"
 	httpmiddleware "FB/internal/transport/http/middleware"
 
 	"github.com/gin-gonic/gin"
+	_ "golang.org/x/image/webp"
 )
 
 const (
@@ -38,6 +44,7 @@ type mediaInspectionResponse struct {
 	Original         mediaInspectionOriginalSummary  `json:"original"`
 	Sanitized        mediaInspectionSanitizedSummary `json:"sanitized"`
 	EditingFootprint mediaInspectionFootprintSummary `json:"editing_footprint"`
+	Quality          mediaquality.ImageQualityResult `json:"quality"`
 }
 
 type mediaInspectionOriginalSummary struct {
@@ -59,8 +66,15 @@ type mediaInspectionSanitizedSummary struct {
 }
 
 type mediaInspectionFootprintSummary struct {
-	Status         string `json:"status"`
-	IndicatorCount int    `json:"indicator_count"`
+	Status         string                                      `json:"status"`
+	IndicatorCount int                                         `json:"indicator_count"`
+	Candidates     []mediaInspectionFootprintCandidateSummary `json:"candidates"`
+}
+
+type mediaInspectionFootprintCandidateSummary struct {
+	Code          string `json:"code"`
+	Category      string `json:"category"`
+	MatchStrength string `json:"match_strength"`
 }
 
 func NewMediaInspectionHandler(
@@ -128,6 +142,31 @@ func (h *MediaInspectionHandler) Inspect(c *gin.Context) {
 		return
 	}
 
+	// Assess quality from original pixels, independently from SecureImage sanitization.
+	originalImage, _, decodeErr := image.Decode(bytes.NewReader(imageBytes))
+	if decodeErr != nil {
+		h.logger.WarnContext(ctx, "media.inspect.quality_decode_failed",
+			"component", "media_quality", "reason_code", "MEDIA_QUALITY_DECODE_FAILED")
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "image_unprocessable"})
+		return
+	}
+	qualityResult, qualityErr := mediaquality.CheckImageQuality(originalImage)
+	originalImage = nil
+	if qualityErr != nil {
+		h.logger.ErrorContext(ctx, "media.inspect.quality_failed",
+			"component", "media_quality", "reason_code", "MEDIA_QUALITY_CHECK_FAILED")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "quality_inspection_failed"})
+		return
+	}
+
+	footprintCandidates := make([]mediaInspectionFootprintCandidateSummary, 0, len(result.Evidence.EditingFootprint.Indicators))
+	for _, candidate := range result.Evidence.EditingFootprint.Indicators {
+		footprintCandidates = append(footprintCandidates, mediaInspectionFootprintCandidateSummary{
+			Code: candidate.Code, Category: string(candidate.Category),
+			MatchStrength: string(candidate.MatchStrength),
+		})
+	}
+
 	response := mediaInspectionResponse{
 		Status: "PROCESSABLE",
 		Original: mediaInspectionOriginalSummary{
@@ -147,9 +186,11 @@ func (h *MediaInspectionHandler) Inspect(c *gin.Context) {
 			VerificationState: processing.VerificationState,
 		},
 		EditingFootprint: mediaInspectionFootprintSummary{
-			Status:         string(result.Evidence.EditingFootprint.Status),
+			Status: string(result.Evidence.EditingFootprint.Status),
 			IndicatorCount: len(result.Evidence.EditingFootprint.Indicators),
+			Candidates: footprintCandidates,
 		},
+		Quality: qualityResult,
 	}
 
 	// The only returned information is a summary. GPS coordinates, raw EXIF
