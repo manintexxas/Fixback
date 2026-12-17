@@ -17,6 +17,7 @@ import 'package:user/features/auth/presentation/shared/widgets/auth_icon_action_
 import 'package:user/core/media/photo_adjustment_dialog.dart';
 import 'package:user/core/network/api_exception.dart';
 import 'package:user/features/media/data/media_inspection_api.dart';
+import 'package:user/features/media/presentation/widgets/media_inspection_details.dart';
 import 'package:user/features/home/presentation/data/home_preview_posts.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
 import 'package:user/features/home/presentation/models/home_profile_preview.dart';
@@ -264,18 +265,6 @@ class _HomePageState extends State<HomePage>
       builder: (dialogContext) {
         final colors = FixbackColors.of(dialogContext);
         final theme = Theme.of(dialogContext);
-        final footprintMessage = switch (result.footprintStatus) {
-          'METADATA_UNAVAILABLE' =>
-            'Editing-footprint metadata was not available in this image.',
-          'NO_DECLARED_EDITING_TOOL' =>
-            'No known editing-software declaration was found in EXIF.',
-          'SOFTWARE_DECLARED_UNCLASSIFIED' =>
-            'Software metadata was found, but no known editor matched.',
-          'INDICATOR_OBSERVED' =>
-            '${result.footprintIndicatorCount} editing-footprint indicator(s) recorded.',
-          _ => 'Editing-footprint metadata was inspected.',
-        };
-
         return AuthAnchoredDialog(
           icon: Icons.verified_outlined,
           foregroundColor: colors.info,
@@ -316,12 +305,8 @@ class _HomePageState extends State<HomePage>
                   style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: FixbackSizes.space2),
-                Text(
-                  footprintMessage,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.textSecondary,
-                  ),
-                ),
+                const Divider(height: FixbackSizes.space4),
+                MediaInspectionDetails(result: result),
               ],
             ),
           ),
