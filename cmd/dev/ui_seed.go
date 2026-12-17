@@ -443,21 +443,32 @@ func ensureUISeedConnections(
 			low, high = high, low
 		}
 		_, err := pool.Exec(ctx, `
-INSERT INTO public.user_connections (
+INSERT INTO public.user_connections AS existing (
     participant_low_id, participant_high_id, requested_by_user_id,
     status, requested_at, accepted_at, updated_at
 )
 VALUES ($1::uuid, $2::uuid, $1::uuid, 'CONNECTED', clock_timestamp(), clock_timestamp(), clock_timestamp())
 ON CONFLICT (participant_low_id, participant_high_id) DO UPDATE
 SET status = 'CONNECTED',
-    accepted_at = COALESCE(public.user_connections.accepted_at, clock_timestamp()),
+    accepted_at = COALESCE(existing.accepted_at, clock_timestamp()),
     updated_at = clock_timestamp()
 `, low, high)
 		if err != nil {
 			return nil, fmt.Errorf("insert connection edge: %w", err)
 		}
-		counts[edge.First]++
-		counts[edge.Second]++
+	}
+
+	// Derive the displayed count from the authoritative relationship table,
+	// not from the number of seed statements, so reruns remain exact.
+	for index, userID := range userIDs {
+		if err := pool.QueryRow(ctx, `
+SELECT COUNT(*)
+FROM public.user_connections
+WHERE status = 'CONNECTED'
+  AND (participant_low_id = $1::uuid OR participant_high_id = $1::uuid)
+`, userID).Scan(&counts[index]); err != nil {
+			return nil, fmt.Errorf("count connected relationships for UI account %d: %w", index, err)
+		}
 	}
 	return counts, nil
 }
@@ -518,18 +529,18 @@ SET posts_actual = EXCLUDED.posts_actual,
 }
 
 func verifyOneUISeedPost(ctx context.Context, pool *pgxpool.Pool, userID string) error {
-	var count int64
+	var ( total int64; published int64 )
 	if err := pool.QueryRow(ctx, `
-SELECT COUNT(*)
+SELECT COUNT(*), COUNT(*) FILTER (
+    WHERE status = 'PUBLISHED' AND client_request_id = $2
+)
 FROM public.posts
 WHERE author_id = $1::uuid
-  AND client_request_id = $2
-  AND status = 'PUBLISHED'
-`, userID, uiSeedClientRequestID).Scan(&count); err != nil {
-		return fmt.Errorf("count seeded Posts: %w", err)
+`, userID, uiSeedClientRequestID).Scan(&total, &published); err != nil {
+		return fmt.Errorf("count account Posts: %w", err)
 	}
-	if count != 1 {
-		return fmt.Errorf("expected exactly one published UI Post, found %d", count)
+	if total != 1 || published != 1 {
+		return fmt.Errorf("expected exactly one total Post and one published UI Post; found total=%d published=%d", total, published)
 	}
 	return nil
 }
