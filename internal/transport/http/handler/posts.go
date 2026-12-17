@@ -109,15 +109,15 @@ func (h *PostsHandler) RegisterRoutes(engine *gin.Engine) {
 	// The legacy JSON draft endpoint is retained for compatibility. Such drafts
 	// have no AI assessment or media and cannot be published by this API.
 	engine.POST("/v1/posts", httpmiddleware.Authentication(h.accessTokens), h.CreateDraft)
+	if h.mapReader != nil {
+		engine.GET("/v1/posts/map", httpmiddleware.Authentication(h.accessTokens), h.ListMapPosts)
+	}
 	if h.lifecycle == nil {
 		return
 	}
 	engine.POST("/v1/posts/:id/publish", httpmiddleware.Authentication(h.accessTokens), h.Publish)
 	engine.DELETE("/v1/posts/:id", httpmiddleware.Authentication(h.accessTokens), h.DiscardDraft)
 	engine.GET("/v1/posts/feed", httpmiddleware.Authentication(h.accessTokens), h.ListFeed)
-	if h.mapReader != nil {
-		engine.GET("/v1/posts/map", httpmiddleware.Authentication(h.accessTokens), h.ListMapPosts)
-	}
 	engine.GET("/v1/posts/:id/media", httpmiddleware.Authentication(h.accessTokens), h.GetMedia)
 }
 
