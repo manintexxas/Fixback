@@ -150,7 +150,7 @@ func TestMediaInspectionReturnsProcessableSummaryWithoutEvidenceLeaks(t *testing
 		"\"match_strength\":\"STRONG_METADATA_MATCH\"",
 		"\"quality\":",
 		"\"mean_luminance\":",
-	}
+	} {
 		if !strings.Contains(body, expected) {
 			t.Fatalf("response does not contain %q: %s", expected, body)
 		}
