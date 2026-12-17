@@ -551,7 +551,7 @@ class _HomePageState extends State<HomePage>
                                 addButtonKey: _composerAddButtonKey,
                                 onAddTap: _showPhotoSourcePopover,
                                 isBusy: _isPickingPhoto,
-                                showAddButton: _selectedPhoto == null,
+                                isVisible: _selectedPhoto == null,
                               ),
                               if (_isPickingPhoto) ...[
                                 const SizedBox(height: FixbackSizes.space2),
