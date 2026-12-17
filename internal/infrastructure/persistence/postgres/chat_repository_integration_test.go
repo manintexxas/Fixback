@@ -67,13 +67,12 @@ WHERE recipient_user_id = $1::uuid
 		t.Fatalf("incoming Connect Activity notifications = %d, want 1", requestNotifications)
 	}
 
-	if _, err := repository.FindRecipients(ctx, requesterID, recipientUsername, 20); err != nil {
+	preAcceptRecipients, err := repository.FindRecipients(ctx, requesterID, recipientUsername, 20)
+	if err != nil {
 		t.Fatalf("search Chat recipients before acceptance: %v", err)
-	} else {
-		recipients, _ := repository.FindRecipients(ctx, requesterID, recipientUsername, 20)
-		if len(recipients) != 0 {
-			t.Fatalf("Chat recipients before acceptance = %+v, want none", recipients)
-		}
+	}
+	if len(preAcceptRecipients) != 0 {
+		t.Fatalf("Chat recipients before acceptance = %+v, want none", preAcceptRecipients)
 	}
 
 	accepted, err := repository.AcceptConnection(ctx, recipientID, connection.ID)
@@ -124,34 +123,34 @@ WHERE recipient_user_id = $1::uuid
 	}
 
 	var messageNotificationCount int
-	var payloadBytes []byte
 	if err := fixture.pool.QueryRow(ctx, `
-SELECT COUNT(*), COALESCE(MAX(payload)::text, '{}')::bytea
+SELECT COUNT(*)
 FROM public.user_notifications
 WHERE recipient_user_id = $1::uuid
   AND event_type = 'MESSAGE_RECEIVED'
   AND resource_type = 'CHAT_CONVERSATION'
   AND resource_id = $2
-`, recipientID, conversation.ID).Scan(&messageNotificationCount, &payloadBytes); err != nil {
-		// Read payload separately below. Keep the count assertion isolated from
-		// JSON text conversion for PostgreSQL driver portability.
-		t.Fatalf("read incoming message Activity notification: %v", err)
+`, recipientID, conversation.ID).Scan(&messageNotificationCount); err != nil {
+		t.Fatalf("count incoming message Activity notifications: %v", err)
 	}
 	if messageNotificationCount != 1 {
 		t.Fatalf("MESSAGE_RECEIVED notifications = %d, want 1", messageNotificationCount)
 	}
-	_ = payloadBytes
 
 	var storedActorID, storedIdempotencyKey string
-	var storedPayload map[string]any
+	var payloadBytes []byte
 	if err := fixture.pool.QueryRow(ctx, `
 SELECT actor_user_id::text, idempotency_key, payload
 FROM public.user_notifications
 WHERE recipient_user_id = $1::uuid
   AND event_type = 'MESSAGE_RECEIVED'
   AND resource_id = $2
-`, recipientID, conversation.ID).Scan(&storedActorID, &storedIdempotencyKey, &storedPayload); err != nil {
+`, recipientID, conversation.ID).Scan(&storedActorID, &storedIdempotencyKey, &payloadBytes); err != nil {
 		t.Fatalf("read persisted message Activity payload: %v", err)
+	}
+	var storedPayload map[string]any
+	if err := json.Unmarshal(payloadBytes, &storedPayload); err != nil {
+		t.Fatalf("decode persisted message Activity payload: %v", err)
 	}
 	if storedActorID != requesterID || storedIdempotencyKey != "chat-message:"+message.ID {
 		t.Fatalf("message notification actor/key = (%s, %s)", storedActorID, storedIdempotencyKey)
