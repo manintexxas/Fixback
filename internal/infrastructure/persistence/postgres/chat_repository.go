@@ -8,6 +8,7 @@ import (
 
 	appChat "FB/internal/application/chat"
 	domainchat "FB/internal/domain/chat"
+	domainNotification "FB/internal/domain/notification"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -36,6 +37,13 @@ WHERE candidate.id <> $1::uuid
   AND candidate.status = 'ACTIVE'
   AND candidate.deleted_at IS NULL
   AND candidate.username ILIKE $2 ESCAPE '#'
+  AND EXISTS (
+      SELECT 1
+      FROM public.user_connections AS connection
+      WHERE connection.status = 'CONNECTED'
+        AND connection.participant_low_id = LEAST($1::uuid, candidate.id)
+        AND connection.participant_high_id = GREATEST($1::uuid, candidate.id)
+  )
   AND EXISTS (
       SELECT 1 FROM public.users AS requester
       WHERE requester.id = $1::uuid
@@ -67,31 +75,54 @@ func (r *ChatRepository) CreateOrGetDirectConversation(ctx context.Context, user
 	if r == nil || r.pool == nil {
 		return domainchat.Conversation{}, errors.New("chat repository database pool is nil")
 	}
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return domainchat.Conversation{}, fmt.Errorf("begin direct conversation: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var connectionID string
+	err = tx.QueryRow(ctx, `
+SELECT connection.id::text
+FROM public.user_connections AS connection
+JOIN public.users AS requester
+  ON requester.id = $1::uuid
+ AND requester.status = 'ACTIVE' AND requester.deleted_at IS NULL
+JOIN public.users AS recipient
+  ON recipient.id = $2::uuid
+ AND recipient.status = 'ACTIVE' AND recipient.deleted_at IS NULL
+WHERE connection.participant_low_id = LEAST($1::uuid, $2::uuid)
+  AND connection.participant_high_id = GREATEST($1::uuid, $2::uuid)
+  AND connection.status = 'CONNECTED'
+FOR UPDATE OF connection
+`, userID, participantID).Scan(&connectionID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domainchat.Conversation{}, domainchat.ErrNotConnected
+	}
+	if err != nil {
+		return domainchat.Conversation{}, fmt.Errorf("verify connected Chat participants: %w", err)
+	}
+
 	var conversationID string
-	err := r.pool.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 INSERT INTO public.chat_conversations (participant_low_id, participant_high_id)
-SELECT LEAST(requester.id, recipient.id), GREATEST(requester.id, recipient.id)
-FROM public.users AS requester
-JOIN public.users AS recipient ON recipient.id = $2::uuid
-WHERE requester.id = $1::uuid
-  AND requester.status = 'ACTIVE' AND requester.deleted_at IS NULL
-  AND recipient.status = 'ACTIVE' AND recipient.deleted_at IS NULL
+VALUES (LEAST($1::uuid, $2::uuid), GREATEST($1::uuid, $2::uuid))
 ON CONFLICT (participant_low_id, participant_high_id) DO NOTHING
 RETURNING id::text
 `, userID, participantID).Scan(&conversationID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		err = r.pool.QueryRow(ctx, `
+		err = tx.QueryRow(ctx, `
 SELECT id::text
 FROM public.chat_conversations
 WHERE participant_low_id = LEAST($1::uuid, $2::uuid)
   AND participant_high_id = GREATEST($1::uuid, $2::uuid)
 `, userID, participantID).Scan(&conversationID)
 	}
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domainchat.Conversation{}, domainchat.ErrUserNotFound
-	}
 	if err != nil {
 		return domainchat.Conversation{}, fmt.Errorf("create or find direct conversation: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return domainchat.Conversation{}, fmt.Errorf("commit direct conversation: %w", err)
 	}
 	return r.findConversation(ctx, userID, conversationID)
 }
