@@ -18,7 +18,7 @@ import (
 	"FB/internal/platform/config"
 	"FB/internal/platform/database"
 	"FB/internal/platform/sanitizer"
-	
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -202,7 +202,7 @@ func runUISeed() error {
 
 	fmt.Printf("UI seed complete in local development database %q.\n", currentDatabase)
 	fmt.Println("Six active accounts were checked; each has exactly one UI-test Post.")
-	fmt.Println("All accounts use the password supplied in DEV_SEED_PASSWORD.")
+	fmt.Println("New accounts use DEV_SEED_PASSWORD; existing reserved accounts keep their current password.")
 	for _, profile := range profiles {
 		fmt.Printf("  %-12s %s\n", profile.Username, profile.Email)
 	}
