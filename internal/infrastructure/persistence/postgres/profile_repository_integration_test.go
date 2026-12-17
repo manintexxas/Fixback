@@ -146,6 +146,19 @@ WHERE user_id = $1::uuid
 		t.Fatalf("next available at = %v, want %v", changed.NextAvailableAt, wantNext)
 	}
 
+	var photoNotificationCount int
+	if err := pool.QueryRow(ctx, `
+SELECT COUNT(*)
+FROM public.user_notifications
+WHERE recipient_user_id = $1::uuid
+  AND event_type = 'PROFILE_PHOTO_UPDATED'
+`, userID).Scan(&photoNotificationCount); err != nil {
+		t.Fatalf("count profile photo notifications: %v", err)
+	}
+	if photoNotificationCount != 1 {
+		t.Fatalf("profile photo notifications = %d, want 1", photoNotificationCount)
+	}
+
 	blocked, err := repository.ChangeProfilePhoto(ctx, userID)
 	if err == nil || !strings.Contains(strings.ToLower(err.Error()), "cooldown") {
 		t.Fatalf("second photo change error = %v, want cooldown active", err)
@@ -166,6 +179,19 @@ WHERE user_id = $1::uuid
 	}
 	if wantNext := location.LocationCooldown.LastChangedAt.Add(domainprofile.ProfileLocationCooldownDuration); !location.LocationCooldown.NextAvailableAt.Equal(wantNext) {
 		t.Fatalf("location next available at = %v, want %v", location.LocationCooldown.NextAvailableAt, wantNext)
+	}
+
+	var locationNotificationCount int
+	if err := pool.QueryRow(ctx, `
+SELECT COUNT(*)
+FROM public.user_notifications
+WHERE recipient_user_id = $1::uuid
+  AND event_type = 'PROFILE_LOCATION_UPDATED'
+`, userID).Scan(&locationNotificationCount); err != nil {
+		t.Fatalf("count initial profile location notifications: %v", err)
+	}
+	if locationNotificationCount != 1 {
+		t.Fatalf("initial profile location notifications = %d, want 1", locationNotificationCount)
 	}
 
 	blockedLocation, err := repository.UpdateProfileLocation(ctx, userID, "Bandung")
@@ -204,6 +230,18 @@ WHERE id = $1::uuid
 	}
 	if expired.LocationLabel != "Bandung" || expired.LocationCooldown.CanChange {
 		t.Fatalf("expired location update state = %+v, want changed label and renewed cooldown", expired)
+	}
+
+	if err := pool.QueryRow(ctx, `
+SELECT COUNT(*)
+FROM public.user_notifications
+WHERE recipient_user_id = $1::uuid
+  AND event_type = 'PROFILE_LOCATION_UPDATED'
+`, userID).Scan(&locationNotificationCount); err != nil {
+		t.Fatalf("count profile location notifications after cooldown expiry: %v", err)
+	}
+	if locationNotificationCount != 2 {
+		t.Fatalf("profile location notifications after second successful change = %d, want 2", locationNotificationCount)
 	}
 }
 
