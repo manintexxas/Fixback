@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../experience/data/experience_snapshot.dart';
+import '../../activity/data/notification_models.dart';
 import '../data/auth_account.dart';
 import '../data/auth_repository.dart';
 import '../data/auth_session.dart';
@@ -44,6 +45,27 @@ class AuthController extends ChangeNotifier {
       throw StateError('A signed-in account is required.');
     }
     return _repository.loadExperienceSnapshot();
+  }
+
+  Future<NotificationInbox> loadNotificationInbox() {
+    if (_status != AuthStatus.signedIn) {
+      throw StateError('A signed-in account is required.');
+    }
+    return _repository.loadNotificationInbox();
+  }
+
+  Future<void> markNotificationRead(String notificationID) {
+    if (_status != AuthStatus.signedIn) {
+      throw StateError('A signed-in account is required.');
+    }
+    return _repository.markNotificationRead(notificationID);
+  }
+
+  Future<int> markAllNotificationsRead() {
+    if (_status != AuthStatus.signedIn) {
+      throw StateError('A signed-in account is required.');
+    }
+    return _repository.markAllNotificationsRead();
   }
 
   Future<void> setRememberMePreference(bool value) async {
