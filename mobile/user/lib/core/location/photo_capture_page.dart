@@ -410,7 +410,7 @@ class _LocationStatus extends StatelessWidget {
     final message = errorMessage ??
         (fix == null
             ? 'Waiting for GPS...'
-            : fix.isUsableAt(DateTime.now())
+            : fix != null && isUsable
                 ? 'GPS locked · ±${fix.accuracyMeters.toStringAsFixed(0)} m'
                 : 'GPS signal is not accurate or fresh enough');
 
