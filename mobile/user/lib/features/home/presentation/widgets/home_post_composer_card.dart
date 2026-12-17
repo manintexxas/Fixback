@@ -7,17 +7,19 @@ class HomePostComposerCard extends StatelessWidget {
     required this.onAddTap,
     required this.isBusy,
     this.addButtonKey,
-    this.showAddButton = true,
+    this.isVisible = true,
     super.key,
   });
 
   final Key? addButtonKey;
   final VoidCallback? onAddTap;
   final bool isBusy;
-  final bool showAddButton;
+  final bool isVisible;
 
   @override
   Widget build(BuildContext context) {
+    if (!isVisible) return const SizedBox.shrink();
+
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
 
@@ -48,39 +50,37 @@ class HomePostComposerCard extends StatelessWidget {
                 fontWeight: FontWeight.w700,
               ),
             ),
-            if (showAddButton) ...[
-              const SizedBox(height: FixbackSizes.space4),
-              InkWell(
-                key: addButtonKey,
-                onTap: isBusy ? null : onAddTap,
-                customBorder: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(FixbackSizes.radiusLarge),
-                ),
-                child: Container(
-                  width: 58,
-                  height: 58,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: fixback.surfaceContainer,
-                    borderRadius: BorderRadius.circular(
-                      FixbackSizes.radiusLarge,
-                    ),
-                    border: Border.all(color: fixback.borderSubtle),
-                  ),
-                  child: isBusy
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(
-                          Icons.add_rounded,
-                          size: 32,
-                          color: theme.colorScheme.onSurface,
-                        ),
-                ),
+            const SizedBox(height: FixbackSizes.space4),
+            InkWell(
+              key: addButtonKey,
+              onTap: isBusy ? null : onAddTap,
+              customBorder: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(FixbackSizes.radiusLarge),
               ),
-            ],
+              child: Container(
+                width: 58,
+                height: 58,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: fixback.surfaceContainer,
+                  borderRadius: BorderRadius.circular(
+                    FixbackSizes.radiusLarge,
+                  ),
+                  border: Border.all(color: fixback.borderSubtle),
+                ),
+                child: isBusy
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(
+                        Icons.add_rounded,
+                        size: 32,
+                        color: theme.colorScheme.onSurface,
+                      ),
+              ),
+            ),
           ],
         ),
       ),
