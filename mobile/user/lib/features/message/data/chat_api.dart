@@ -4,8 +4,8 @@ import 'chat_models.dart';
 
 /// Authenticated API boundary for one-to-one FIXBACK conversations.
 ///
-/// This adapter does not depend on AppShell or the existing MessagePage.
-/// UI integration is deferred until the shared application entry points are safe.
+/// This adapter is injected into the authenticated Message tab through
+/// ChatController and does not depend on AppShell or widget state.
 class ChatApi {
   const ChatApi({
     required ApiClient apiClient,
