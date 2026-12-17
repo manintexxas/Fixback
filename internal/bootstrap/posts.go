@@ -1,6 +1,7 @@
 package bootstrap
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -28,6 +29,16 @@ func NewPostService(pool *pgxpool.Pool, storageConfig config.StorageConfig, post
 	switch mode {
 	case config.PostsModeMock:
 		repository := mockpost.NewMemoryRepository()
+		if pool != nil {
+			profiles := postgres.NewProfileRepository(pool)
+			repository.SetAuthorUsernameResolver(func(ctx context.Context, userID string) (string, error) {
+				profile, err := profiles.FindActiveProfileByID(ctx, userID)
+				if err != nil {
+					return "", err
+				}
+				return profile.Username, nil
+			})
+		}
 		mediaStore := mockpost.NewMemoryMediaStore()
 		service, err := appPost.NewService(repository, mediaStore)
 		if err != nil {

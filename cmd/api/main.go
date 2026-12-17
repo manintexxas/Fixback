@@ -214,6 +214,22 @@ func run() error {
 	}
 	postsHandler.RegisterRoutes(apiHandler)
 
+	// Social interactions are deliberately process-local and development-only.
+	// They are exposed only beside the explicit isolated Posts mock mode, so
+	// testing never writes Like/Comment/Share/Connect state to PostgreSQL.
+	if cfg.App.Environment == "development" && postsConfig.Mode == config.PostsModeMock {
+		socialHandler, err := bootstrap.NewMockSocialHandler(
+			postService,
+			pool,
+			cfg.Auth,
+			appLogger,
+		)
+		if err != nil {
+			return fmt.Errorf("initialize mock social actions: %w", err)
+		}
+		socialHandler.RegisterRoutes(apiHandler)
+	}
+
 	mediaInspectionHandler, err := bootstrap.NewMediaInspectionHandler(
 		cfg.Auth,
 		appLogger,

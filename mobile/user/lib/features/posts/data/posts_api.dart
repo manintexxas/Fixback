@@ -123,6 +123,9 @@ class PostsApi {
 
   final ApiClient _apiClient;
   final Future<String?> Function() _accessTokenProvider;
+  String _lastPostsMode = 'LIVE';
+  String get lastPostsMode => _lastPostsMode;
+  bool get isMockMode => _lastPostsMode == 'MOCK';
 
   Future<PostAnalysisResult> analyze({
     required Uint8List imageBytes,
@@ -169,6 +172,9 @@ class PostsApi {
     );
     final data = response['data'];
     if (data is! List) throw const ApiException(code: 'invalid_server_response');
+    final metaRaw = response['meta'];
+    final meta = metaRaw is Map ? Map<String, dynamic>.from(metaRaw) : const <String, dynamic>{};
+    _lastPostsMode = (meta['posts_mode'] as String? ?? 'LIVE').toUpperCase();
     return data.map((item) {
       if (item is! Map) throw const ApiException(code: 'invalid_server_response');
       return FeedPost.fromJson(Map<String, dynamic>.from(item));

@@ -116,6 +116,11 @@ jobs:
         run: |
           go test ./internal/domain/post ./internal/application/post ./internal/transport/http/handler -count=1
           go test ./internal/infrastructure/mockpost ./internal/platform/config -count=1
+
+      - name: Run isolated Social mock action tests
+        run: |
+          go test ./internal/domain/social ./internal/application/social ./internal/infrastructure/mockpost -count=1
+          go test -race ./internal/domain/social ./internal/application/social ./internal/infrastructure/mockpost -count=1
           go test ./internal/bootstrap -run "TestNewPostServiceMock|TestNewPostAnalysisHandlerMock" -count=1
           go test ./internal/infrastructure/storage/localmedia -count=1
           go test ./internal/infrastructure/persistence/postgres -run "^TestPostRepository" -count=1
@@ -161,7 +166,7 @@ jobs:
       - name: Verify Profile and Activity notification Flutter integration
         working-directory: mobile/user
         run: |
-          flutter test test/auth_account_test.dart test/experience_snapshot_test.dart test/notification_models_test.dart test/notification_api_test.dart test/activity_notification_e2e_test.dart test/profile_statistics_test.dart test/profile_page_test.dart test/profile_color_tokens_test.dart test/app_menu_header_test.dart
+          flutter test test/auth_account_test.dart test/experience_snapshot_test.dart test/notification_models_test.dart test/notification_api_test.dart test/activity_notification_e2e_test.dart test/profile_statistics_test.dart test/profile_page_test.dart test/profile_color_tokens_test.dart test/app_menu_header_test.dart test/features/social/social_models_test.dart
 
       - name: Run Flutter tests
         working-directory: mobile/user

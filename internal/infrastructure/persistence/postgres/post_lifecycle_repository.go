@@ -512,3 +512,28 @@ WHERE id = $1::uuid AND author_id = $2::uuid AND status = 'DRAFT'
 	}
 	return media, nil
 }
+
+
+// IsPublished reports whether a post and its author are both publicly active.
+func (r *PostRepository) IsPublished(ctx context.Context, postID string) (bool, error) {
+	if r == nil || r.pool == nil {
+		return false, errors.New("post repository database pool is nil")
+	}
+	var exists bool
+	err := r.pool.QueryRow(ctx, `
+SELECT EXISTS (
+    SELECT 1
+    FROM public.posts p
+    JOIN public.users u ON u.id = p.author_id
+    JOIN public.post_media m ON m.post_id = p.id
+    WHERE p.id = $1::uuid
+      AND p.status = 'PUBLISHED'
+      AND p.published_at IS NOT NULL
+      AND u.deleted_at IS NULL
+      AND u.status = 'ACTIVE'
+)`, postID).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("check published post: %w", err)
+	}
+	return exists, nil
+}

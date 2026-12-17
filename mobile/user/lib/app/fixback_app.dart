@@ -11,6 +11,7 @@ import '../features/profile/data/profile_location_api.dart';
 import '../features/profile/data/account_settings_api.dart';
 import '../features/media/data/media_inspection_api.dart';
 import '../features/posts/data/posts_api.dart';
+import '../features/social/data/social_api.dart';
 import 'app_entry_point.dart';
 
 class FixbackApp extends StatefulWidget {
@@ -21,6 +22,7 @@ class FixbackApp extends StatefulWidget {
     this.accountSettingsApi,
     this.mediaInspectionApi,
     this.postsApi,
+    this.socialApi,
     super.key,
   });
 
@@ -30,6 +32,7 @@ class FixbackApp extends StatefulWidget {
   final AccountSettingsApi? accountSettingsApi;
   final MediaInspectionApi? mediaInspectionApi;
   final PostsApi? postsApi;
+  final SocialApi? socialApi;
 
   @override
   State<FixbackApp> createState() => _FixbackAppState();
@@ -105,6 +108,7 @@ class _FixbackAppState extends State<FixbackApp> {
               accountSettingsApi: widget.accountSettingsApi,
               mediaInspectionApi: widget.mediaInspectionApi,
               postsApi: widget.postsApi,
+              socialApi: widget.socialApi,
               themeMode: _themeMode,
               onThemeModeChanged: _changeThemeMode,
             ),

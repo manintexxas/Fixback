@@ -18,6 +18,7 @@ type Repository interface {
 }
 
 type analyzedPostRepository interface {
+	IsPublished(ctx context.Context, postID string) (bool, error)
 	CreateAnalyzedDraft(ctx context.Context, input domainpost.AnalyzedDraftInput) (domainpost.Post, bool, error)
 	Publish(ctx context.Context, authorID, postID string) (domainpost.Post, error)
 	ListFeed(ctx context.Context, limit, offset int) ([]domainpost.FeedPost, error)
@@ -143,4 +144,14 @@ func (s *Service) DiscardDraft(ctx context.Context, authorID, postID string) err
 		return fmt.Errorf("remove discarded post media: %w", err)
 	}
 	return nil
+}
+
+
+// IsPublished confirms that a post is currently visible in the public feed.
+// Social actions must never target a draft, rejected, or archived post.
+func (s *Service) IsPublished(ctx context.Context, postID string) (bool, error) {
+	if s.lifecycle == nil {
+		return false, errors.New("post lifecycle is not configured")
+	}
+	return s.lifecycle.IsPublished(ctx, postID)
 }

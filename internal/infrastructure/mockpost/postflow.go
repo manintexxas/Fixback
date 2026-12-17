@@ -123,9 +123,10 @@ type memoryPostRecord struct {
 }
 
 type MemoryRepository struct {
-	mu           sync.RWMutex
-	posts        map[string]memoryPostRecord
-	requestIndex map[string]string
+	mu              sync.RWMutex
+	posts           map[string]memoryPostRecord
+	requestIndex    map[string]string
+	usernameResolver func(context.Context, string) (string, error)
 }
 
 func NewMemoryRepository() *MemoryRepository {
@@ -133,6 +134,15 @@ func NewMemoryRepository() *MemoryRepository {
 		posts:        make(map[string]memoryPostRecord),
 		requestIndex: make(map[string]string),
 	}
+}
+
+// SetAuthorUsernameResolver enriches volatile mock feed cards with the
+// authoritative display username. The resolver is read-only and is never
+// called while the repository lock is held.
+func (r *MemoryRepository) SetAuthorUsernameResolver(resolve func(context.Context, string) (string, error)) {
+	r.mu.Lock()
+	r.usernameResolver = resolve
+	r.mu.Unlock()
 }
 
 func (r *MemoryRepository) CreateDraft(
@@ -273,14 +283,28 @@ func (r *MemoryRepository) ListFeed(ctx context.Context, limit, offset int) ([]d
 		return nil, err
 	}
 	r.mu.RLock()
-	feed := make([]domainpost.FeedPost, 0, len(r.posts))
+	records := make([]memoryPostRecord, 0, len(r.posts))
 	for _, record := range r.posts {
-		if record.post.Status != domainpost.StatusPublished || record.post.PublishedAt == nil {
-			continue
+		if record.post.Status == domainpost.StatusPublished && record.post.PublishedAt != nil {
+			records = append(records, record)
+		}
+	}
+	resolveUsername := r.usernameResolver
+	r.mu.RUnlock()
+
+	feed := make([]domainpost.FeedPost, 0, len(records))
+	for _, record := range records {
+		username := "mock-user"
+		if resolveUsername != nil {
+			resolved, err := resolveUsername(ctx, record.post.AuthorID)
+			if err != nil {
+				return nil, fmt.Errorf("resolve mock feed author username: %w", err)
+			}
+			username = resolved
 		}
 		feed = append(feed, domainpost.FeedPost{
 			ID:            record.post.ID,
-			Username:      "mock-user",
+			Username:      username,
 			TitleDisplay:  record.post.TitleDisplay,
 			DescDisplay:   record.post.DescDisplay,
 			CivicCategory: record.post.CivicCategory,
@@ -289,7 +313,6 @@ func (r *MemoryRepository) ListFeed(ctx context.Context, limit, offset int) ([]d
 			MediaURL:      "/v1/posts/" + record.post.ID + "/media",
 		})
 	}
-	r.mu.RUnlock()
 
 	sort.Slice(feed, func(i, j int) bool {
 		if feed[i].PublishedAt.Equal(feed[j].PublishedAt) {

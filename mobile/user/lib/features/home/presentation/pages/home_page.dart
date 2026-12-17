@@ -19,6 +19,7 @@ import 'package:user/core/media/photo_adjustment_dialog.dart';
 import 'package:user/core/network/api_exception.dart';
 import 'package:user/features/media/data/media_inspection_api.dart';
 import 'package:user/features/posts/data/posts_api.dart';
+import 'package:user/features/social/data/social_api.dart';
 import 'package:user/features/media/presentation/widgets/media_inspection_details.dart';
 import 'package:user/features/home/presentation/data/home_preview_posts.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
@@ -34,12 +35,14 @@ class HomePage extends StatefulWidget {
     this.postDetailExpanded,
     this.inspectMedia,
     this.postsApi,
+    this.socialApi,
   });
 
   final ValueListenable<int>? composerRequest;
   final ValueNotifier<bool>? postDetailExpanded;
   final Future<MediaInspectionResult> Function(Uint8List originalBytes)? inspectMedia;
   final PostsApi? postsApi;
+  final SocialApi? socialApi;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -79,6 +82,7 @@ class _HomePageState extends State<HomePage>
   Rect? _postSourceRect;
   bool _isProfileClosing = false;
   bool _focusCommentsOnNextPostOpen = false;
+  bool _socialActionsEnabled = false;
 
   @override
   void initState() {
@@ -107,7 +111,10 @@ class _HomePageState extends State<HomePage>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.postsApi != widget.postsApi) {
       if (widget.postsApi == null) {
-        setState(() => _feedPosts = <HomePreviewPostData>[]);
+        setState(() {
+        _feedPosts = <HomePreviewPostData>[];
+        _socialActionsEnabled = false;
+      });
       } else {
         unawaited(_loadFeed());
       }
@@ -589,6 +596,7 @@ class _HomePageState extends State<HomePage>
 
     try {
       final entries = await api.loadFeed(limit: 20);
+      final socialActionsEnabled = widget.socialApi != null && api.isMockMode;
       final posts = await Future.wait(entries.map((entry) async {
         Uint8List? imageBytes;
         try {
@@ -638,7 +646,10 @@ class _HomePageState extends State<HomePage>
       }).toList(growable: false));
 
       if (!mounted) return;
-      setState(() => _feedPosts = posts);
+      setState(() {
+        _feedPosts = posts;
+        _socialActionsEnabled = socialActionsEnabled;
+      });
     } catch (error) {
       if (notifyOnError && mounted) {
         _showFloatingNotification(
@@ -910,6 +921,26 @@ class _HomePageState extends State<HomePage>
     unawaited(_profileTransitionController.forward());
   }
 
+  Future<void> _handleProfileConnection(String username, bool connect) async {
+    final api = widget.socialApi;
+    if (api == null) throw StateError('Social actions are unavailable in this feed mode.');
+    final state = connect
+        ? await api.requestConnection(username)
+        : await api.cancelConnection(username);
+    if (!mounted) return;
+    final current = _activeProfile;
+    if (current == null || current.username.toLowerCase() != username.toLowerCase()) {
+      return;
+    }
+    setState(() {
+      _activeProfile = current.copyWith(
+        isConnected: state == 'CONNECTED',
+        isConnectionPending: state == 'OUTGOING_PENDING',
+      );
+    });
+    _profileOverlayEntry?.markNeedsBuild();
+  }
+
   void _insertProfileOverlay() {
     if (!mounted || _activeProfile == null || _profileOverlayEntry != null) {
       return;
@@ -1031,6 +1062,7 @@ class _HomePageState extends State<HomePage>
               ),
               post: post,
               onOpenProfile: _openProfile,
+              socialApi: _socialActionsEnabled ? widget.socialApi : null,
               onBackDetail: _handlePostBack,
               onCloseDetail: _closePostToHome,
               focusCommentsOnOpen: _focusCommentsOnNextPostOpen,
@@ -1088,6 +1120,9 @@ class _HomePageState extends State<HomePage>
                     initiallyExpanded: false,
                     onBack: _closeProfile,
                     controller: _profileSheetController,
+                    onConnectionAction: _socialActionsEnabled
+                        ? _handleProfileConnection
+                        : null,
                   ),
                 ),
               ),
@@ -1187,7 +1222,8 @@ class _HomePageState extends State<HomePage>
                                   ),
                                   post: post,
                                   onOpenProfile: _openProfile,
-                                  onExpandPost: _openPostDetail,
+                                  socialApi: _socialActionsEnabled ? widget.socialApi : null,
+                                   onExpandPost: _openPostDetail,
                                   cardContentOpacity:
                                       _activePost?.transitionTag ==
                                           post.transitionTag

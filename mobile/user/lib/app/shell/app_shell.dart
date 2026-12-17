@@ -23,6 +23,7 @@ import 'package:user/features/profile/presentation/pages/settings_page.dart';
 import 'package:user/features/profile/data/account_settings_api.dart';
 import 'package:user/features/media/data/media_inspection_api.dart';
 import 'package:user/features/posts/data/posts_api.dart';
+import 'package:user/features/social/data/social_api.dart';
 import 'widgets/floating_navigation_dock.dart';
 
 /// Hosts authenticated feature pages and preserves their state across tabs.
@@ -64,6 +65,7 @@ class AppShell extends StatefulWidget {
   final Future<ProfilePhotoChangeResult> Function()? changeProfilePhoto;
   final Future<MediaInspectionResult> Function(Uint8List originalBytes)? inspectMedia;
   final PostsApi? postsApi;
+  final SocialApi? socialApi;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -434,6 +436,7 @@ class _AppShellState extends State<AppShell> {
                   postDetailExpanded: _homePostDetailExpanded,
                   inspectMedia: widget.inspectMedia,
                   postsApi: widget.postsApi,
+           socialApi: widget.socialApi,
                 ),
                 ActivityPage(
                   notifications: _activityNotifications,
