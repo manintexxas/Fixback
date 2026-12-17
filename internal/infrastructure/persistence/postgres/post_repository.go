@@ -82,12 +82,12 @@ RETURNING
 	// idempotency key has already been used. Resolve the latter first.
 	const existingQuery = `
 SELECT
-    id::text,
-    author_id::text,
-    body,
-    status,
-    created_at,
-    updated_at
+    p.id::text,
+    p.author_id::text,
+    p.body,
+    p.status,
+    p.created_at,
+    p.updated_at
 FROM public.posts AS p
 JOIN public.users AS u
     ON u.id = p.author_id
