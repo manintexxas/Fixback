@@ -131,7 +131,7 @@ class _PhotoCapturePageState extends State<PhotoCapturePage>
       final cameras = await availableCameras();
       if (!_isCurrentInitialization(generation)) return;
       if (cameras.isEmpty) {
-        throw const CameraException(
+        throw CameraException(
           'NoCamera',
           'No camera is available on this device.',
         );
@@ -410,7 +410,7 @@ class _LocationStatus extends StatelessWidget {
     final message = errorMessage ??
         (fix == null
             ? 'Waiting for GPS...'
-            : isUsable
+            : fix.isUsableAt(DateTime.now())
                 ? 'GPS locked · ±${fix.accuracyMeters.toStringAsFixed(0)} m'
                 : 'GPS signal is not accurate or fresh enough');
 
