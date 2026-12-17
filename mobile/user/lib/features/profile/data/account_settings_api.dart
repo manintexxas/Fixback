@@ -55,8 +55,12 @@ class AccountSettingsApi {
   const AccountSettingsApi({
     required ApiClient apiClient,
     required Future<String?> Function() accessTokenProvider,
-  }) : _apiClient = apiClient,
-       _accessTokenProvider = accessTokenProvider;
+  }) : this._(apiClient, accessTokenProvider);
+
+  const AccountSettingsApi._(
+    this._apiClient,
+    this._accessTokenProvider,
+  );
 
   final ApiClient _apiClient;
   final Future<String?> Function() _accessTokenProvider;
