@@ -43,7 +43,11 @@ type ChatHandler struct {
 	logger *slog.Logger
 }
 
-type createConnectionRequest struct {\n\tRecipientID string `json:\"recipient_id\"`\n}\n\ntype createDirectConversationRequest struct {
+type createConnectionRequest struct {
+	RecipientID string "json:\"recipient_id\""
+}
+
+type createDirectConversationRequest struct {
 	ParticipantID string "json:\"participant_id\""
 }
 
