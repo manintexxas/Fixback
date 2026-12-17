@@ -198,6 +198,12 @@ func run() error {
 	}
 	notificationsHandler.RegisterRoutes(apiHandler)
 
+	chatHandler, err := bootstrap.NewChatHandler(pool, cfg.Auth, appLogger)
+	if err != nil {
+		return fmt.Errorf("initialize Chat module: %w", err)
+	}
+	chatHandler.RegisterRoutes(apiHandler)
+
 	postService, err := bootstrap.NewPostService(pool, cfg.Storage, postsConfig)
 	if err != nil {
 		return fmt.Errorf("initialize post workflow: %w", err)
