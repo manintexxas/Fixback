@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:user/features/home/presentation/pages/home_page.dart';
+import 'test_support/home_preview_fixtures.dart';
 import 'package:user/features/home/presentation/widgets/home_post_composer_card.dart';
 
 const _firstPostUsername = 'mayaputri';
@@ -24,7 +25,10 @@ Future<void> _pumpHome(
     MaterialApp(
       theme: FixbackTheme.light,
       home: Scaffold(
-        body: HomePage(postDetailExpanded: postDetailExpanded),
+        body: HomePage(
+          postDetailExpanded: postDetailExpanded,
+          initialFeedForTesting: homePreviewPosts,
+        ),
       ),
     ),
   );

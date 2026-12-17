@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:user/features/home/presentation/data/home_preview_posts.dart';
+import 'test_support/home_preview_fixtures.dart';
 import 'package:user/features/home/presentation/widgets/home_preview_post_card.dart';
-import 'package:user/features/maps/presentation/data/map_issue_cluster_previews.dart';
+import 'test_support/map_issue_cluster_fixtures.dart';
 import 'package:user/features/maps/presentation/pages/maps_related_posts_page.dart';
 
 void main() {

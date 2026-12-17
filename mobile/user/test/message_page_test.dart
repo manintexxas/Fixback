@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/features/message/presentation/pages/message_page.dart';
+import 'test_support/message_fixtures.dart';
 
 void main() {
   for (final appearance in [
@@ -20,7 +21,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: appearance.theme,
-          home: const Scaffold(body: MessagePage()),
+          home: const Scaffold(body: MessagePage(conversations: messageTestConversations)),
         ),
       );
       await tester.pumpAndSettle();

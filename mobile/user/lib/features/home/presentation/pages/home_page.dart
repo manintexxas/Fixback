@@ -37,6 +37,7 @@ class HomePage extends StatefulWidget {
     this.inspectMedia,
     this.postsApi,
     this.socialApi,
+    @visibleForTesting this.initialFeedForTesting = const <HomePreviewPostData>[],
   });
 
   final ValueListenable<int>? composerRequest;
@@ -44,6 +45,10 @@ class HomePage extends StatefulWidget {
   final Future<MediaInspectionResult> Function(Uint8List originalBytes)? inspectMedia;
   final PostsApi? postsApi;
   final SocialApi? socialApi;
+
+  /// Test seam. The authenticated runtime feed is always loaded from PostsApi.
+  @visibleForTesting
+  final List<HomePreviewPostData> initialFeedForTesting;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -88,10 +93,14 @@ class _HomePageState extends State<HomePage>
   bool _isProfileClosing = false;
   bool _focusCommentsOnNextPostOpen = false;
   bool _socialActionsEnabled = false;
+  bool _isFeedLoading = false;
+  bool _feedLoadFailed = false;
 
   @override
   void initState() {
     super.initState();
+    _feedPosts = List<HomePreviewPostData>.of(widget.initialFeedForTesting);
+    _isFeedLoading = widget.postsApi != null;
     _postTransitionController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1320),
@@ -119,6 +128,8 @@ class _HomePageState extends State<HomePage>
         setState(() {
         _feedPosts = <HomePreviewPostData>[];
         _socialActionsEnabled = false;
+        _isFeedLoading = false;
+        _feedLoadFailed = false;
       });
       } else {
         unawaited(_loadFeed());
@@ -744,6 +755,12 @@ class _HomePageState extends State<HomePage>
   Future<void> _loadFeed({bool notifyOnError = true}) async {
     final api = widget.postsApi;
     if (api == null) return;
+    if (mounted) {
+      setState(() {
+        _isFeedLoading = true;
+        _feedLoadFailed = false;
+      });
+    }
 
     try {
       final entries = await api.loadFeed(limit: 20);
@@ -800,8 +817,16 @@ class _HomePageState extends State<HomePage>
       setState(() {
         _feedPosts = posts;
         _socialActionsEnabled = socialActionsEnabled;
+        _isFeedLoading = false;
+        _feedLoadFailed = false;
       });
     } catch (error) {
+      if (mounted) {
+        setState(() {
+          _isFeedLoading = false;
+          _feedLoadFailed = true;
+        });
+      }
       if (notifyOnError && mounted) {
         _showFloatingNotification(
           const AuthNotificationData(
@@ -1288,10 +1313,65 @@ class _HomePageState extends State<HomePage>
     );
   }
 
+
+  Widget _buildFeedEmptyState(BuildContext context, FixbackColors fixback) {
+    final theme = Theme.of(context);
+    final disconnected = widget.postsApi == null;
+    final title = disconnected
+        ? 'Feed is not connected'
+        : _isFeedLoading
+            ? 'Loading reports'
+            : _feedLoadFailed
+                ? 'Feed is unavailable'
+                : 'No reports yet';
+    final message = disconnected
+        ? 'Published reports will appear here when the Posts service is connected.'
+        : _isFeedLoading
+            ? 'Retrieving published reports from FIXBACK.'
+            : _feedLoadFailed
+                ? 'FIXBACK could not retrieve the feed. Check your connection and retry.'
+                : 'Published reports will appear here once users share them.';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: FixbackSizes.space7),
+      child: Column(
+        children: [
+          Icon(
+            disconnected ? Icons.cloud_off_outlined : Icons.article_outlined,
+            size: 36,
+            color: fixback.textSecondary,
+          ),
+          const SizedBox(height: FixbackSizes.space2),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: FixbackSizes.space1),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: fixback.textSecondary,
+            ),
+          ),
+          if (_feedLoadFailed && widget.postsApi != null) ...[
+            const SizedBox(height: FixbackSizes.space2),
+            TextButton(
+              onPressed: () => unawaited(_loadFeed()),
+              child: const Text('TRY AGAIN'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final fixback = FixbackColors.of(context);
-    final feedPosts = widget.postsApi == null ? homePreviewPosts : _feedPosts;
+    final feedPosts = _feedPosts;
 
     return PopScope<Object?>(
       canPop: _activeProfile == null && _activePost == null,
@@ -1379,6 +1459,9 @@ class _HomePageState extends State<HomePage>
                               const SizedBox(height: FixbackSizes.space4),
                               Divider(color: fixback.borderSubtle, height: 1),
                               const SizedBox(height: FixbackSizes.space4),
+                              if (feedPosts.isEmpty)
+                                _buildFeedEmptyState(context, fixback)
+                              else
                               for (final post in feedPosts) ...[
                                 HomePreviewPostCard(
                                   key: ValueKey<String>(

@@ -4,11 +4,12 @@ import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/app/shell/widgets/app_menu_header.dart';
 import 'package:user/features/activity/presentation/pages/activity_page.dart';
+import 'test_support/activity_fixtures.dart';
 
 void main() {
   Future<void> pumpActivityPage(
     WidgetTester tester, {
-    ActivityPage page = const ActivityPage(),
+    ActivityPage page = const ActivityPage(notifications: activityTestNotifications),
   }) async {
     await tester.pumpWidget(
       MaterialApp(

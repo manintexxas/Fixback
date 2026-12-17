@@ -89,19 +89,12 @@ class _AppShellState extends State<AppShell> {
   ExperienceSnapshot? _experienceSnapshot;
   bool _isLoadingCurrentAccount = true;
 
-  List<ActivityNotification> _activityNotifications =
-      activityPreviewNotifications;
+  List<ActivityNotification> _activityNotifications = <ActivityNotification>[];
   bool _activityLoading = false;
   bool _activityLoadError = false;
-  int _activityUnreadCount = activityPreviewNotifications
-      .where((notification) => notification.isUnread)
-      .length;
-  bool _hasUnreadActivity = activityPreviewNotifications.any(
-    (notification) => notification.isUnread,
-  );
-  bool _hasUnreadMessages = messagePreviewConversations.any(
-    (conversation) => conversation.hasUnreadMessages,
-  );
+  int _activityUnreadCount = 0;
+  bool _hasUnreadActivity = false;
+  bool _hasUnreadMessages = false;
 
   @override
   void initState() {
