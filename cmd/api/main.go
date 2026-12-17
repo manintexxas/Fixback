@@ -225,6 +225,11 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("initialize post analysis module: %w", err)
 	}
+	postNotificationService, err := bootstrap.NewNotificationService(pool)
+	if err != nil {
+		return fmt.Errorf("initialize post notification publisher: %w", err)
+	}
+	postAnalysisHandler.SetNotificationPublisher(postNotificationService)
 	postAnalysisHandler.RegisterRoutes(apiHandler)
 
 	var serverHandler http.Handler = apiHandler
