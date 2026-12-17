@@ -97,9 +97,19 @@ class ChatController extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _repository.markConversationRead(conversationId);
-      if (generation != _conversationGeneration) return;
       await loadMessages(refresh: true);
+      if (generation != _conversationGeneration) return;
+      final throughSequence =
+          _messages.isEmpty ? 0 : _messages.first.sequence;
+      try {
+        await _repository.markConversationRead(
+          conversationId,
+          throughSequence: throughSequence,
+        );
+      } catch (_) {
+        // Messages remain visible; the next conversation refresh can retry
+        // advancing this participant's read watermark.
+      }
     } catch (error) {
       if (generation == _conversationGeneration) {
         _messageErrorCode = _readErrorCode(error);
@@ -231,7 +241,11 @@ class ChatController extends ChangeNotifier {
   Future<void> markActiveConversationRead() async {
     final conversationId = _activeConversationId;
     if (conversationId == null) return;
-    await _repository.markConversationRead(conversationId);
+    final throughSequence = _messages.isEmpty ? 0 : _messages.first.sequence;
+    await _repository.markConversationRead(
+      conversationId,
+      throughSequence: throughSequence,
+    );
     await loadInbox(refresh: true);
   }
 
