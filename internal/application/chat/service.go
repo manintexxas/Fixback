@@ -99,12 +99,20 @@ func (s *Service) SendMessage(ctx context.Context, userID, conversationID, clien
 	return s.repository.SendMessage(ctx, userID, conversationID, normalizedID, body)
 }
 
-func (s *Service) MarkConversationRead(ctx context.Context, userID, conversationID string) error {
+func (s *Service) MarkConversationRead(
+	ctx context.Context,
+	userID string,
+	conversationID string,
+	throughSequence int64,
+) error {
 	if err := domainchat.ValidateUserID(userID); err != nil {
 		return err
 	}
 	if err := domainchat.ValidateConversationID(conversationID); err != nil {
 		return err
 	}
-	return s.repository.MarkConversationRead(ctx, userID, conversationID)
+	if throughSequence < 0 {
+		return domainchat.ErrInvalidReadSequence
+	}
+	return s.repository.MarkConversationRead(ctx, userID, conversationID, throughSequence)
 }
