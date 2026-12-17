@@ -138,7 +138,11 @@ func TestMediaInspectionReturnsProcessableSummaryWithoutEvidenceLeaks(t *testing
 		t.Fatal("processor did not receive the original image bytes")
 	}
 	body := response.Body.String()
-	for _, expected := range []string{'"status":"PROCESSABLE"', '"format":"png"', '"indicator_count":1'} {
+	for _, expected := range []string{
+    `"status":"PROCESSABLE"`,
+    `"format":"png"`,
+    `"indicator_count":1`,
+} {
 		if !strings.Contains(body, expected) {
 			t.Fatalf("response does not contain %q: %s", expected, body)
 		}

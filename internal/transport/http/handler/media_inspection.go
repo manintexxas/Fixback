@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	mediaInspectionTimeout       = 15 * time.Second
+	mediaInspectionTimeout      = 15 * time.Second
 	maxMediaInspectRequestBytes = mediaimage.MaxInputBytes + (64 << 10)
 	mediaInspectMultipartField  = "image"
 )
@@ -34,8 +34,8 @@ type MediaInspectionHandler struct {
 }
 
 type mediaInspectionResponse struct {
-	Status           string                         `json:"status"`
-	Original         mediaInspectionOriginalSummary `json:"original"`
+	Status           string                          `json:"status"`
+	Original         mediaInspectionOriginalSummary  `json:"original"`
 	Sanitized        mediaInspectionSanitizedSummary `json:"sanitized"`
 	EditingFootprint mediaInspectionFootprintSummary `json:"editing_footprint"`
 }
@@ -172,7 +172,8 @@ func readMediaInspectionImage(c *gin.Context) ([]byte, int, string) {
 
 	part, err := reader.NextPart()
 	if err != nil {
-		return nil, multipartReadStatus(err)
+		status, code := multipartReadStatus(err)
+		return nil, status, code
 	}
 	defer part.Close()
 
@@ -182,7 +183,8 @@ func readMediaInspectionImage(c *gin.Context) ([]byte, int, string) {
 
 	imageBytes, err := io.ReadAll(io.LimitReader(part, mediaimage.MaxInputBytes+1))
 	if err != nil {
-		return nil, multipartReadStatus(err)
+		status, code := multipartReadStatus(err)
+		return nil, status, code
 	}
 	if int64(len(imageBytes)) > mediaimage.MaxInputBytes {
 		return nil, http.StatusRequestEntityTooLarge, "image_too_large"
@@ -197,7 +199,8 @@ func readMediaInspectionImage(c *gin.Context) ([]byte, int, string) {
 	if _, err := reader.NextPart(); err == nil {
 		return nil, http.StatusBadRequest, "unexpected_multipart_field"
 	} else if !errors.Is(err, io.EOF) {
-		return nil, multipartReadStatus(err)
+		status, code := multipartReadStatus(err)
+		return nil, status, code
 	}
 
 	return imageBytes, http.StatusOK, ""
