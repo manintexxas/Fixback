@@ -43,7 +43,7 @@ func (r *repositoryStub) SendMessage(_ context.Context, userID, _ string, client
 	r.messageSender, r.messageID, r.messageBody = userID, clientMessageID, body
 	return domainchat.Message{}, nil
 }
-func (r *repositoryStub) MarkConversationRead(context.Context, string, string) error { return nil }
+func (r *repositoryStub) MarkConversationRead(context.Context, string, string, int64) error { return nil }
 
 func newTestService(t *testing.T, repository *repositoryStub) *Service {
 	t.Helper()
