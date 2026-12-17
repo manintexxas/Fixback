@@ -135,3 +135,25 @@ func TestUISeedContentType(t *testing.T) {
 		}
 	}
 }
+
+
+func TestNewUISeedUUIDIsCanonicalRFC4122Version4(t *testing.T) {
+	id, err := newUISeedUUID()
+	if err != nil {
+		t.Fatalf("newUISeedUUID() error = %v", err)
+	}
+	if len(id) != 36 ||
+		id[8] != '-' ||
+		id[13] != '-' ||
+		id[18] != '-' ||
+		id[23] != '-' ||
+		id[14] != '4' {
+		t.Fatalf("newUISeedUUID() returned malformed UUID %q", id)
+	}
+	if id[19] != '8' && id[19] != '9' && id[19] != 'a' && id[19] != 'b' {
+		t.Fatalf("newUISeedUUID() returned invalid UUID variant %q", id)
+	}
+	if id != strings.ToLower(id) {
+		t.Fatalf("newUISeedUUID() must return lowercase UUID, got %q", id)
+	}
+}

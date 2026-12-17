@@ -6,14 +6,16 @@ This command seeds six development-only user accounts and one published Post per
 
 The command bypasses the AI post-analysis endpoint and pipeline. It does not bypass the persistence contract:
 
-1. Validate the username and password with the existing Sanitizer package.
-2. Hash each account password with the existing Argon2id implementation.
-3. Process each source image through the existing SecureImage adapter.
-4. Save only the sanitized derivative through the local media store.
-5. Build the duplicate signature using the Post domain contract.
-6. Create a normal Post draft through `PostRepository.CreateAnalyzedDraft`.
-7. Publish through `PostRepository.Publish`.
+1. For each new dummy account, create a clearly synthetic, already-verified Registration OTP challenge with no email delivery or plaintext OTP.
+2. Issue a single-use Registration Grant through the production `RegistrationGrantService`.
+3. Validate the username and password and create the account through the production `RegistrationService`.
+4. Let `RegistrationRepository.CreateWithGrant` and the database trigger validate and consume that active grant in the account-creation transaction.
+5. Process each source image through the existing SecureImage adapter and save only the sanitized derivative.
+6. Build the duplicate signature using the Post domain contract.
+7. Create a normal Post draft through `PostRepository.CreateAnalyzedDraft` and publish through `PostRepository.Publish`.
 8. Persist connected relationships and the Profile lifetime / Season statistics.
+
+The synthetic OTP challenge is a development-only seed fixture. Real OTP challenges that have email-delivery records are never auto-verified by the seed. The Registration Grant lifecycle and account creation remain enforced by the normal application service, repository, and database trigger.
 
 No raw image, EXIF data, or source GPS metadata is inserted. The map point is an explicit seed value labelled as a test point.
 
@@ -24,6 +26,7 @@ The command is reachable using `DEV_SEED_MODE=ui` and refuses to run unless all 
 - `APP_ENV=development`.
 - `DEV_SEED_ENABLED=true`.
 - `DEV_SEED_PASSWORD` is provided and passes the existing password policy.
+- `AUTH_REGISTRATION_GRANT_HMAC_KEY` is standard Base64 and decodes to at least 32 bytes. Use the same dedicated key configured for the API; do not rotate it just for seeding.
 - `DEV_SEED_CONFIRM_DATABASE` exactly matches PostgreSQL's `current_database()`.
 - `DATABASE_URL` points to `localhost`, `127.0.0.1`, or `::1`.
 
@@ -33,7 +36,7 @@ The six photos, titles, descriptions, bodies, and map points are illustrative da
 
 ## Seed accounts
 
-All accounts use the password value supplied through `DEV_SEED_PASSWORD`. The command generates a separate Argon2id hash and salt per account.
+New accounts use the password value supplied through `DEV_SEED_PASSWORD`, with a separate Argon2id hash and salt per account. An already-existing reserved UI-seed account keeps its current password; rerunning the seed does not overwrite credentials.
 
 | Username | Posts | Contributions | Connections | Impact |
 |---|---:|---:|---:|---:|
@@ -72,6 +75,7 @@ Expand-Archive -Path .\fixback_ui_seed_assets.zip -DestinationPath . -Force
 $env:APP_ENV = "development"
 $env:DEV_SEED_MODE = "ui"
 $env:DEV_SEED_ENABLED = "true"
+# AUTH_REGISTRATION_GRANT_HMAC_KEY must already be set in .env.
 $env:DEV_SEED_PASSWORD = "Choose-A-Strong-Dev-Password!"
 $env:DEV_SEED_CONFIRM_DATABASE = "fixback_app"
 $env:DEV_SEED_ASSET_DIR = (Resolve-Path .\cmd\dev\ui_seed_assets).Path
@@ -79,7 +83,20 @@ $env:DEV_SEED_ASSET_DIR = (Resolve-Path .\cmd\dev\ui_seed_assets).Path
 go run ./cmd/dev
 ```
 
-Use a password that passes the active FIXBACK password policy. The example above is a placeholder. Do not commit it to `.env` or source control.
+Use a password that passes the active FIXBACK password policy. The example above is a placeholder. Do not commit it to source control.
+
+The local `.env` must also contain `AUTH_REGISTRATION_GRANT_HMAC_KEY` as standard Base64 encoding of at least 32 random bytes. The key should already exist in the project's Auth configuration. Do not replace an existing key just for UI seeding. If it is genuinely missing, generate a dedicated key once and save it to `.env`:
+
+```powershell
+$bytes = New-Object byte[] 48
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+$rng.Dispose()
+$key = [Convert]::ToBase64String($bytes)
+Add-Content -Path .\.env -Value "AUTH_REGISTRATION_GRANT_HMAC_KEY=$key"
+```
+
+Do not print, commit, or share the generated key.
 
 Before starting the API for app testing, use the real PostgreSQL Posts mode (`POSTS_MODE=live`). If the API remains in mock Posts mode, the seeded PostgreSQL feed and map records will not be the source used by the app.
 

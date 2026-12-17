@@ -18,7 +18,6 @@ import (
 	"FB/internal/platform/config"
 	"FB/internal/platform/database"
 	"FB/internal/platform/sanitizer"
-	"FB/internal/platform/security/password"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -125,7 +124,15 @@ func runUISeed() error {
 	}
 
 	profiles := uiSeedProfiles()
-	passwordHasher := password.NewArgon2id()
+	registrationService, grantService, err := newUISeedRegistrationServices(
+		pool,
+		cfg.Auth.RegistrationGrantHMACKey,
+		usernameValidator,
+		passwordValidator,
+	)
+	if err != nil {
+		return fmt.Errorf("initialize UI seed Registration services: %w", err)
+	}
 	userIDs := make([]string, len(profiles))
 
 	for index, profile := range profiles {
@@ -138,11 +145,15 @@ func runUISeed() error {
 			return fmt.Errorf("UI account %q violates username policy: %d violations", profile.Username, usernameViolations)
 		}
 
-		hash, err := passwordHasher.Hash(plainPassword)
-		if err != nil {
-			return fmt.Errorf("hash UI account password for %q: %w", username, err)
-		}
-		userID, err := ensureUISeedUser(ctx, pool, profile, username, hash)
+		userID, err := ensureUISeedAccount(
+			ctx,
+			pool,
+			profile,
+			username,
+			plainPassword,
+			registrationService,
+			grantService,
+		)
 		if err != nil {
 			return fmt.Errorf("ensure UI account %q: %w", username, err)
 		}
@@ -191,7 +202,7 @@ func runUISeed() error {
 
 	fmt.Printf("UI seed complete in local development database %q.\n", currentDatabase)
 	fmt.Println("Six active accounts were checked; each has exactly one UI-test Post.")
-	fmt.Println("All accounts use the password supplied in DEV_SEED_PASSWORD.")
+	fmt.Println("New accounts use DEV_SEED_PASSWORD; existing reserved accounts keep their current password.")
 	for _, profile := range profiles {
 		fmt.Printf("  %-12s %s\n", profile.Username, profile.Email)
 	}
