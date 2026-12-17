@@ -4,7 +4,7 @@
 
 Activity is the user's unified in-app notification inbox. Social events and system events share one persistent recipient-owned notification model. This is not a second activity feed and it is not an operating-system push notification service.
 
-The implementation is isolated on `feat/notification-foundation`. It keeps the existing Activity layout, FIXBACK theme tokens, segmented filters, and Activity header. The current EXP notification table and `GET /v1/experience/notifications` endpoint remain available for compatibility.
+The implementation is delivered in an isolated feature branch based on the current `main`. It keeps the existing Activity layout, FIXBACK theme tokens, segmented filters, and Activity header. The current EXP notification table and `GET /v1/experience/notifications` endpoint remain available for compatibility.
 
 ## Event categories
 
@@ -25,8 +25,8 @@ All social events require a different actor and recipient. The actor's stable us
 
 | Event | Activity presentation | Producer status |
 |---|---|---|
-| `POST_PUBLISHED` | Post published successfully | Contract ready; publication pipeline not present |
-| `POST_UPLOAD_FAILED` | Post upload failed | Contract ready; upload lifecycle not present |
+| `POST_PUBLISHED` | Post published successfully | Integrated in the same PostgreSQL transaction as `DRAFT` → `PUBLISHED` |
+| `POST_UPLOAD_FAILED` | Post processing/upload failed | Best-effort producer for server-side media, AI, timeout, and draft-persistence failures |
 | `USERNAME_CHANGED` | Username changed successfully | Integrated transactionally |
 | `USERNAME_CHANGE_AVAILABLE` | Username can be changed again after cooldown | Integrated as a lazy server-side reminder |
 | `PASSWORD_CHANGED` | Password changed successfully | Integrated transactionally |
@@ -35,7 +35,7 @@ All social events require a different actor and recipient. The actor's stable us
 | `PROFILE_LOCATION_UPDATED` | Profile location updated | Integrated transactionally |
 | `EXP_REWARDED` | EXP reward received | Integrated transactionally with the EXP ledger |
 
-Like, comment, share, Connect, post publication, and upload failure are not fabricated by the current implementation. Their event contracts are present, but their originating business workflows still need to emit them when those workflows exist.
+Like, comment, share, and Connect are not fabricated by the current implementation. Their event contracts are ready, but their originating business workflows still need to emit them when those workflows exist. Post publication is emitted only after the database commits the publish transition. Server-side submission failures emit a generic failure notification without storing internal error details. Client-side network failures that never reach the API cannot be persisted by the backend.
 
 The current Posts API creates a private `DRAFT`. A draft is not treated as a successful publication notification.
 
@@ -116,7 +116,7 @@ The domain validator rejects unsupported event types, self-social events, mismat
 
 ## Verification
 
-Apply all migrations through `000027` to a dedicated local test database whose name ends in `_test`, then set `LOGIN_FLOW_TEST_DATABASE_URL`.
+Apply all migrations through `000028` to a dedicated local test database whose name ends in `_test`, then set `LOGIN_FLOW_TEST_DATABASE_URL`.
 
 Backend:
 
@@ -144,5 +144,5 @@ The PostgreSQL integration tests use the existing safe test-database helper. The
 - No notification preferences or per-event mute settings.
 - No destructive notification deletion.
 - No pagination cursor yet; the list uses a bounded limit.
-- No post/Connect business logic is added by this module.
+- No Post or Connect business logic is introduced by this module. It only adds notification hooks at the existing Post publish and server-side failure boundaries.
 - No Chat or Post media pipeline changes are required for this contract.
