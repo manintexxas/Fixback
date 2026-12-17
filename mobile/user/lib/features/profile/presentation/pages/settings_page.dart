@@ -396,7 +396,7 @@ class _SettingsPageState extends State<SettingsPage>
                     title: 'Current Username',
                     description: currentUsername.isEmpty
                         ? 'Unavailable'
-                        : '@${currentUsername}',
+                        : '@$currentUsername',
                   ),
                   const SizedBox(height: FixbackSizes.space3),
                   AuthFieldFrame(
@@ -912,6 +912,8 @@ class _SettingsPageState extends State<SettingsPage>
       }
       return;
     }
+
+    if (!mounted) return;
 
     IndonesiaRegion? selectedProvince;
     IndonesiaRegion? selectedRegency;
@@ -1644,7 +1646,7 @@ class _RegionAutocompleteFieldState extends State<_RegionAutocompleteField> {
                               shrinkWrap: true,
                               physics: const ClampingScrollPhysics(),
                               itemCount: matches.length,
-                              separatorBuilder: (_, __) => Divider(
+                              separatorBuilder: (_, _) => Divider(
                                 height: 1,
                                 thickness: 1,
                                 color: colors.borderSubtle,
