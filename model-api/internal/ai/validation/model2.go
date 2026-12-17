@@ -60,6 +60,20 @@ func ValidateModel2(result domain.Model2Result) error {
 	if !oneOf(result.Decision, "ACCEPT", "REVIEW", "REJECT") {
 		return fmt.Errorf("invalid decision %q", result.Decision)
 	}
+	if !oneOf(result.UserPostRelevance, "NOT_PROVIDED", "RELEVANT", "IRRELEVANT", "UNCERTAIN") {
+		return fmt.Errorf("invalid user_post_relevance %q", result.UserPostRelevance)
+	}
+	if result.Decision == "ACCEPT" {
+		if result.UserPostRelevance == "IRRELEVANT" || result.UserPostRelevance == "UNCERTAIN" {
+			return fmt.Errorf("ACCEPT requires user_post_relevance RELEVANT or NOT_PROVIDED")
+		}
+		if result.DescriptionConsistency == "INCONSISTENT" || result.DescriptionConsistency == "UNCERTAIN" {
+			return fmt.Errorf("ACCEPT requires a sufficiently consistent Model 1 description")
+		}
+		if result.CivicCategory == "UNKNOWN" {
+			return fmt.Errorf("ACCEPT requires a known civic_category")
+		}
+	}
 	if !oneOf(result.DescriptionConsistency, "CONSISTENT", "PARTIALLY_CONSISTENT", "INCONSISTENT", "UNCERTAIN") {
 		return fmt.Errorf("invalid description_consistency %q", result.DescriptionConsistency)
 	}
