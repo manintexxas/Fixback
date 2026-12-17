@@ -20,6 +20,7 @@ import 'package:user/features/profile/presentation/models/profile_statistics.dar
 import 'package:user/features/profile/presentation/pages/profile_page.dart';
 import 'package:user/features/profile/presentation/pages/settings_page.dart';
 import 'package:user/features/profile/data/account_settings_api.dart';
+import 'package:user/features/media/data/media_inspection_api.dart';
 import 'widgets/floating_navigation_dock.dart';
 
 /// Hosts authenticated feature pages and preserves their state across tabs.
@@ -36,6 +37,7 @@ class AppShell extends StatefulWidget {
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
     this.changeProfilePhoto,
+    this.inspectMedia,
     super.key,
   });
 
@@ -51,6 +53,7 @@ class AppShell extends StatefulWidget {
   final ThemeMode themeMode;
   final Future<void> Function(ThemeMode mode)? onThemeModeChanged;
   final Future<ProfilePhotoChangeResult> Function()? changeProfilePhoto;
+  final Future<MediaInspectionResult> Function(Uint8List originalBytes)? inspectMedia;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -353,6 +356,7 @@ class _AppShellState extends State<AppShell> {
                 HomePage(
                   composerRequest: _homeComposerRequest,
                   postDetailExpanded: _homePostDetailExpanded,
+                  inspectMedia: widget.inspectMedia,
                 ),
                 ActivityPage(onUnreadChanged: _handleActivityUnreadChanged),
                 const MapsPage(),
