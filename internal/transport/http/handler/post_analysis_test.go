@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	domainNotification "FB/internal/domain/notification"
 	"FB/internal/media/secureimage"
 	"FB/model-api/entrypoints"
 
@@ -55,6 +56,16 @@ func (s *issuePostAnalyzerStub) AnalyzePost(
 		return entrypoints.PipelineResult{}, s.err
 	}
 	return s.result, nil
+}
+
+type notificationPublisherStub struct {
+	events []domainNotification.Event
+	err error
+}
+
+func (s *notificationPublisherStub) Publish(_ context.Context, event domainNotification.Event) error {
+	s.events = append(s.events, event)
+	return s.err
 }
 
 func postAnalysisTestPNG(t *testing.T) []byte {
@@ -104,6 +115,9 @@ func postAnalysisRequest(t *testing.T, imageBytes []byte, body string, authentic
 			t.Fatalf("WriteField() error = %v", err)
 		}
 	}
+	if err := writer.WriteField("client_request_id", "analysis-request-123"); err != nil {
+		t.Fatalf("WriteField(client_request_id) error = %v", err)
+	}
 	if err := writer.Close(); err != nil {
 		t.Fatalf("close multipart writer: %v", err)
 	}
@@ -114,6 +128,39 @@ func postAnalysisRequest(t *testing.T, imageBytes []byte, body string, authentic
 		request.Header.Set("Authorization", "Bearer valid")
 	}
 	return request
+}
+
+func TestAnalyzePostServerMediaFailureCreatesActivityNotification(t *testing.T) {
+	processor := &postAnalysisProcessorStub{err: errors.New("internal image processor failure")}
+	analyzer := &issuePostAnalyzerStub{}
+	handler, err := NewPostAnalysisHandler(processor, analyzer, postsVerifierStub{}, nil)
+	if err != nil {
+		t.Fatalf("NewPostAnalysisHandler() error = %v", err)
+	}
+	publisher := &notificationPublisherStub{}
+	handler.SetNotificationPublisher(publisher)
+
+	engine := gin.New()
+	handler.RegisterRoutes(engine)
+	response := httptest.NewRecorder()
+	engine.ServeHTTP(response, postAnalysisRequest(t, postAnalysisTestPNG(t), "Pothole", true))
+
+	if response.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("status = %d body=%s, want 422", response.Code, response.Body.String())
+	}
+	if len(publisher.events) != 1 {
+		t.Fatalf("published failure notifications = %d, want 1", len(publisher.events))
+	}
+	event := publisher.events[0]
+	if event.Type != domainNotification.EventPostUploadFailed ||
+		event.Category != domainNotification.CategorySystem ||
+		event.IdempotencyKey != "post-upload-failed:analysis-request-123" ||
+		event.ResourceType != "POST_SUBMISSION" {
+		t.Fatalf("failure notification event = %+v", event)
+	}
+	if !strings.Contains(string(event.Payload), "could not be processed") {
+		t.Fatalf("failure payload = %s", event.Payload)
+	}
 }
 
 func TestAnalyzePostRequiresAuthentication(t *testing.T) {
