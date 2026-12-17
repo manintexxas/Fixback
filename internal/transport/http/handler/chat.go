@@ -26,6 +26,7 @@ const (
 
 type chatService interface {
 	FindRecipients(ctx context.Context, userID, query string) ([]domainchat.Recipient, error)
+	FindConnectionRecipients(ctx context.Context, userID, query string) ([]domainchat.ConnectionCandidate, error)
 	CreateOrGetDirectConversation(ctx context.Context, userID, participantID string) (domainchat.Conversation, error)
 	ListConversations(ctx context.Context, userID string, before *domainchat.Cursor, limit int) ([]domainchat.Conversation, *domainchat.Cursor, error)
 	ListMessages(ctx context.Context, userID, conversationID string, before *domainchat.Cursor, limit int) ([]domainchat.Message, *domainchat.Cursor, error)
@@ -78,6 +79,7 @@ func NewChatHandler(service chatService, accessTokens httpmiddleware.AccessToken
 func (h *ChatHandler) RegisterRoutes(engine *gin.Engine) {
 	auth := httpmiddleware.Authentication(h.accessTokens)
 	engine.GET("/v1/chat/recipients", auth, h.FindRecipients)
+	engine.GET("/v1/connections/recipients", auth, h.FindConnectionRecipients)
 	engine.POST("/v1/connections/requests", auth, h.RequestConnection)
 	engine.POST("/v1/connections/:connectionID/accept", auth, h.AcceptConnection)
 	engine.POST("/v1/connections/:connectionID/decline", auth, h.DeclineConnection)
@@ -89,6 +91,23 @@ func (h *ChatHandler) RegisterRoutes(engine *gin.Engine) {
 	engine.POST("/v1/chat/conversations/:conversationID/read", auth, h.MarkConversationRead)
 }
 
+
+
+func (h *ChatHandler) FindConnectionRecipients(c *gin.Context) {
+	principal, ok := httpmiddleware.PrincipalFromContext(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), chatRequestTimeout)
+	defer cancel()
+	items, err := h.service.FindConnectionRecipients(ctx, principal.UserID, c.Query("q"))
+	if err != nil {
+		h.fail(c, ctx, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": items})
+}
 
 func (h *ChatHandler) RequestConnection(c *gin.Context) {
 	principal, ok := httpmiddleware.PrincipalFromContext(c)
