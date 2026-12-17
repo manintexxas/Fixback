@@ -15,6 +15,10 @@ type Repository interface {
 	ListMessages(ctx context.Context, userID, conversationID string, before *domainchat.Cursor, limit int) ([]domainchat.Message, *domainchat.Cursor, error)
 	SendMessage(ctx context.Context, userID, conversationID, clientMessageID, body string) (domainchat.Message, error)
 	MarkConversationRead(ctx context.Context, userID, conversationID string, throughSequence int64) error
+	RequestConnection(ctx context.Context, requesterID, recipientID string) (domainchat.Connection, error)
+	AcceptConnection(ctx context.Context, userID, connectionID string) (domainchat.Connection, error)
+	DeclineConnection(ctx context.Context, userID, connectionID string) error
+	DisconnectConnection(ctx context.Context, userID, connectionID string) error
 }
 
 type Service struct {
@@ -115,4 +119,47 @@ func (s *Service) MarkConversationRead(
 		return domainchat.ErrInvalidReadSequence
 	}
 	return s.repository.MarkConversationRead(ctx, userID, conversationID, throughSequence)
+}
+
+func (s *Service) RequestConnection(ctx context.Context, requesterID, recipientID string) (domainchat.Connection, error) {
+	if err := domainchat.ValidateUserID(requesterID); err != nil {
+		return domainchat.Connection{}, err
+	}
+	if err := domainchat.ValidateUserID(recipientID); err != nil {
+		return domainchat.Connection{}, domainchat.ErrInvalidParticipant
+	}
+	if strings.EqualFold(requesterID, recipientID) {
+		return domainchat.Connection{}, domainchat.ErrSelfConversation
+	}
+	return s.repository.RequestConnection(ctx, requesterID, recipientID)
+}
+
+func (s *Service) AcceptConnection(ctx context.Context, userID, connectionID string) (domainchat.Connection, error) {
+	if err := domainchat.ValidateUserID(userID); err != nil {
+		return domainchat.Connection{}, err
+	}
+	if err := domainchat.ValidateConversationID(connectionID); err != nil {
+		return domainchat.Connection{}, domainchat.ErrConnectionNotFound
+	}
+	return s.repository.AcceptConnection(ctx, userID, connectionID)
+}
+
+func (s *Service) DeclineConnection(ctx context.Context, userID, connectionID string) error {
+	if err := domainchat.ValidateUserID(userID); err != nil {
+		return err
+	}
+	if err := domainchat.ValidateConversationID(connectionID); err != nil {
+		return domainchat.ErrConnectionNotFound
+	}
+	return s.repository.DeclineConnection(ctx, userID, connectionID)
+}
+
+func (s *Service) DisconnectConnection(ctx context.Context, userID, connectionID string) error {
+	if err := domainchat.ValidateUserID(userID); err != nil {
+		return err
+	}
+	if err := domainchat.ValidateConversationID(connectionID); err != nil {
+		return domainchat.ErrConnectionNotFound
+	}
+	return s.repository.DisconnectConnection(ctx, userID, connectionID)
 }
