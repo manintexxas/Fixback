@@ -102,6 +102,7 @@ jobs:
       - name: Run Posts API draft tests
         run: |
           go test ./internal/domain/post ./internal/application/post ./internal/transport/http/handler -count=1
+          go test ./internal/infrastructure/persistence/postgres -run "^TestPostRepository" -count=1
 
       - name: Run Go vet
         run: go vet ./...
