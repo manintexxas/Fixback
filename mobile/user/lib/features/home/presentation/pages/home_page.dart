@@ -15,6 +15,8 @@ import 'package:user/core/location/photo_capture_page.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_anchored_dialog.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_icon_action_button.dart';
 import 'package:user/core/media/photo_adjustment_dialog.dart';
+import 'package:user/core/network/api_exception.dart';
+import 'package:user/features/media/data/media_inspection_api.dart';
 import 'package:user/features/home/presentation/data/home_preview_posts.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
 import 'package:user/features/home/presentation/models/home_profile_preview.dart';
@@ -27,10 +29,12 @@ class HomePage extends StatefulWidget {
     super.key,
     this.composerRequest,
     this.postDetailExpanded,
+    this.inspectMedia,
   });
 
   final ValueListenable<int>? composerRequest;
   final ValueNotifier<bool>? postDetailExpanded;
+  final Future<MediaInspectionResult> Function(Uint8List originalBytes)? inspectMedia;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -225,71 +229,140 @@ class _HomePageState extends State<HomePage>
   }
 
   Future<void> _confirmPhotoUpload() async {
-    final photo = _selectedPhoto;
-    if (photo == null || _isPickingPhoto) return;
+    final original = _originalSelectedPhoto;
+    final inspectMedia = widget.inspectMedia;
+    if (original == null || _selectedPhoto == null || _isPickingPhoto) return;
 
-    final confirmed = await showAuthAnchoredDialog<bool>(
+    if (inspectMedia == null) {
+      await _showMediaInspectionFailure('Media inspection is not configured.');
+      return;
+    }
+
+    setState(() => _isPickingPhoto = true);
+    MediaInspectionResult? result;
+    Object? failure;
+    try {
+      result = await inspectMedia(original);
+    } catch (error) {
+      failure = error;
+    } finally {
+      if (mounted) setState(() => _isPickingPhoto = false);
+    }
+
+    if (!mounted) return;
+    if (result != null && result.isProcessable) {
+      await _showMediaInspectionSuccess(result);
+      return;
+    }
+    await _showMediaInspectionFailure(_mediaInspectionMessage(failure));
+  }
+
+  Future<void> _showMediaInspectionSuccess(MediaInspectionResult result) async {
+    await showAuthAnchoredDialog<void>(
       context: context,
       cardAnchorKey: _selectedPhotoPreviewKey,
       builder: (dialogContext) {
         final colors = FixbackColors.of(dialogContext);
         final theme = Theme.of(dialogContext);
+        final footprintMessage = result.footprintIndicatorCount == 0
+            ? 'No known editing-software declaration was found.'
+            : '${result.footprintIndicatorCount} editing-footprint indicator(s) recorded.';
 
         return AuthAnchoredDialog(
-          icon: Icons.cloud_upload_outlined,
+          icon: Icons.verified_outlined,
           foregroundColor: colors.info,
           iconBackground: colors.infoContainer,
-          title: 'Confirm Photo Upload',
+          title: 'Photo Can Be Processed',
           description:
-              'Your adjusted photo is ready for FIXBACK media validation. '
-              'The media-upload pipeline is not connected yet, so confirming '
-              'will not send the image or publish a post.',
+              'SecureImage successfully decoded, sanitized, and verified the original image. '
+              'This is a test inspection only. No file was saved and no post was created.',
           headerAction: AuthIconActionButton(
             icon: Icons.close_rounded,
-            tooltip: 'Close upload confirmation',
-            semanticLabel: 'Close upload confirmation',
-            onPressed: () => Navigator.of(dialogContext).pop(false),
+            tooltip: 'Close inspection result',
+            semanticLabel: 'Close inspection result',
+            onPressed: () => Navigator.of(dialogContext).pop(),
           ),
-          extra: ClipRRect(
-            borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
-            child: SizedBox(
-              height: 124,
-              width: double.infinity,
-              child: Image.memory(
-                photo,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => ColoredBox(
-                  color: colors.surfaceContainer,
-                  child: Icon(
-                    Icons.broken_image_outlined,
+          extra: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(FixbackSizes.space3),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainer,
+              borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+              border: Border.all(color: colors.borderSubtle),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Original: ${result.originalFormat.toUpperCase()} · ${_formatMediaBytes(result.originalSizeBytes)}',
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: FixbackSizes.space2),
+                Text(
+                  'Sanitized: ${result.sanitizedFormat.toUpperCase()} · ${_formatMediaBytes(result.sanitizedSizeBytes)}',
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: FixbackSizes.space2),
+                Text(
+                  'Output: ${result.sanitizedWidth} × ${result.sanitizedHeight}',
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: FixbackSizes.space2),
+                Text(
+                  footprintMessage,
+                  style: theme.textTheme.bodySmall?.copyWith(
                     color: colors.textSecondary,
-                    size: 36,
                   ),
                 ),
-              ),
+              ],
             ),
+          ),
+          actions: SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              key: const ValueKey('home-photo-inspection-success-done'),
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('DONE'),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showMediaInspectionFailure(String message) async {
+    final removePhoto = await showAuthAnchoredDialog<bool>(
+      context: context,
+      cardAnchorKey: _selectedPhotoPreviewKey,
+      builder: (dialogContext) {
+        final colors = FixbackColors.of(dialogContext);
+        return AuthAnchoredDialog(
+          icon: Icons.broken_image_outlined,
+          foregroundColor: colors.info,
+          iconBackground: colors.infoContainer,
+          title: 'Photo Cannot Be Processed',
+          description: message,
+          headerAction: AuthIconActionButton(
+            icon: Icons.close_rounded,
+            tooltip: 'Close inspection result',
+            semanticLabel: 'Close inspection result',
+            onPressed: () => Navigator.of(dialogContext).pop(false),
           ),
           actions: Row(
             children: [
               Expanded(
                 child: OutlinedButton(
-                  key: const ValueKey('home-photo-upload-cancel'),
+                  key: const ValueKey('home-photo-inspection-failure-close'),
                   onPressed: () => Navigator.of(dialogContext).pop(false),
-                  child: const Text('CANCEL'),
+                  child: const Text('CLOSE'),
                 ),
               ),
               const SizedBox(width: FixbackSizes.space2),
               Expanded(
                 child: FilledButton(
-                  key: const ValueKey('home-photo-upload-confirm'),
+                  key: const ValueKey('home-photo-inspection-remove'),
                   onPressed: () => Navigator.of(dialogContext).pop(true),
-                  child: Text(
-                    'CONFIRM',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: theme.colorScheme.onPrimary,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
+                  child: const Text('REMOVE PHOTO'),
                 ),
               ),
             ],
@@ -298,17 +371,44 @@ class _HomePageState extends State<HomePage>
       },
     );
 
-    if (!mounted || confirmed != true) return;
+    if (!mounted || removePhoto != true) return;
+    setState(() {
+      _originalSelectedPhoto = null;
+      _selectedPhoto = null;
+      _selectedCaptureEvidence = null;
+    });
+  }
 
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Post draft and media upload are not connected yet. Your photo remains on this device.',
-          ),
-        ),
-      );
+  String _mediaInspectionMessage(Object? error) {
+    if (error is ApiException) {
+      return switch (error.code) {
+        'unsupported_image_format' =>
+          'This file format is not supported. Choose a JPEG, PNG, or WebP image.',
+        'image_too_large' =>
+          'The selected image exceeds the 32 MiB processing limit.',
+        'image_unprocessable' =>
+          'The image is damaged or its internal structure could not be processed.',
+        'image_required' || 'multipart_image_required' =>
+          'No valid image was received. Select the photo again.',
+        'request_timeout' =>
+          'Image inspection took too long. Please try again.',
+        'network_unavailable' =>
+          'FIXBACK could not reach the media inspection service. Check your connection.',
+        'unauthorized' =>
+          'Your session is no longer valid. Sign in again to inspect this photo.',
+        _ =>
+          'FIXBACK could not process this photo right now. Please try again.',
+      };
+    }
+    return 'FIXBACK could not process this photo right now. Please try again.';
+  }
+
+  String _formatMediaBytes(int bytes) {
+    if (bytes < 1024) return '${bytes} B';
+    if (bytes < 1024 * 1024) {
+      return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    }
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
   }
 
   void _handleComposerAction(PhotoSourceAction action) {
@@ -607,6 +707,7 @@ class _HomePageState extends State<HomePage>
                                   },
                                   onEdit: _editSelectedPhoto,
                                   onUpload: _confirmPhotoUpload,
+                                  isBusy: _isPickingPhoto,
                                 ),
                               ],
                               const SizedBox(height: FixbackSizes.space4),
@@ -739,6 +840,7 @@ class _SelectedPhotoPreview extends StatelessWidget {
     required this.onRemove,
     required this.onEdit,
     required this.onUpload,
+    required this.isBusy,
     super.key,
   });
 
@@ -747,6 +849,7 @@ class _SelectedPhotoPreview extends StatelessWidget {
   final VoidCallback onRemove;
   final VoidCallback onEdit;
   final VoidCallback onUpload;
+  final bool isBusy;
 
   @override
   Widget build(BuildContext context) {
@@ -817,9 +920,9 @@ class _SelectedPhotoPreview extends StatelessWidget {
             height: 44,
             child: FilledButton.icon(
               key: const ValueKey('home-photo-upload-button'),
-              onPressed: onUpload,
-              icon: const Icon(Icons.cloud_upload_outlined),
-              label: const Text('UPLOAD'),
+              onPressed: isBusy ? null : onUpload,
+              icon: const Icon(Icons.fact_check_outlined),
+              label: const Text('CHECK IMAGE'),
             ),
           ),
         ],
