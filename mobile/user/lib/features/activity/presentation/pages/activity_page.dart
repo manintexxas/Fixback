@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/app/shell/widgets/app_menu_header.dart';
 import 'package:user/app/shell/widgets/app_user_avatar.dart';
+import 'package:user/features/activity/data/notification_models.dart';
 
 enum ActivityFilter { all, actions, posts }
 
@@ -15,6 +18,13 @@ enum ActivityKind {
   postUploaded,
   postUploadFailed,
   mention,
+  usernameChanged,
+  usernameChangeAvailable,
+  passwordChanged,
+  profileUpdated,
+  profilePhotoUpdated,
+  profileLocationUpdated,
+  expRewarded,
 }
 
 extension ActivityKindPresentation on ActivityKind {
@@ -22,7 +32,18 @@ extension ActivityKindPresentation on ActivityKind {
       this == ActivityKind.postUploaded ||
       this == ActivityKind.postUploadFailed;
 
-  bool get isSystemEvent => isPostUpdate;
+  bool get isSystemEvent => switch (this) {
+    ActivityKind.postUploaded ||
+    ActivityKind.postUploadFailed ||
+    ActivityKind.usernameChanged ||
+    ActivityKind.usernameChangeAvailable ||
+    ActivityKind.passwordChanged ||
+    ActivityKind.profileUpdated ||
+    ActivityKind.profilePhotoUpdated ||
+    ActivityKind.profileLocationUpdated ||
+    ActivityKind.expRewarded => true,
+    _ => false,
+  };
 
   String get actionText {
     switch (this) {
@@ -42,6 +63,20 @@ extension ActivityKindPresentation on ActivityKind {
         return "Your post couldn't be uploaded.";
       case ActivityKind.mention:
         return ' mentioned you in a comment.';
+      case ActivityKind.usernameChanged:
+        return 'Your username was changed successfully.';
+      case ActivityKind.usernameChangeAvailable:
+        return 'Your username is available to change again.';
+      case ActivityKind.passwordChanged:
+        return 'Your password was changed successfully.';
+      case ActivityKind.profileUpdated:
+        return 'Your profile was updated successfully.';
+      case ActivityKind.profilePhotoUpdated:
+        return 'Your profile photo was updated successfully.';
+      case ActivityKind.profileLocationUpdated:
+        return 'Your profile location was updated successfully.';
+      case ActivityKind.expRewarded:
+        return 'You received an EXP reward.';
     }
   }
 
@@ -51,6 +86,19 @@ extension ActivityKindPresentation on ActivityKind {
         return Icons.check_circle_outline_rounded;
       case ActivityKind.postUploadFailed:
         return Icons.error_outline_rounded;
+      case ActivityKind.usernameChanged:
+        return Icons.manage_accounts_outlined;
+      case ActivityKind.usernameChangeAvailable:
+        return Icons.schedule_rounded;
+      case ActivityKind.passwordChanged:
+        return Icons.lock_outline_rounded;
+      case ActivityKind.profileUpdated:
+      case ActivityKind.profilePhotoUpdated:
+        return Icons.account_circle_outlined;
+      case ActivityKind.profileLocationUpdated:
+        return Icons.location_on_outlined;
+      case ActivityKind.expRewarded:
+        return Icons.stars_rounded;
       default:
         return Icons.notifications_none_rounded;
     }
@@ -79,6 +127,89 @@ class ActivityNotification {
   final bool isUnread;
 
   bool get isPostUpdate => kind.isPostUpdate;
+
+  factory ActivityNotification.fromRecord(UserNotification record) {
+    final kind = switch (record.eventType) {
+      'CONNECTION_ACCEPTED' => ActivityKind.connectionAccepted,
+      'CONNECTION_REQUESTED' => ActivityKind.connectionRequest,
+      'POST_LIKED' => ActivityKind.postLike,
+      'POST_COMMENTED' => ActivityKind.postComment,
+      'POST_SHARED' => ActivityKind.postShare,
+      'MENTIONED' => ActivityKind.mention,
+      'POST_PUBLISHED' => ActivityKind.postUploaded,
+      'POST_UPLOAD_FAILED' => ActivityKind.postUploadFailed,
+      'USERNAME_CHANGED' => ActivityKind.usernameChanged,
+      'USERNAME_CHANGE_AVAILABLE' => ActivityKind.usernameChangeAvailable,
+      'PASSWORD_CHANGED' => ActivityKind.passwordChanged,
+      'PROFILE_UPDATED' => ActivityKind.profileUpdated,
+      'PROFILE_PHOTO_UPDATED' => ActivityKind.profilePhotoUpdated,
+      'PROFILE_LOCATION_UPDATED' => ActivityKind.profileLocationUpdated,
+      'EXP_REWARDED' => ActivityKind.expRewarded,
+      _ => ActivityKind.profileUpdated,
+    };
+    final username = record.actorUsername ?? '';
+    final initials = username.isEmpty
+        ? ''
+        : String.fromCharCode(username.runes.first).toUpperCase();
+    final now = DateTime.now();
+    final created = record.createdAt.toLocal();
+    final yesterdayDate = now.subtract(const Duration(days: 1));
+    final today = created.year == now.year &&
+        created.month == now.month &&
+        created.day == now.day;
+    final yesterday = created.year == yesterdayDate.year &&
+        created.month == yesterdayDate.month &&
+        created.day == yesterdayDate.day;
+
+    final contextText = switch (record.eventType) {
+      'USERNAME_CHANGED' =>
+        _payloadString(record.payload, 'new_username') == null
+            ? null
+            : 'Username baru: @${_payloadString(record.payload, 'new_username')}',
+      'USERNAME_CHANGE_AVAILABLE' => 'Masa tunggu 14 hari telah selesai.',
+      'PROFILE_LOCATION_UPDATED' =>
+        _payloadString(record.payload, 'location_label'),
+      'EXP_REWARDED' =>
+        '+${_payloadInt(record.payload, 'reward_exp') ?? 0} EXP',
+      'POST_PUBLISHED' =>
+        _payloadString(record.payload, 'post_title'),
+      'POST_UPLOAD_FAILED' =>
+        _payloadString(record.payload, 'reason'),
+      _ => null,
+    };
+
+    return ActivityNotification(
+      id: record.id,
+      kind: kind,
+      username: username,
+      initials: initials,
+      timeLabel: _relativeTime(created),
+      groupLabel: today ? 'Today' : yesterday ? 'Yesterday' : 'Earlier',
+      contextText: contextText,
+      isUnread: record.isUnread,
+    );
+  }
+}
+
+String? _payloadString(Map<String, dynamic> payload, String key) {
+  final value = payload[key];
+  return value is String && value.isNotEmpty ? value : null;
+}
+
+int? _payloadInt(Map<String, dynamic> payload, String key) {
+  final value = payload[key];
+  return value is num ? value.toInt() : null;
+}
+
+String _relativeTime(DateTime createdAt) {
+  final difference = DateTime.now().difference(createdAt);
+  if (difference.isNegative || difference.inSeconds < 60) return 'Just now';
+  if (difference.inMinutes < 60) return '${difference.inMinutes}m ago';
+  if (difference.inHours < 24) return '${difference.inHours}h ago';
+  if (difference.inDays < 7) return '${difference.inDays}d ago';
+  return '${createdAt.day.toString().padLeft(2, '0')}/'
+      '${createdAt.month.toString().padLeft(2, '0')}/'
+      '${createdAt.year}';
 }
 
 typedef ActivityConnectionHandler =
@@ -174,6 +305,11 @@ class ActivityPage extends StatefulWidget {
     this.onAcceptConnection,
     this.onDeclineConnection,
     this.onUnreadChanged,
+    this.isLoading = false,
+    this.loadError = false,
+    this.onRetry,
+    this.onMarkRead,
+    this.onMarkAllRead,
   });
 
   final List<ActivityNotification> notifications;
@@ -181,6 +317,11 @@ class ActivityPage extends StatefulWidget {
   final ValueChanged<bool>? onUnreadChanged;
   final ActivityConnectionHandler? onAcceptConnection;
   final ActivityConnectionHandler? onDeclineConnection;
+  final bool isLoading;
+  final bool loadError;
+  final VoidCallback? onRetry;
+  final Future<void> Function(String notificationID)? onMarkRead;
+  final Future<void> Function()? onMarkAllRead;
 
   @override
   State<ActivityPage> createState() => _ActivityPageState();
@@ -286,9 +427,13 @@ class _ActivityPageState extends State<ActivityPage> {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(FixbackSizes.cardRadius),
-                child: entries.isEmpty
-                    ? const _EmptyActivityState()
-                    : Scrollbar(
+                child: widget.isLoading
+                    ? const Center(child: CircularProgressIndicator())
+                    : widget.loadError
+                        ? _ActivityLoadError(onRetry: widget.onRetry)
+                        : entries.isEmpty
+                            ? const _EmptyActivityState()
+                            : Scrollbar(
                         controller: _notificationScrollController,
                         child: ListView.builder(
                           key: const ValueKey('activity-notification-list'),
@@ -364,6 +509,15 @@ class _ActivityPageState extends State<ActivityPage> {
             ),
           ),
           if (_unreadCount > 0) ...[
+            const Spacer(),
+            if (widget.onMarkAllRead != null)
+              IconButton(
+                key: const ValueKey('activity-mark-all-read'),
+                tooltip: 'Mark all as read',
+                visualDensity: VisualDensity.compact,
+                onPressed: _markAllRead,
+                icon: const Icon(Icons.done_all_rounded),
+              ),
             const SizedBox(width: FixbackSizes.space2),
             Container(
               constraints: const BoxConstraints(
@@ -397,6 +551,12 @@ class _ActivityPageState extends State<ActivityPage> {
         !_readNotificationIds.contains(notification.id)) {
       setState(() => _readNotificationIds.add(notification.id));
       _notifyUnreadChanged();
+      final markRead = widget.onMarkRead;
+      if (markRead != null) {
+        unawaited(markRead(notification.id).catchError((_) {
+          if (mounted) _showFeedback('Unable to mark notification as read.');
+        }));
+      }
     }
 
     if (widget.onNotificationTap != null) {
@@ -405,6 +565,19 @@ class _ActivityPageState extends State<ActivityPage> {
     }
 
     _showFeedback('Activity details are not connected yet.');
+  }
+
+  Future<void> _markAllRead() async {
+    final unreadIDs = widget.notifications
+        .where((item) => item.isUnread)
+        .map((item) => item.id);
+    setState(() => _readNotificationIds.addAll(unreadIDs));
+    _notifyUnreadChanged();
+    try {
+      await widget.onMarkAllRead?.call();
+    } catch (_) {
+      if (mounted) _showFeedback('Unable to mark notifications as read.');
+    }
   }
 
   Future<void> _handleConnectionDecision(
@@ -825,6 +998,45 @@ class _ActivityNotificationRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _ActivityLoadError extends StatelessWidget {
+  const _ActivityLoadError({required this.onRetry});
+
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = FixbackColors.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(FixbackSizes.space5),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.cloud_off_rounded, size: 36, color: colors.textSecondary),
+            const SizedBox(height: FixbackSizes.space2),
+            Text(
+              'Activity is unavailable',
+              style: theme.textTheme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: FixbackSizes.space1),
+            Text(
+              'Check your connection and try again.',
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.textSecondary),
+              textAlign: TextAlign.center,
+            ),
+            if (onRetry != null) ...[
+              const SizedBox(height: FixbackSizes.space3),
+              TextButton(onPressed: onRetry, child: const Text('TRY AGAIN')),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
