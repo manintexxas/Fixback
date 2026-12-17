@@ -59,8 +59,10 @@ All endpoints require the existing user access token.
 - A client message ID is unique per conversation and sender. Retrying the same
   ID and same body returns the original message; reusing the ID with different
   content returns a conflict.
-- Inbox and history use descending cursor pagination with a maximum page size
-  of 50.
+- Inbox uses descending activity-time cursors. Message history uses the
+  monotonic per-conversation sequence cursor, with a maximum page size of 50.
+- Send and mark-read operations lock the conversation row and share the same
+  sequence watermark, preventing a timestamp race from hiding unread messages.
 - Read state is maintained separately for each participant.
 - Recipient search returns only user UUID and current display username. A
   username is never used as a relationship key.

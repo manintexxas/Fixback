@@ -38,7 +38,13 @@ func TestValidateCursor(t *testing.T) {
 	valid := &Cursor{At: time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC), ID: validID}
 	if err := ValidateCursor(valid); err != nil { t.Fatalf("valid cursor rejected: %v", err) }
 	if err := ValidateCursor(&Cursor{ID: validID}); err != ErrInvalidCursor {
-		t.Fatalf("zero timestamp cursor error = %v", err)
+		t.Fatalf("empty cursor error = %v", err)
+	}
+	if err := ValidateCursor(&Cursor{ID: validID, Sequence: 7}); err != nil {
+		t.Fatalf("valid sequence cursor rejected: %v", err)
+	}
+	if err := ValidateCursor(&Cursor{ID: validID, At: time.Now(), Sequence: 7}); err != ErrInvalidCursor {
+		t.Fatalf("mixed cursor error = %v", err)
 	}
 	if err := ValidateCursor(&Cursor{At: time.Now(), ID: "not-a-uuid"}); err != ErrInvalidCursor {
 		t.Fatalf("invalid ID cursor error = %v", err)

@@ -3,7 +3,6 @@ package chat
 import (
 	"context"
 	"testing"
-	"time"
 
 	domainchat "FB/internal/domain/chat"
 )
@@ -86,7 +85,7 @@ func TestListMethodsClampPageSize(t *testing.T) {
 	if repository.listConversationLimit != domainchat.MaximumPageSize {
 		t.Fatalf("conversation limit = %d", repository.listConversationLimit)
 	}
-	cursor := &domainchat.Cursor{At: time.Now().UTC(), ID: testUserTwo}
+	cursor := &domainchat.Cursor{ID: testUserTwo, Sequence: 7}
 	if _, _, err := service.ListMessages(context.Background(), testUserOne, testUserTwo, cursor, 2); err != nil {
 		t.Fatalf("ListMessages() error = %v", err)
 	}

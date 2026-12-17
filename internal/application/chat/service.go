@@ -59,6 +59,9 @@ func (s *Service) ListConversations(ctx context.Context, userID string, before *
 	if err := domainchat.ValidateCursor(before); err != nil {
 		return nil, nil, err
 	}
+	if before != nil && (before.Sequence != 0 || before.At.IsZero()) {
+		return nil, nil, domainchat.ErrInvalidCursor
+	}
 	return s.repository.ListConversations(ctx, userID, before, domainchat.NormalizePageSize(limit))
 }
 
@@ -71,6 +74,9 @@ func (s *Service) ListMessages(ctx context.Context, userID, conversationID strin
 	}
 	if err := domainchat.ValidateCursor(before); err != nil {
 		return nil, nil, err
+	}
+	if before != nil && (before.Sequence <= 0 || !before.At.IsZero()) {
+		return nil, nil, domainchat.ErrInvalidCursor
 	}
 	return s.repository.ListMessages(ctx, userID, conversationID, before, domainchat.NormalizePageSize(limit))
 }

@@ -131,12 +131,15 @@ func ValidateCursor(cursor *Cursor) error {
 	if cursor == nil {
 		return nil
 	}
-	if ValidateConversationID(cursor.ID) != nil || cursor.Sequence < 0 {
+	if ValidateConversationID(cursor.ID) != nil {
 		return ErrInvalidCursor
 	}
-	// Message cursors use the monotonic per-conversation sequence. Inbox
-	// cursors use the activity timestamp plus conversation UUID.
-	if cursor.Sequence > 0 || !cursor.At.IsZero() {
+	// Inbox cursors use the activity timestamp. Message cursors use the
+	// monotonic sequence. The two cursor formats must not be mixed.
+	if cursor.Sequence > 0 && cursor.At.IsZero() {
+		return nil
+	}
+	if cursor.Sequence == 0 && !cursor.At.IsZero() {
 		return nil
 	}
 	return ErrInvalidCursor

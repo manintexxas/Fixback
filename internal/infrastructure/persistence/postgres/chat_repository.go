@@ -100,7 +100,7 @@ func (r *ChatRepository) findConversation(ctx context.Context, userID, conversat
 	row := r.pool.QueryRow(ctx, `
 SELECT c.id::text, other_user.id::text, other_user.username,
        c.created_at, COALESCE(c.last_message_at, c.created_at),
-       latest.sender_id, latest.body, latest.created_at,
+       latest.sender_id, latest.body, latest.sequence, latest.created_at,
        (SELECT COUNT(*)::int
         FROM public.chat_messages AS unread
         WHERE unread.conversation_id = c.id
@@ -119,7 +119,7 @@ JOIN public.users AS other_user
                           THEN c.participant_high_id ELSE c.participant_low_id END
  AND other_user.status = 'ACTIVE' AND other_user.deleted_at IS NULL
 LEFT JOIN LATERAL (
-    SELECT sender_id::text AS sender_id, body, created_at
+    SELECT sender_id::text AS sender_id, body, sequence, created_at
     FROM public.chat_messages
     WHERE conversation_id = c.id
     ORDER BY sequence DESC, id DESC LIMIT 1
@@ -175,7 +175,7 @@ func (r *ChatRepository) ListConversations(ctx context.Context, userID string, b
 const conversationListSQL = `
 SELECT c.id::text, other_user.id::text, other_user.username,
        c.created_at, COALESCE(c.last_message_at, c.created_at),
-       latest.sender_id, latest.body, latest.created_at,
+       latest.sender_id, latest.body, latest.sequence, latest.created_at,
        (SELECT COUNT(*)::int FROM public.chat_messages AS unread
         WHERE unread.conversation_id = c.id
           AND unread.sender_id <> $1::uuid
@@ -193,7 +193,7 @@ JOIN public.users AS other_user
                           THEN c.participant_high_id ELSE c.participant_low_id END
  AND other_user.status = 'ACTIVE' AND other_user.deleted_at IS NULL
 LEFT JOIN LATERAL (
-    SELECT sender_id::text AS sender_id, body, created_at
+    SELECT sender_id::text AS sender_id, body, sequence, created_at
     FROM public.chat_messages WHERE conversation_id = c.id
     ORDER BY sequence DESC, id DESC LIMIT 1
 ) AS latest ON TRUE
@@ -205,7 +205,7 @@ LIMIT $2
 const conversationListBeforeSQL = `
 SELECT c.id::text, other_user.id::text, other_user.username,
        c.created_at, COALESCE(c.last_message_at, c.created_at),
-       latest.sender_id, latest.body, latest.created_at,
+       latest.sender_id, latest.body, latest.sequence, latest.created_at,
        (SELECT COUNT(*)::int FROM public.chat_messages AS unread
         WHERE unread.conversation_id = c.id
           AND unread.sender_id <> $1::uuid
@@ -223,7 +223,7 @@ JOIN public.users AS other_user
                           THEN c.participant_high_id ELSE c.participant_low_id END
  AND other_user.status = 'ACTIVE' AND other_user.deleted_at IS NULL
 LEFT JOIN LATERAL (
-    SELECT sender_id::text AS sender_id, body, created_at
+    SELECT sender_id::text AS sender_id, body, sequence, created_at
     FROM public.chat_messages WHERE conversation_id = c.id
     ORDER BY sequence DESC, id DESC LIMIT 1
 ) AS latest ON TRUE
@@ -240,11 +240,12 @@ func scanChatConversation(row interface{ Scan(...any) error }) (domainchat.Conve
 		otherUsername string
 		previewSender pgtype.Text
 		previewBody pgtype.Text
+		previewSequence pgtype.Int8
 		previewCreated pgtype.Timestamptz
 	)
 	if err := row.Scan(
 		&item.ID, &otherID, &otherUsername, &item.CreatedAt, &item.ActivityAt,
-		&previewSender, &previewBody, &previewCreated, &item.UnreadCount,
+		&previewSender, &previewBody, &previewSequence, &previewCreated, &item.UnreadCount,
 	); err != nil {
 		return domainchat.Conversation{}, err
 	}
@@ -253,6 +254,7 @@ func scanChatConversation(row interface{ Scan(...any) error }) (domainchat.Conve
 		item.LastMessage = &domainchat.MessagePreview{
 			SenderID: previewSender.String,
 			Body: previewBody.String,
+			Sequence: previewSequence.Int64,
 			CreatedAt: previewCreated.Time.UTC(),
 		}
 	}
@@ -270,7 +272,7 @@ func (r *ChatRepository) ListMessages(ctx context.Context, userID, conversationI
 	if before == nil {
 		rows, err = r.pool.Query(ctx, messageListSQL, conversationID, userID, limit+1)
 	} else {
-		rows, err = r.pool.Query(ctx, messageListBeforeSQL, conversationID, userID, before.At, before.ID, limit+1)
+		rows, err = r.pool.Query(ctx, messageListBeforeSQL, conversationID, userID, before.Sequence, limit+1)
 	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("query chat messages: %w", err)
@@ -279,7 +281,7 @@ func (r *ChatRepository) ListMessages(ctx context.Context, userID, conversationI
 	items := make([]domainchat.Message, 0, limit+1)
 	for rows.Next() {
 		var item domainchat.Message
-		if err := rows.Scan(&item.ID, &item.ConversationID, &item.SenderID, &item.Body, &item.CreatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.ConversationID, &item.SenderID, &item.Body, &item.Sequence, &item.CreatedAt); err != nil {
 			return nil, nil, fmt.Errorf("scan chat message: %w", err)
 		}
 		item.CreatedAt = item.CreatedAt.UTC()
@@ -310,13 +312,13 @@ SELECT EXISTS (
 	if len(items) > limit {
 		items = items[:limit]
 		last := items[len(items)-1]
-		next = &domainchat.Cursor{At: last.CreatedAt, ID: last.ID}
+		next = &domainchat.Cursor{ID: last.ID, Sequence: last.Sequence}
 	}
 	return items, next, nil
 }
 
 const messageListSQL = `
-SELECT m.id::text, m.conversation_id::text, m.sender_id::text, m.body, m.created_at
+SELECT m.id::text, m.conversation_id::text, m.sender_id::text, m.body, m.sequence, m.created_at
 FROM public.chat_messages AS m
 JOIN public.chat_conversations AS c ON c.id = m.conversation_id
 JOIN public.users AS u ON u.id = $2::uuid AND u.status = 'ACTIVE' AND u.deleted_at IS NULL
@@ -327,15 +329,15 @@ LIMIT $3
 `
 
 const messageListBeforeSQL = `
-SELECT m.id::text, m.conversation_id::text, m.sender_id::text, m.body, m.created_at
+SELECT m.id::text, m.conversation_id::text, m.sender_id::text, m.body, m.sequence, m.created_at
 FROM public.chat_messages AS m
 JOIN public.chat_conversations AS c ON c.id = m.conversation_id
 JOIN public.users AS u ON u.id = $2::uuid AND u.status = 'ACTIVE' AND u.deleted_at IS NULL
 WHERE m.conversation_id = $1::uuid
   AND ($2::uuid = c.participant_low_id OR $2::uuid = c.participant_high_id)
-  AND (m.created_at, m.id) < ($3::timestamptz, $4::uuid)
+  AND m.sequence < $3::bigint
 ORDER BY m.sequence DESC, m.id DESC
-LIMIT $5
+LIMIT $4
 `
 
 func (r *ChatRepository) SendMessage(ctx context.Context, userID, conversationID, clientMessageID, body string) (domainchat.Message, error) {
@@ -375,13 +377,13 @@ FOR UPDATE OF c
 
 	var item domainchat.Message
 	err = tx.QueryRow(ctx, `
-SELECT id::text, conversation_id::text, sender_id::text, body, created_at
+SELECT id::text, conversation_id::text, sender_id::text, body, sequence, created_at
 FROM public.chat_messages
 WHERE conversation_id = $1::uuid
   AND sender_id = $2::uuid
   AND client_message_id = $3
 `, conversationID, userID, clientMessageID).Scan(
-		&item.ID, &item.ConversationID, &item.SenderID, &item.Body, &item.CreatedAt,
+		&item.ID, &item.ConversationID, &item.SenderID, &item.Body, &item.Sequence, &item.CreatedAt,
 	)
 	if err == nil {
 		if item.Body != body {
@@ -414,7 +416,7 @@ INSERT INTO public.chat_messages (
     conversation_id, sender_id, sequence, client_message_id, body
 )
 VALUES ($1::uuid, $2::uuid, $3, $4, $5)
-RETURNING id::text, conversation_id::text, sender_id::text, body, created_at
+RETURNING id::text, conversation_id::text, sender_id::text, body, sequence, created_at
 `, conversationID, userID, sequence, clientMessageID, body).Scan(
 		&item.ID, &item.ConversationID, &item.SenderID, &item.Body, &item.CreatedAt,
 	)

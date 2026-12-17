@@ -202,7 +202,7 @@ class ChatController extends ChangeNotifier {
       for (final item in incoming) item.id: item,
     };
     final result = merged.values.toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      ..sort((a, b) => b.sequence.compareTo(a.sequence));
     return result;
   }
 

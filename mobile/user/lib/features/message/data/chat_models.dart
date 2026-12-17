@@ -20,26 +20,32 @@ class ChatMessagePreview {
   const ChatMessagePreview({
     required this.senderId,
     required this.body,
+    required this.sequence,
     required this.createdAt,
   });
 
   final String senderId;
   final String body;
+  final int sequence;
   final DateTime createdAt;
 
   factory ChatMessagePreview.fromJson(Map<String, dynamic> json) {
     final senderId = json['sender_id'];
     final body = json['body'];
+    final rawSequence = json['sequence'];
+    final sequence = rawSequence is num ? rawSequence.toInt() : null;
     final rawCreatedAt = json['created_at'];
     final createdAt = rawCreatedAt is String
         ? DateTime.tryParse(rawCreatedAt)
         : null;
-    if (senderId is! String || body is! String || createdAt == null) {
+    if (senderId is! String || body is! String || sequence == null ||
+        sequence <= 0 || createdAt == null) {
       throw const ApiException(code: 'invalid_server_response');
     }
     return ChatMessagePreview(
       senderId: senderId,
       body: body,
+      sequence: sequence,
       createdAt: createdAt.toUtc(),
     );
   }
@@ -113,6 +119,7 @@ class ChatMessage {
     required this.conversationId,
     required this.senderId,
     required this.body,
+    required this.sequence,
     required this.createdAt,
   });
 
@@ -120,6 +127,7 @@ class ChatMessage {
   final String conversationId;
   final String senderId;
   final String body;
+  final int sequence;
   final DateTime createdAt;
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
@@ -127,6 +135,8 @@ class ChatMessage {
     final conversationId = json['conversation_id'];
     final senderId = json['sender_id'];
     final body = json['body'];
+    final rawSequence = json['sequence'];
+    final sequence = rawSequence is num ? rawSequence.toInt() : null;
     final rawCreatedAt = json['created_at'];
     final createdAt = rawCreatedAt is String
         ? DateTime.tryParse(rawCreatedAt)
@@ -136,6 +146,8 @@ class ChatMessage {
         conversationId is! String ||
         senderId is! String ||
         body is! String ||
+        sequence == null ||
+        sequence <= 0 ||
         createdAt == null) {
       throw const ApiException(code: 'invalid_server_response');
     }
@@ -145,6 +157,7 @@ class ChatMessage {
       conversationId: conversationId,
       senderId: senderId,
       body: body,
+      sequence: sequence,
       createdAt: createdAt.toUtc(),
     );
   }
