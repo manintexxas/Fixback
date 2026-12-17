@@ -38,6 +38,25 @@ void main() {
     });
   });
 
+  group('PhotoAdjustmentDialog aspect ratios', () {
+    test('center-crops a landscape photo to the feed 16:10 ratio', () async {
+      final source = await _createPng(640, 480);
+
+      final adjusted = await PhotoAdjustmentDialog.cropToAspectRatio(
+        source,
+        aspectRatio: 16 / 10,
+      );
+      final codec = await ui.instantiateImageCodec(adjusted);
+      final frame = await codec.getNextFrame();
+
+      expect(frame.image.width, 1024);
+      expect(frame.image.height, 640);
+
+      frame.image.dispose();
+      codec.dispose();
+    });
+  });
+
   group('PhotoAdjustmentDialog gestures', () {
     testWidgets('mouse drag accumulates photo translation', (tester) async {
       tester.view.physicalSize = const Size(900, 700);
