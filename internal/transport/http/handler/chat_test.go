@@ -32,6 +32,7 @@ type chatServiceStub struct {
 }
 
 func (s *chatServiceStub) FindRecipients(context.Context, string, string) ([]domainchat.Recipient, error) { return nil, nil }
+func (s *chatServiceStub) FindConnectionRecipients(context.Context, string, string) ([]domainchat.ConnectionCandidate, error) { return nil, nil }
 func (s *chatServiceStub) CreateOrGetDirectConversation(context.Context, string, string) (domainchat.Conversation, error) { return domainchat.Conversation{}, nil }
 func (s *chatServiceStub) ListConversations(context.Context, string, *domainchat.Cursor, int) ([]domainchat.Conversation, *domainchat.Cursor, error) { return nil, nil, nil }
 func (s *chatServiceStub) ListMessages(context.Context, string, string, *domainchat.Cursor, int) ([]domainchat.Message, *domainchat.Cursor, error) { return nil, nil, nil }
