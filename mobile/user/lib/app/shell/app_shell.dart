@@ -15,6 +15,7 @@ import 'package:user/features/home/presentation/pages/home_page.dart';
 import 'package:user/features/maps/presentation/pages/maps_page.dart';
 import 'package:user/features/message/presentation/pages/message_page.dart';
 import 'package:user/features/message/application/chat_controller.dart';
+import 'package:user/features/message/data/chat_models.dart';
 import 'package:user/features/message/presentation/pages/message_inbox_page.dart';
 import 'package:user/features/message/presentation/pages/conversation_page.dart';
 import 'package:user/features/profile/presentation/models/profile_location_cooldown.dart';
