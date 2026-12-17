@@ -469,7 +469,7 @@ FROM public.users AS u
 WHERE c.id = $1::uuid
   AND (c.participant_low_id = $2::uuid OR c.participant_high_id = $2::uuid)
   AND u.id = $2::uuid AND u.status = 'ACTIVE' AND u.deleted_at IS NULL
-`, conversationID, userID)
+`, conversationID, userID, throughSequence)
 	if err != nil {
 		return fmt.Errorf("mark chat conversation read: %w", err)
 	}
