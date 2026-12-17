@@ -77,6 +77,22 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
     unawaited(_loadInbox());
   }
 
+
+  Future<void> _connectPeople() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      builder: (_) => ChatRecipientSearchSheet(
+        controller: widget.controller,
+        connectionMode: true,
+      ),
+    );
+    if (!mounted) return;
+    unawaited(_loadInbox());
+  }
+
   Future<void> _composeConversation() async {
     final recipient = await showModalBottomSheet<ChatRecipient>(
       context: context,
@@ -123,6 +139,12 @@ class _MessageInboxPageState extends State<MessageInboxPage> {
               children: [
                 Text('Message', style: theme.textTheme.titleLarge),
                 const Spacer(),
+                IconButton(
+                  key: const ValueKey('message-connect-action'),
+                  tooltip: 'Tambah koneksi',
+                  onPressed: _connectPeople,
+                  icon: const Icon(Icons.person_add_alt_1_rounded),
+                ),
                 IconButton(
                   key: const ValueKey('message-compose-action'),
                   tooltip: 'Buat pesan',
