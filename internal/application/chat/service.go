@@ -14,7 +14,7 @@ type Repository interface {
 	ListConversations(ctx context.Context, userID string, before *domainchat.Cursor, limit int) ([]domainchat.Conversation, *domainchat.Cursor, error)
 	ListMessages(ctx context.Context, userID, conversationID string, before *domainchat.Cursor, limit int) ([]domainchat.Message, *domainchat.Cursor, error)
 	SendMessage(ctx context.Context, userID, conversationID, clientMessageID, body string) (domainchat.Message, error)
-	MarkConversationRead(ctx context.Context, userID, conversationID string) error
+	MarkConversationRead(ctx context.Context, userID, conversationID string, throughSequence int64) error
 }
 
 type Service struct {
