@@ -150,9 +150,16 @@ VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)
 }
 
 func sameAnalyzedPost(existing domainpost.Post, existingMediaHash string, input domainpost.AnalyzedDraftInput) bool {
-	return samePostBody(existing.Body, input.Body) &&
+	return samePostBodyForAnalyzed(existing.Body, input.Body) &&
 		existingMediaHash != "" &&
 		existingMediaHash == input.Media.SHA256
+}
+
+func samePostBodyForAnalyzed(existing, requested *string) bool {
+	if existing == nil || requested == nil {
+		return existing == nil && requested == nil
+	}
+	return *existing == *requested
 }
 
 type analyzedPostScanner interface {
