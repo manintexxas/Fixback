@@ -7,6 +7,7 @@ import (
 	"time"
 
 	domainprofile "FB/internal/domain/profile"
+	domainNotification "FB/internal/domain/notification"
 	"FB/internal/domain/identity"
 
 	"github.com/jackc/pgx/v5"
@@ -245,6 +246,13 @@ RETURNING
 	}
 
 	nextAvailableAt := updatedAt.Add(domainprofile.ProfileLocationCooldownDuration)
+	if err := recordSystemNotification(
+		ctx, tx, userID, domainNotification.EventProfileLocationUpdated,
+		"profile-location-updated:"+updatedAt.UTC().Format(time.RFC3339Nano),
+		"PROFILE", userID, map[string]string{"location_label": updatedLocation}, "",
+	); err != nil {
+		return domainprofile.ProfileLocationUpdate{}, err
+	}
 	result := domainprofile.ProfileLocationUpdate{
 		LocationLabel: updatedLocation,
 		LocationCooldown: domainprofile.ProfileLocationCooldown{
@@ -275,26 +283,46 @@ func (r *ProfileRepository) ChangeProfilePhoto(
 		return domainprofile.ProfilePhotoCooldown{}, errors.New("profile repository database pool is nil")
 	}
 
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return domainprofile.ProfilePhotoCooldown{}, fmt.Errorf("begin profile photo cooldown update: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
 	const updateQuery = `
 UPDATE public.users
-SET profile_photo_changed_at = CURRENT_TIMESTAMP,
-    updated_at = CURRENT_TIMESTAMP
+SET profile_photo_changed_at = clock_timestamp(),
+    updated_at = clock_timestamp()
 WHERE id = $1::uuid
   AND deleted_at IS NULL
   AND status = 'ACTIVE'
   AND (
       profile_photo_changed_at IS NULL
-      OR profile_photo_changed_at <= CURRENT_TIMESTAMP - INTERVAL '336 hours'
+      OR profile_photo_changed_at <= clock_timestamp() - INTERVAL '336 hours'
   )
 RETURNING
-    CURRENT_TIMESTAMP,
+    clock_timestamp(),
     profile_photo_changed_at,
     profile_photo_changed_at + INTERVAL '336 hours',
     FALSE
 `
 
-	state, err := scanProfilePhotoCooldown(r.pool.QueryRow(ctx, updateQuery, userID))
+	state, err := scanProfilePhotoCooldown(tx.QueryRow(ctx, updateQuery, userID))
 	if err == nil {
+		changedAt := state.LastChangedAt
+		if changedAt == nil {
+			return domainprofile.ProfilePhotoCooldown{}, errors.New("profile photo update timestamp is missing")
+		}
+		if err := recordSystemNotification(
+			ctx, tx, userID, domainNotification.EventProfilePhotoUpdated,
+			"profile-photo-updated:"+changedAt.UTC().Format(time.RFC3339Nano),
+			"PROFILE", userID, map[string]any{}, "",
+		); err != nil {
+			return domainprofile.ProfilePhotoCooldown{}, err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return domainprofile.ProfilePhotoCooldown{}, fmt.Errorf("commit profile photo update: %w", err)
+		}
 		return state, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
@@ -303,12 +331,12 @@ RETURNING
 
 	const readQuery = `
 SELECT
-    CURRENT_TIMESTAMP,
+    clock_timestamp(),
     u.profile_photo_changed_at,
     u.profile_photo_changed_at + INTERVAL '336 hours',
     (
         u.profile_photo_changed_at IS NULL
-        OR u.profile_photo_changed_at <= CURRENT_TIMESTAMP - INTERVAL '336 hours'
+        OR u.profile_photo_changed_at <= clock_timestamp() - INTERVAL '336 hours'
     )
 FROM public.users AS u
 WHERE u.id = $1::uuid
@@ -316,7 +344,7 @@ WHERE u.id = $1::uuid
   AND u.status = 'ACTIVE'
 `
 
-	state, err = scanProfilePhotoCooldown(r.pool.QueryRow(ctx, readQuery, userID))
+	state, err = scanProfilePhotoCooldown(tx.QueryRow(ctx, readQuery, userID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domainprofile.ProfilePhotoCooldown{}, identity.ErrUserNotFound
 	}

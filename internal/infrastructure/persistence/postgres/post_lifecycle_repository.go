@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	domainNotification "FB/internal/domain/notification"
 	domainpost "FB/internal/domain/post"
 
 	"github.com/jackc/pgx/v5"
@@ -298,6 +299,20 @@ RETURNING status, report_status, created_at, updated_at, published_at
 		}
 		return domainpost.Post{}, fmt.Errorf("publish post: %w", err)
 	}
+	if err := recordSystemNotification(
+		ctx,
+		tx,
+		authorID,
+		domainNotification.EventPostPublished,
+		"post-published:"+post.ID,
+		"POST",
+		post.ID,
+		map[string]string{"post_title": post.TitleDisplay},
+		"",
+	); err != nil {
+		return domainpost.Post{}, err
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" &&

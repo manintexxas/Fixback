@@ -7,6 +7,7 @@ import (
 	"time"
 
 	appauth "FB/internal/application/auth"
+	domainNotification "FB/internal/domain/notification"
 	domainrecovery "FB/internal/domain/accountrecovery"
 	"FB/internal/domain/identity"
 
@@ -154,7 +155,8 @@ VALUES ($1::uuid, clock_timestamp() + INTERVAL '30 seconds')
 		)
 	}
 
-	_, err = tx.Exec(ctx, `
+	var updatedAt time.Time
+	err = tx.QueryRow(ctx, `
 UPDATE public.users
 SET
 	username = COALESCE($2::text, username),
@@ -167,9 +169,31 @@ SET
 WHERE id = $1::uuid
   AND status = 'ACTIVE'
   AND deleted_at IS NULL
-`, userID, newUsername, newPasswordHash)
+RETURNING updated_at
+`, userID, newUsername, newPasswordHash).Scan(&updatedAt)
 	if err != nil {
 		return mapAccountSettingsPostgresError(err)
+	}
+
+	if newUsername != nil {
+		if err := recordSystemNotification(
+			ctx, tx, userID, domainNotification.EventUsernameChanged,
+			"username-changed:"+updatedAt.UTC().Format(time.RFC3339Nano),
+			"ACCOUNT", userID,
+			map[string]string{"old_username": currentUsername, "new_username": *newUsername},
+			"",
+		); err != nil {
+			return err
+		}
+	}
+	if newPasswordHash != nil {
+		if err := recordSystemNotification(
+			ctx, tx, userID, domainNotification.EventPasswordChanged,
+			"password-changed:"+updatedAt.UTC().Format(time.RFC3339Nano),
+			"ACCOUNT", userID, map[string]string{}, "",
+		); err != nil {
+			return err
+		}
 	}
 
 	if newPasswordHash != nil {
