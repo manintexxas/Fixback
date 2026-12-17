@@ -29,6 +29,8 @@ class AppShell extends StatefulWidget {
     required this.loadCurrentAccount,
     required this.loadExperienceSnapshot,
     this.updateProfileLocation,
+    this.changeUsername,
+    this.changePassword,
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
     this.changeProfilePhoto,
@@ -40,6 +42,9 @@ class AppShell extends StatefulWidget {
   final Future<ExperienceSnapshot> Function() loadExperienceSnapshot;
   final Future<ProfileLocationUpdateResult> Function(String locationLabel)?
       updateProfileLocation;
+  final Future<void> Function(String username)? changeUsername;
+  final Future<void> Function(String currentPassword, String newPassword)?
+      changePassword;
   final ThemeMode themeMode;
   final Future<void> Function(ThemeMode mode)? onThemeModeChanged;
   final Future<ProfilePhotoChangeResult> Function()? changeProfilePhoto;
@@ -124,6 +129,20 @@ class _AppShellState extends State<AppShell> {
       }
     }
     return result;
+  }
+
+  Future<void> _changeProfileUsername(String username) async {
+    final update = widget.changeUsername;
+    if (update == null) {
+      throw StateError('Account username updates are not configured.');
+    }
+    await update(username);
+    final account = await widget.loadCurrentAccount();
+    if (!mounted) return;
+    setState(() {
+      _currentAccount = account;
+      _isLoadingCurrentAccount = false;
+    });
   }
 
   Future<void> _loadExperienceSnapshot() async {
@@ -293,6 +312,10 @@ class _AppShellState extends State<AppShell> {
           onSetLocation: widget.updateProfileLocation == null
               ? null
               : _updateProfileLocation,
+          onChangeUsername: widget.changeUsername == null
+              ? null
+              : _changeProfileUsername,
+          onChangePassword: widget.changePassword,
         ),
       ),
     );
