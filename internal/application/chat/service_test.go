@@ -28,6 +28,10 @@ func (r *repositoryStub) FindRecipients(_ context.Context, _ string, query strin
 	r.recipientQuery = query
 	return nil, nil
 }
+
+func (r *repositoryStub) FindConnectionRecipients(_ context.Context, _ string, _ string, _ int) ([]domainchat.ConnectionCandidate, error) {
+	return []domainchat.ConnectionCandidate{{UserID: testUserTwo, Username: "nadia"}}, nil
+}
 func (r *repositoryStub) CreateOrGetDirectConversation(_ context.Context, userID, participantID string) (domainchat.Conversation, error) {
 	r.createdBy, r.createdParticipant = userID, participantID
 	return domainchat.Conversation{}, nil
