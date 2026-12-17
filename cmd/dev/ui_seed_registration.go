@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -330,12 +331,10 @@ func newUISeedUUID() (string, error) {
 	}
 	value[6] = (value[6] & 0x0f) | 0x40
 	value[8] = (value[8] & 0x3f) | 0x80
-	return fmt.Sprintf(
-		"%08x-%04x-%04x-%04x-%012x",
-		value[0:4],
-		value[4:6],
-		value[6:8],
-		value[8:10],
-		value[10:16],
-	), nil
+	compact := hex.EncodeToString(value[:])
+	return compact[0:8] + "-" +
+		compact[8:12] + "-" +
+		compact[12:16] + "-" +
+		compact[16:20] + "-" +
+		compact[20:32], nil
 }
