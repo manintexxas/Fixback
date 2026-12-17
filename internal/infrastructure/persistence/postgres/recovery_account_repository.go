@@ -150,7 +150,8 @@ FOR UPDATE
 		}
 	}
 
-	_, err = tx.Exec(ctx, `
+	var updatedAt time.Time
+	err = tx.QueryRow(ctx, `
 UPDATE public.users
 SET
 	username = COALESCE($2, username),
@@ -163,9 +164,31 @@ SET
 WHERE id = $1::uuid
   AND status = 'ACTIVE'
   AND deleted_at IS NULL
-`, auth.UserID, command.NewUsername, command.NewPasswordHash)
+RETURNING updated_at
+`, auth.UserID, command.NewUsername, command.NewPasswordHash).Scan(&updatedAt)
 	if err != nil {
 		return domainrecovery.Account{}, mapRecoveryAccountPostgresError(err)
+	}
+
+	if command.NewUsername != nil {
+		if err := recordSystemNotification(
+			ctx, tx, auth.UserID, domainNotification.EventUsernameChanged,
+			"username-changed:"+updatedAt.UTC().Format(time.RFC3339Nano),
+			"ACCOUNT", auth.UserID,
+			map[string]string{"old_username": account.Username, "new_username": *command.NewUsername},
+			"",
+		); err != nil {
+			return domainrecovery.Account{}, err
+		}
+	}
+	if command.NewPasswordHash != nil {
+		if err := recordSystemNotification(
+			ctx, tx, auth.UserID, domainNotification.EventPasswordChanged,
+			"password-changed:"+updatedAt.UTC().Format(time.RFC3339Nano),
+			"ACCOUNT", auth.UserID, map[string]string{}, "",
+		); err != nil {
+			return domainrecovery.Account{}, err
+		}
 	}
 
 	// Password recovery revokes every active refresh-token family on every
