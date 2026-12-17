@@ -5,14 +5,14 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:user/features/profile/presentation/widgets/profile_photo_crop_dialog.dart';
+import 'package:user/core/media/photo_adjustment_dialog.dart';
 
 void main() {
-  group('ProfilePhotoCropDialog.cropToSquare', () {
+  group('PhotoAdjustmentDialog.cropToSquare', () {
     test('center-crops a landscape photo to a 1:1 PNG', () async {
       final source = await _createPng(640, 320);
 
-      final cropped = await ProfilePhotoCropDialog.cropToSquare(source);
+      final cropped = await PhotoAdjustmentDialog.cropToSquare(source);
       final codec = await ui.instantiateImageCodec(cropped);
       final frame = await codec.getNextFrame();
 
@@ -26,7 +26,7 @@ void main() {
     test('center-crops a portrait photo to a 1:1 PNG', () async {
       final source = await _createPng(320, 640);
 
-      final cropped = await ProfilePhotoCropDialog.cropToSquare(source);
+      final cropped = await PhotoAdjustmentDialog.cropToSquare(source);
       final codec = await ui.instantiateImageCodec(cropped);
       final frame = await codec.getNextFrame();
 
@@ -38,7 +38,7 @@ void main() {
     });
   });
 
-  group('ProfilePhotoCropDialog gestures', () {
+  group('PhotoAdjustmentDialog gestures', () {
     testWidgets('mouse drag accumulates photo translation', (tester) async {
       tester.view.physicalSize = const Size(900, 700);
       tester.view.devicePixelRatio = 1;
@@ -50,14 +50,14 @@ void main() {
         MaterialApp(
           theme: FixbackTheme.light,
           home: Scaffold(
-            body: ProfilePhotoCropDialog(photoBytes: source),
+            body: PhotoAdjustmentDialog(photoBytes: source),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
       final imageFinder = find.byKey(
-        const ValueKey('profile-photo-crop-image'),
+        const ValueKey('photo-adjustment-image'),
       );
       expect(imageFinder, findsOneWidget);
       final before = tester.getRect(imageFinder);
@@ -89,14 +89,14 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: ProfilePhotoCropDialog(photoBytes: source),
+            body: PhotoAdjustmentDialog(photoBytes: source),
           ),
         ),
       );
       await tester.pumpAndSettle();
 
       final imageFinder = find.byKey(
-        const ValueKey('profile-photo-crop-image'),
+        const ValueKey('photo-adjustment-image'),
       );
       expect(imageFinder, findsOneWidget);
       final before = tester.getRect(imageFinder);
