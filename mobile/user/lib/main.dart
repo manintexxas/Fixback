@@ -8,6 +8,7 @@ import 'features/auth/application/auth_controller.dart';
 import 'features/auth/data/auth_repository.dart';
 import 'features/profile/data/profile_photo_api.dart';
 import 'features/profile/data/profile_location_api.dart';
+import 'features/profile/data/account_settings_api.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,6 +28,11 @@ void main() {
     accessTokenProvider: authRepository.currentAccessToken,
   );
 
+  final accountSettingsApi = AccountSettingsApi(
+    apiClient: apiClient,
+    accessTokenProvider: authRepository.currentAccessToken,
+  );
+
   final profileLocationApi = ProfileLocationApi(
     apiClient: apiClient,
     accessTokenProvider: authRepository.currentAccessToken,
@@ -39,6 +45,7 @@ void main() {
       authController: authController,
       profilePhotoApi: profilePhotoApi,
       profileLocationApi: profileLocationApi,
+      accountSettingsApi: accountSettingsApi,
     ),
   );
 }
