@@ -425,22 +425,6 @@ FOR UPDATE OF c
 		return domainchat.Message{}, fmt.Errorf("lock chat conversation: %w", err)
 	}
 
-	var connectionID string
-	err = tx.QueryRow(ctx, `
-SELECT id::text
-FROM public.user_connections
-WHERE participant_low_id = LEAST($1::uuid, $2::uuid)
-  AND participant_high_id = GREATEST($1::uuid, $2::uuid)
-  AND status = 'CONNECTED'
-FOR UPDATE
-`, userID, recipientID).Scan(&connectionID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return domainchat.Message{}, domainchat.ErrNotConnected
-	}
-	if err != nil {
-		return domainchat.Message{}, fmt.Errorf("lock Chat connection: %w", err)
-	}
-
 	var item domainchat.Message
 	err = tx.QueryRow(ctx, `
 SELECT id::text, conversation_id::text, sender_id::text, body, sequence, created_at
@@ -463,6 +447,22 @@ WHERE conversation_id = $1::uuid
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return domainchat.Message{}, fmt.Errorf("check chat send idempotency: %w", err)
+	}
+
+	var connectionID string
+	err = tx.QueryRow(ctx, `
+SELECT id::text
+FROM public.user_connections
+WHERE participant_low_id = LEAST($1::uuid, $2::uuid)
+  AND participant_high_id = GREATEST($1::uuid, $2::uuid)
+  AND status = 'CONNECTED'
+FOR UPDATE
+`, userID, recipientID).Scan(&connectionID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domainchat.Message{}, domainchat.ErrNotConnected
+	}
+	if err != nil {
+		return domainchat.Message{}, fmt.Errorf("lock Chat connection: %w", err)
 	}
 
 	var sequence int64
