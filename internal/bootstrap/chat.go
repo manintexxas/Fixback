@@ -14,8 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// NewChatHandler builds Chat without registering routes on the shared API
-// engine. The entry point will wire it during the final integration stage.
+// NewChatHandler builds the authenticated Chat module. The API entry point
+// registers its routes on the shared Gin engine.
 func NewChatHandler(pool *pgxpool.Pool, authConfig config.AuthConfig, logger *slog.Logger) (*chatHandler.ChatHandler, error) {
 	if pool == nil {
 		return nil, errors.New("database pool is required")
