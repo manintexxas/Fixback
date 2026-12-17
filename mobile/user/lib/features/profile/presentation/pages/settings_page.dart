@@ -370,7 +370,7 @@ class _SettingsPageState extends State<SettingsPage>
                     ? 'This username is unavailable. Choose another one.'
                     : normalized.isEmpty
                         ? 'Must be between 3 - 30 characters.'
-                        : normalized == widget.currentUsername.toLowerCase()
+                        : normalized == currentUsername.toLowerCase()
                             ? 'Choose a username different from your current one.'
                             : AuthValidators.isUsernameLengthValid(normalized)
                                 ? 'Username format looks good.'
