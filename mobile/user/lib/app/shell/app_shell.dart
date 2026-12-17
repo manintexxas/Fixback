@@ -140,12 +140,13 @@ class _AppShellState extends State<AppShell> {
       throw StateError('Account username updates are not configured.');
     }
     await update(username);
-    final account = await widget.loadCurrentAccount();
     if (!mounted) return;
-    setState(() {
-      _currentAccount = account;
-      _isLoadingCurrentAccount = false;
-    });
+    final account = _currentAccount;
+    if (account != null) {
+      setState(() {
+        _currentAccount = account.copyWith(username: username);
+      });
+    }
   }
 
   Future<void> _loadExperienceSnapshot() async {
