@@ -291,6 +291,7 @@ class _SettingsPageState extends State<SettingsPage>
             final valid = AuthValidators.isUsernameLengthValid(normalized) &&
                 normalized != widget.currentUsername.toLowerCase() &&
                 !isSaving &&
+                cooldownHelper == null &&
                 onSave != null;
             final helper = cooldownHelper ?? (validationError
                 ? 'Must be between 3 - 30 characters.'
@@ -331,7 +332,9 @@ class _SettingsPageState extends State<SettingsPage>
                     label: 'Choose Username',
                     placeholder: 'Enter new username',
                     helperText: helper,
-                    helperColor: validationError ||
+                    helperColor: cooldownHelper != null
+                        ? colors.warning
+                        : validationError ||
                             serverError ||
                             (normalized.isNotEmpty &&
                                 (!AuthValidators.isUsernameLengthValid(normalized) ||
@@ -342,7 +345,9 @@ class _SettingsPageState extends State<SettingsPage>
                                 normalized != widget.currentUsername.toLowerCase()
                             ? colors.success
                             : colors.textSecondary,
-                    semanticBorderColor: validationError ||
+                    semanticBorderColor: cooldownHelper != null
+                        ? colors.warning
+                        : validationError ||
                             serverError ||
                             (normalized.isNotEmpty &&
                                 (!AuthValidators.isUsernameLengthValid(normalized) ||
@@ -373,6 +378,7 @@ class _SettingsPageState extends State<SettingsPage>
                       onChanged: (_) => setDialogState(() {
                         validationError = false;
                         serverError = false;
+                        cooldownHelper = null;
                       }),
                       style: FixbackTypography.bodyMediumStyle.copyWith(
                         color: theme.colorScheme.onSurface,
