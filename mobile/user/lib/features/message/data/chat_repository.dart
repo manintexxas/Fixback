@@ -35,6 +35,11 @@ class ChatRepository {
     body: body,
   );
 
-  Future<void> markConversationRead(String conversationId) =>
-      _api.markConversationRead(conversationId);
+  Future<void> markConversationRead(
+    String conversationId, {
+    required int throughSequence,
+  }) => _api.markConversationRead(
+    conversationId,
+    throughSequence: throughSequence,
+  );
 }
