@@ -87,6 +87,34 @@ type AccountSettingsUsernameState struct {
 	CanChange       bool       `json:"can_change"`
 }
 
+func (s *AccountSettingsService) GetUsernameState(
+	ctx context.Context,
+	userID string,
+) (AccountSettingsUsernameState, error) {
+	if err := ctx.Err(); err != nil {
+		return AccountSettingsUsernameState{}, err
+	}
+	user, err := s.accounts.FindActiveSettingsUser(ctx, userID)
+	if err != nil {
+		return AccountSettingsUsernameState{}, s.accountLookupFailure(ctx, err, "auth.account_settings.username_state_lookup_failed")
+	}
+	return accountSettingsUsernameState(user), nil
+}
+
+func accountSettingsUsernameState(user AccountSettingsUser) AccountSettingsUsernameState {
+	state := AccountSettingsUsernameState{
+		Username: user.Username,
+		ServerNow: user.ServerNow,
+		CanChange: true,
+	}
+	if user.UsernameLastChangedAt != nil {
+		availableAt := user.UsernameLastChangedAt.Add(14 * 24 * time.Hour)
+		state.NextAvailableAt = &availableAt
+		state.CanChange = !user.ServerNow.Before(availableAt)
+	}
+	return state
+}
+
 func (s *AccountSettingsService) ChangeUsername(
 	ctx context.Context,
 	userID string,
@@ -129,16 +157,7 @@ func (s *AccountSettingsService) ChangeUsername(
 	if err != nil {
 		return AccountSettingsUsernameState{}, s.accountLookupFailure(ctx, err, "auth.account_settings.username_reload_failed")
 	}
-	state := AccountSettingsUsernameState{
-		Username: updated.Username,
-		ServerNow: updated.ServerNow,
-		CanChange: true,
-	}
-	if updated.UsernameLastChangedAt != nil {
-		availableAt := updated.UsernameLastChangedAt.Add(14 * 24 * time.Hour)
-		state.NextAvailableAt = &availableAt
-		state.CanChange = !updated.ServerNow.Before(availableAt)
-	}
+	state := accountSettingsUsernameState(updated)
 	s.logger.InfoContext(ctx, "auth.account_settings.username_updated",
 		"user_id", user.ID,
 	)
