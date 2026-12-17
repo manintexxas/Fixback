@@ -48,7 +48,7 @@ func (postsVerifierStub) Verify(raw string) (token.Claims, error) {
 		return token.Claims{}, token.ErrInvalidAccessToken
 	}
 	return token.Claims{
-		Subject:        postTestUserID,
+		Subject:         postTestUserID,
 		SessionFamilyID: "posts-test-session",
 	}, nil
 }
