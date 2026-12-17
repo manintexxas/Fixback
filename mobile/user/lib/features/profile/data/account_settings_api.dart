@@ -1,6 +1,55 @@
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 
+class AccountSettingsUsernameState {
+  const AccountSettingsUsernameState({
+    required this.username,
+    required this.serverNow,
+    required this.nextAvailableAt,
+    required this.canChange,
+  });
+
+  final String username;
+  final DateTime serverNow;
+  final DateTime? nextAvailableAt;
+  final bool canChange;
+
+  factory AccountSettingsUsernameState.fromApiResponse(
+    Map<String, dynamic> response,
+  ) {
+    final rawData = response['data'];
+    if (rawData is! Map) {
+      throw const ApiException(code: 'invalid_server_response');
+    }
+    final data = Map<String, dynamic>.from(rawData);
+    final username = data['username'];
+    final rawServerNow = data['server_now'];
+    final rawNextAvailable = data['next_available_at'];
+    final canChange = data['can_change'];
+    final serverNow = rawServerNow is String
+        ? DateTime.tryParse(rawServerNow)
+        : null;
+    final nextAvailableAt = rawNextAvailable is String
+        ? DateTime.tryParse(rawNextAvailable)
+        : null;
+
+    if (username is! String ||
+        username.isEmpty ||
+        serverNow == null ||
+        canChange is! bool ||
+        (!canChange && nextAvailableAt == null)) {
+      throw const ApiException(code: 'invalid_server_response');
+    }
+
+    return AccountSettingsUsernameState(
+      username: username,
+      serverNow: serverNow.toUtc(),
+      nextAvailableAt: nextAvailableAt?.toUtc(),
+      canChange: canChange,
+    );
+  }
+}
+
 /// Authenticated API boundary for username and password changes in Settings.
 class AccountSettingsApi {
   const AccountSettingsApi({
@@ -11,6 +60,15 @@ class AccountSettingsApi {
 
   final ApiClient _apiClient;
   final Future<String?> Function() _accessTokenProvider;
+
+  Future<AccountSettingsUsernameState> loadUsernameState() async {
+    final accessToken = await _requireAccessToken();
+    final response = await _apiClient.getJson(
+      'v1/account/username',
+      bearerToken: accessToken,
+    );
+    return AccountSettingsUsernameState.fromApiResponse(response);
+  }
 
   Future<void> changeUsername(String username) async {
     final accessToken = await _requireAccessToken();
