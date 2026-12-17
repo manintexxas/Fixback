@@ -21,6 +21,7 @@ type repositoryStub struct {
 	messageSender string
 	messageID string
 	messageBody string
+	readSequence int64
 }
 
 func (r *repositoryStub) FindRecipients(_ context.Context, _ string, query string, _ int) ([]domainchat.Recipient, error) {
