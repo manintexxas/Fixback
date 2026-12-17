@@ -89,6 +89,29 @@ class ChatController extends ChangeNotifier {
     return conversation;
   }
 
+  Future<ChatConnection> requestConnection(String recipientID) =>
+      _repository.requestConnection(recipientID);
+
+  Future<ChatConnection> acceptConnection(String connectionID) async {
+    final result = await _repository.acceptConnection(connectionID);
+    try {
+      await loadInbox(refresh: true);
+    } catch (_) {}
+    return result;
+  }
+
+  Future<void> declineConnection(String connectionID) async {
+    await _repository.declineConnection(connectionID);
+    try {
+      await loadInbox(refresh: true);
+    } catch (_) {}
+  }
+
+  Future<void> disconnectConnection(String connectionID) async {
+    await _repository.disconnectConnection(connectionID);
+    await loadInbox(refresh: true);
+  }
+
   Future<void> openConversation(String conversationId) async {
     final generation = ++_conversationGeneration;
     _activeConversationId = conversationId;
@@ -112,6 +135,7 @@ class ChatController extends ChangeNotifier {
           conversationId,
           throughSequence: throughSequence,
         );
+        await loadInbox(refresh: true);
       } catch (_) {
         // Messages remain visible; the next conversation refresh can retry
         // advancing this participant's read watermark.
