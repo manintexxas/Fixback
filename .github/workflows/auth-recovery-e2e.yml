@@ -13,7 +13,6 @@ on:
       - "go.mod"
       - "go.sum"
       - "model-api/**"
-      - "model-api/**"
   pull_request:
     paths:
       - ".github/workflows/auth-recovery-e2e.yml"
@@ -23,6 +22,7 @@ on:
       - "mobile/user/**"
       - "go.mod"
       - "go.sum"
+      - "model-api/**"
   workflow_dispatch:
 
 permissions:
