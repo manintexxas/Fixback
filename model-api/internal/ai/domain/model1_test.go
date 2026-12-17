@@ -48,6 +48,17 @@ func TestModel2InputRejectsEmptyDescription(t *testing.T) {
 	}
 }
 
+func TestModel2InputRejectsOverlongUserPostText(t *testing.T) {
+	input := Model2Input{
+		ImageDescription: "A pothole is visible.",
+		UserPostText: strings.Repeat("x", MaximumUserPostTextRunes+1),
+		OutputLocale: "id-ID",
+	}
+	if err := input.Validate(); err == nil {
+		t.Fatal("expected overlong user post text to fail")
+	}
+}
+
 func TestModel1InputDoesNotSerializeImageBytes(t *testing.T) {
 	payload, err := json.Marshal(Model1Input{ImageBytes: []byte("secret-image-bytes"), MIMEType: "image/jpeg"})
 	if err != nil {

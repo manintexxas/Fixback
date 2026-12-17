@@ -1,49 +1,285 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["decision", "description_consistency", "civic_category", "primary_object", "visual_characteristics", "visual_context", "content", "limitations"],
+  "required": [
+    "decision",
+    "user_post_relevance",
+    "description_consistency",
+    "civic_category",
+    "primary_object",
+    "visual_characteristics",
+    "visual_context",
+    "content",
+    "limitations"
+  ],
   "properties": {
-    "decision": {"type": "string", "enum": ["ACCEPT", "REVIEW", "REJECT"]},
-    "description_consistency": {"type": "string", "enum": ["CONSISTENT", "PARTIALLY_CONSISTENT", "INCONSISTENT", "UNCERTAIN"]},
-    "civic_category": {"type": "string", "enum": ["ROAD_DAMAGE", "ROAD_CONSTRUCTION", "ROAD_REPAIR", "FLOODING", "WASTE_ACCUMULATION", "FALLEN_TREE", "STREETLIGHT_ISSUE", "PUBLIC_FACILITY_DAMAGE", "BUILDING_RENOVATION", "OBSTRUCTION", "ENVIRONMENTAL_ISSUE", "OTHER_CIVIC", "UNKNOWN"]},
+    "decision": {
+      "type": "string",
+      "enum": [
+        "ACCEPT",
+        "REVIEW",
+        "REJECT"
+      ]
+    },
+    "user_post_relevance": {
+      "type": "string",
+      "enum": [
+        "NOT_PROVIDED",
+        "RELEVANT",
+        "IRRELEVANT",
+        "UNCERTAIN"
+      ]
+    },
+    "description_consistency": {
+      "type": "string",
+      "enum": [
+        "CONSISTENT",
+        "PARTIALLY_CONSISTENT",
+        "INCONSISTENT",
+        "UNCERTAIN"
+      ]
+    },
+    "civic_category": {
+      "type": "string",
+      "enum": [
+        "ROAD_DAMAGE",
+        "ROAD_CONSTRUCTION",
+        "ROAD_REPAIR",
+        "FLOODING",
+        "WASTE_ACCUMULATION",
+        "FALLEN_TREE",
+        "STREETLIGHT_ISSUE",
+        "PUBLIC_FACILITY_DAMAGE",
+        "BUILDING_RENOVATION",
+        "OBSTRUCTION",
+        "ENVIRONMENTAL_ISSUE",
+        "OTHER_CIVIC",
+        "UNKNOWN"
+      ]
+    },
     "primary_object": {
-      "type": "object", "additionalProperties": false,
-      "required": ["object_class", "object_type", "event_type", "object_condition", "material"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object_class",
+        "object_type",
+        "event_type",
+        "object_condition",
+        "material"
+      ],
       "properties": {
-        "object_class": {"type": "string", "enum": ["ROAD", "TREE", "BUILDING", "DRAINAGE", "WATER", "STREETLIGHT", "PUBLIC_FACILITY", "WASTE", "OTHER", "UNKNOWN"]},
-        "object_type": {"type": "string"},
-        "event_type": {"type": "string", "enum": ["DAMAGE", "CONSTRUCTION", "REPAIR", "FLOODING", "FALLEN_OBJECT", "RENOVATION", "WASTE_ACCUMULATION", "OBSTRUCTION", "NORMAL_CONDITION", "OTHER", "UNKNOWN"]},
-        "object_condition": {"type": "string", "enum": ["DAMAGED", "FLOODED", "UNDER_CONSTRUCTION", "UNDER_REPAIR", "OBSTRUCTED", "ACCUMULATED", "VISUALLY_INTACT", "UNCLEAR", "UNKNOWN"]},
-        "material": {"type": "string", "enum": ["ASPHALT", "CONCRETE", "METAL", "WOOD", "SOIL", "WATER", "VEGETATION", "MIXED", "OTHER", "UNKNOWN"]}
+        "object_class": {
+          "type": "string",
+          "enum": [
+            "ROAD",
+            "TREE",
+            "BUILDING",
+            "DRAINAGE",
+            "WATER",
+            "STREETLIGHT",
+            "PUBLIC_FACILITY",
+            "WASTE",
+            "OTHER",
+            "UNKNOWN"
+          ]
+        },
+        "object_type": {
+          "type": "string"
+        },
+        "event_type": {
+          "type": "string",
+          "enum": [
+            "DAMAGE",
+            "CONSTRUCTION",
+            "REPAIR",
+            "FLOODING",
+            "FALLEN_OBJECT",
+            "RENOVATION",
+            "WASTE_ACCUMULATION",
+            "OBSTRUCTION",
+            "NORMAL_CONDITION",
+            "OTHER",
+            "UNKNOWN"
+          ]
+        },
+        "object_condition": {
+          "type": "string",
+          "enum": [
+            "DAMAGED",
+            "FLOODED",
+            "UNDER_CONSTRUCTION",
+            "UNDER_REPAIR",
+            "OBSTRUCTED",
+            "ACCUMULATED",
+            "VISUALLY_INTACT",
+            "UNCLEAR",
+            "UNKNOWN"
+          ]
+        },
+        "material": {
+          "type": "string",
+          "enum": [
+            "ASPHALT",
+            "CONCRETE",
+            "METAL",
+            "WOOD",
+            "SOIL",
+            "WATER",
+            "VEGETATION",
+            "MIXED",
+            "OTHER",
+            "UNKNOWN"
+          ]
+        }
       }
     },
     "visual_characteristics": {
-      "type": "object", "additionalProperties": false,
-      "required": ["visual_features", "distinctive_features"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "visual_features",
+        "distinctive_features"
+      ],
       "properties": {
-        "visual_features": {"type": "array", "items": {"type": "string", "enum": ["IRREGULAR_SHAPE", "IRREGULAR_BOUNDARY", "CRACKED_SURFACE", "CRACKED_EDGE", "UNEVEN_SURFACE", "STANDING_WATER", "DEBRIS", "FALLEN_TRUNK", "BLOCKED_PATH", "EXPOSED_REBAR", "SCAFFOLDING", "REPAIR_MATERIAL", "WASTE_PILE", "STRUCTURAL_CRACK", "BROKEN_FIXTURE", "OTHER"]}},
-        "distinctive_features": {"type": "array", "items": {"type": "string"}}
+        "visual_features": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "IRREGULAR_SHAPE",
+              "IRREGULAR_BOUNDARY",
+              "CRACKED_SURFACE",
+              "CRACKED_EDGE",
+              "UNEVEN_SURFACE",
+              "STANDING_WATER",
+              "DEBRIS",
+              "FALLEN_TRUNK",
+              "BLOCKED_PATH",
+              "EXPOSED_REBAR",
+              "SCAFFOLDING",
+              "REPAIR_MATERIAL",
+              "WASTE_PILE",
+              "STRUCTURAL_CRACK",
+              "BROKEN_FIXTURE",
+              "OTHER"
+            ]
+          }
+        },
+        "distinctive_features": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       }
     },
     "visual_context": {
-      "type": "object", "additionalProperties": false,
-      "required": ["visual_reference_objects", "visual_relationships", "scene_context"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "visual_reference_objects",
+        "visual_relationships",
+        "scene_context"
+      ],
       "properties": {
-        "visual_reference_objects": {"type": "array", "items": {"type": "string", "enum": ["ROAD_CURB", "ROAD_MARKING", "SIDEWALK", "DRAIN", "STREETLIGHT", "SIGNPOST", "BUILDING_FACADE", "BRIDGE", "TREE", "OTHER"]}},
-        "visual_relationships": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["subject", "relation", "reference"], "properties": {"subject": {"type": "string"}, "relation": {"type": "string", "enum": ["ADJACENT_TO", "IN_FRONT_OF", "BEHIND", "OVERLAPPING", "IN_BACKGROUND", "LEFT_OF_IN_IMAGE", "RIGHT_OF_IN_IMAGE", "UNKNOWN"]}, "reference": {"type": "string"}}}},
-        "scene_context": {"type": "string", "enum": ["URBAN_ROAD", "RESIDENTIAL_AREA", "PUBLIC_FACILITY", "WATERWAY", "PARK_GREEN_SPACE", "CONSTRUCTION_SITE", "PUBLIC_SPACE", "OTHER", "UNKNOWN"]}
+        "visual_reference_objects": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "ROAD_CURB",
+              "ROAD_MARKING",
+              "SIDEWALK",
+              "DRAIN",
+              "STREETLIGHT",
+              "SIGNPOST",
+              "BUILDING_FACADE",
+              "BRIDGE",
+              "TREE",
+              "OTHER"
+            ]
+          }
+        },
+        "visual_relationships": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "subject",
+              "relation",
+              "reference"
+            ],
+            "properties": {
+              "subject": {
+                "type": "string"
+              },
+              "relation": {
+                "type": "string",
+                "enum": [
+                  "ADJACENT_TO",
+                  "IN_FRONT_OF",
+                  "BEHIND",
+                  "OVERLAPPING",
+                  "IN_BACKGROUND",
+                  "LEFT_OF_IN_IMAGE",
+                  "RIGHT_OF_IN_IMAGE",
+                  "UNKNOWN"
+                ]
+              },
+              "reference": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "scene_context": {
+          "type": "string",
+          "enum": [
+            "URBAN_ROAD",
+            "RESIDENTIAL_AREA",
+            "PUBLIC_FACILITY",
+            "WATERWAY",
+            "PARK_GREEN_SPACE",
+            "CONSTRUCTION_SITE",
+            "PUBLIC_SPACE",
+            "OTHER",
+            "UNKNOWN"
+          ]
+        }
       }
     },
     "content": {
-      "type": "object", "additionalProperties": false,
-      "required": ["title", "description", "titleDisplay", "descDisplay"],
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "description",
+        "titleDisplay",
+        "descDisplay"
+      ],
       "properties": {
-        "title": {"type": "string"},
-        "description": {"type": "string"},
-        "titleDisplay": {"type": "string", "maxLength": 100},
-        "descDisplay": {"type": "string", "maxLength": 500}
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "titleDisplay": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "descDisplay": {
+          "type": "string",
+          "maxLength": 500
+        }
       }
     },
-    "limitations": {"type": "array", "items": {"type": "string"}}
+    "limitations": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
   }
 }

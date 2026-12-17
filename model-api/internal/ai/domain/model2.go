@@ -6,8 +6,11 @@ import (
 )
 
 // Model2Input is text-only. Model 2 never receives image bytes or a URL.
+const MaximumUserPostTextRunes = 4000
+
 type Model2Input struct {
 	ImageDescription string `json:"image_description"`
+	UserPostText     string `json:"user_post_text"`
 	OutputLocale     string `json:"output_locale"`
 }
 
@@ -17,6 +20,9 @@ func (in Model2Input) Validate() error {
 	}
 	if len([]rune(in.ImageDescription)) > 500 {
 		return errors.New("model 1 image_description exceeds 500 characters")
+	}
+	if len([]rune(in.UserPostText)) > MaximumUserPostTextRunes {
+		return errors.New("user_post_text exceeds 4000 characters")
 	}
 	if strings.TrimSpace(in.OutputLocale) == "" {
 		return errors.New("model 2 output_locale is required")
@@ -59,6 +65,7 @@ type ReportContent struct {
 // Model2Result is the fixed structured output contract for MVP.
 type Model2Result struct {
 	Decision               string                `json:"decision"`
+	UserPostRelevance      string                `json:"user_post_relevance"`
 	DescriptionConsistency string                `json:"description_consistency"`
 	CivicCategory          string                `json:"civic_category"`
 	PrimaryObject          PrimaryObject         `json:"primary_object"`

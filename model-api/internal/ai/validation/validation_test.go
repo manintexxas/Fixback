@@ -10,7 +10,7 @@ import (
 
 func validModel2() domain.Model2Result {
 	return domain.Model2Result{
-		Decision: "ACCEPT", DescriptionConsistency: "CONSISTENT", CivicCategory: "ROAD_DAMAGE",
+		Decision: "ACCEPT", UserPostRelevance: "NOT_PROVIDED", DescriptionConsistency: "CONSISTENT", CivicCategory: "ROAD_DAMAGE",
 		PrimaryObject: domain.PrimaryObject{ObjectClass: "ROAD", ObjectType: "POTHOLE", EventType: "DAMAGE", ObjectCondition: "DAMAGED", Material: "ASPHALT"},
 		VisualCharacteristics: domain.VisualCharacteristics{
 			VisualFeatures: []string{"IRREGULAR_BOUNDARY", "CRACKED_EDGE"},
@@ -34,6 +34,22 @@ func validModel2() domain.Model2Result {
 func TestValidateModel2AcceptsCompleteContract(t *testing.T) {
 	if err := ValidateModel2(validModel2()); err != nil {
 		t.Fatalf("expected valid result, got %v", err)
+	}
+}
+
+func TestValidateModel2RejectsAcceptForIrrelevantPostText(t *testing.T) {
+	result := validModel2()
+	result.UserPostRelevance = "IRRELEVANT"
+	if err := ValidateModel2(result); err == nil {
+		t.Fatal("expected ACCEPT with irrelevant post text to be rejected")
+	}
+}
+
+func TestValidateModel2RejectsAcceptWithUnknownCategory(t *testing.T) {
+	result := validModel2()
+	result.CivicCategory = "UNKNOWN"
+	if err := ValidateModel2(result); err == nil {
+		t.Fatal("expected ACCEPT with unknown civic category to be rejected")
 	}
 }
 
@@ -155,7 +171,7 @@ func TestDecodeModel2StrictRejectsTrailingJSON(t *testing.T) {
 }
 
 func TestModel2InputDoesNotContainImagePayload(t *testing.T) {
-	payload, err := json.Marshal(domain.Model2Input{ImageDescription: "Visible pothole", OutputLocale: "id-ID"})
+	payload, err := json.Marshal(domain.Model2Input{ImageDescription: "Visible pothole", UserPostText: "A pothole near the bus stop", OutputLocale: "id-ID"})
 	if err != nil {
 		t.Fatal(err)
 	}

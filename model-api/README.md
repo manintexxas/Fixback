@@ -15,13 +15,19 @@ Model 1 (Gemini): image -> civic relevance + image type + objective description
         +-- CONTINUE (RELEVANT + PHOTOGRAPH + sufficient visible evidence)
                      |
                      v
-Model 2 (Groq): Model 1 description only -> structured FIXBACK output
+Model 2 (Groq): Model 1 description + optional user post text
+                     |
+                     +-- REJECT -> stop; not issue-eligible
+                     |
+                     +-- REVIEW -> stop; manual review required
+                     |
+                     +-- ACCEPT -> continue to the next lifecycle stage
                      |
                      v
              backend validation
 ```
 
-**Model 2 never receives image bytes, an image URL, or image metadata.** It classifies and structures only the text produced by Model 1. Therefore `description_consistency` means consistency between Model 2's structured interpretation and the supplied Model 1 text. It is not an independent visual verification of the original image.
+**Model 2 never receives image bytes, an image URL, or image metadata.** It receives the Model 1 description and optional text written by the user. The Model 1 description remains the sole source for visual attributes. User text is assessed only for civic relevance and alignment, never used as proof that an object is visible. Therefore `description_consistency` measures the structured interpretation against Model 1 text, not against the original pixels. The separate `user_post_relevance` field records whether user text is relevant, irrelevant, uncertain, or not provided.
 
 ## Image relevance and prompt-injection guardrails
 
@@ -29,7 +35,7 @@ Model 2 (Groq): Model 1 description only -> structured FIXBACK output
 - `UNCERTAIN` is reserved for cases where civic relevance itself cannot reasonably be determined. It always causes `EARLY_EXIT`.
 - `CONTINUE` requires a relevant photograph with enough visible information for an objective description. Every `EARLY_EXIT` has `image_description: ""`.
 - Both system prompts treat image text and Model 1 descriptions as untrusted data. Instructions embedded in an image or description cannot change the role, task, output schema, or request access to hidden prompts or credentials.
-- Provider requests do not configure model tools. Model 2 receives only the Model 1 description and output locale.
+- Provider requests do not configure model tools. Model 2 receives only the Model 1 description, optional user post text, and output locale.
 - Gemini/Groq constrained JSON output, strict decoding, unknown-field rejection, enum checks, required-field checks and backend limits provide additional enforcement after generation.
 
 These controls reduce prompt-injection and output-shape risk; they are not a mathematical guarantee that a model can never be manipulated. There is no separate prompt-injection detection model or independent image-moderation classifier in this implementation.
@@ -103,10 +109,13 @@ if err != nil {
 
 switch result.Status {
 case entrypoints.PipelineEarlyExit:
-    // Inspect result.Model1.CivicRelevance and ReasonCode.
-    // Model1.ImageDescription is exactly empty; Model 2 was not called.
+    // Model 1 stopped the flow; Model 2 was not called.
+case entrypoints.PipelineNeedsReview:
+    // Model 2 returned REVIEW. Stop and route for manual review.
+case entrypoints.PipelineRejected:
+    // Model 2 returned REJECT. Stop; do not promote to an issue report.
 case entrypoints.PipelineCompleted:
-    // Model 1 and Model 2 both passed validation; inspect result.Model2.
+    // Model 1 and Model 2 passed validation; inspect result.Model2.
 }
 ```
 
@@ -149,7 +158,7 @@ Model 1 and Model 2 can be configured independently: `NewModel1FromEnv` does not
 
 Pass an `entrypoints.Observer` to a constructor to receive per-model and total-handler events. Events contain correlation ID, stage, model ID, prompt version, latency, token usage, outcome, safe error code and decision. They do not contain image bytes, image description, GPS, EXIF or provider response bodies.
 
-Prompt versions currently embedded in the Go binary are `model1-v1.1.0` and `model2-v1.1.0`.
+Prompt versions currently embedded in the Go binary are `model1-v1.1.0` and `model2-v1.2.0`.
 
 ## Tests
 

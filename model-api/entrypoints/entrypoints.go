@@ -25,8 +25,10 @@ type Model1Response = providers.Model1Response
 type Model2Response = providers.Model2Response
 
 const (
-	PipelineCompleted = application.PipelineCompleted
-	PipelineEarlyExit = application.PipelineEarlyExit
+	PipelineCompleted   = application.PipelineCompleted
+	PipelineEarlyExit   = application.PipelineEarlyExit
+	PipelineNeedsReview = application.PipelineNeedsReview
+	PipelineRejected    = application.PipelineRejected
 )
 
 // NewModel1 wires only Gemini and exposes Service.DescribeImage.

@@ -179,7 +179,7 @@ func (s *Service) analyze(ctx context.Context, correlationID string, input domai
 	})
 	duration := time.Since(started)
 	if err == nil {
-		err = validation.ValidateModel2(response.Result)
+		err = validation.ValidateModel2ForInput(response.Result, input)
 		if err != nil {
 			err = domain.NewAIError(domain.ErrorInvalidOutput, "model2.validate_result", false, err)
 		}

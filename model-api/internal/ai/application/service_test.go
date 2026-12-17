@@ -63,7 +63,7 @@ func continueModel1() providers.Model1Response {
 
 func validModel2Response() providers.Model2Response {
 	return providers.Model2Response{Result: domain.Model2Result{
-		Decision: "ACCEPT", DescriptionConsistency: "CONSISTENT", CivicCategory: "ROAD_DAMAGE",
+		Decision: "ACCEPT", UserPostRelevance: "NOT_PROVIDED", DescriptionConsistency: "CONSISTENT", CivicCategory: "ROAD_DAMAGE",
 		PrimaryObject: domain.PrimaryObject{ObjectClass: "ROAD", ObjectType: "POTHOLE", EventType: "DAMAGE", ObjectCondition: "DAMAGED", Material: "ASPHALT"},
 		VisualCharacteristics: domain.VisualCharacteristics{VisualFeatures: []string{"CRACKED_EDGE"}, DistinctiveFeatures: []string{"uneven edge"}},
 		VisualContext: domain.VisualContext{VisualReferenceObjects: []string{"ROAD_CURB"}, VisualRelationships: []domain.VisualRelationship{}, SceneContext: "URBAN_ROAD"},
@@ -97,8 +97,46 @@ func TestAnalyzeImagePassesOnlyModel1DescriptionToModel2(t *testing.T) {
 	result, err := service.AnalyzeImage(context.Background(), domain.Model1Input{ImageBytes: []byte("raw-image"), MIMEType: "image/jpeg"})
 	if err != nil { t.Fatal(err) }
 	if result.Status != PipelineCompleted || result.Model2 == nil || m2.calls != 1 { t.Fatalf("unexpected pipeline: %#v", result) }
-	if m2.last.ImageDescription != continueModel1().Result.ImageDescription || m2.last.OutputLocale != "id-ID" { t.Fatalf("unexpected Model 2 input: %#v", m2.last) }
+	if m2.last.ImageDescription != continueModel1().Result.ImageDescription || m2.last.UserPostText != "" || m2.last.OutputLocale != "id-ID" { t.Fatalf("unexpected Model 2 input: %#v", m2.last) }
 	if strings.Contains(m2.last.ImageDescription, "raw-image") { t.Fatal("raw image leaked into Model 2 input") }
+}
+
+func TestAnalyzePostPassesUserTextAndRoutesModel2Decision(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		decision string
+		status   PipelineStatus
+	}{
+		{name: "accept", decision: "ACCEPT", status: PipelineCompleted},
+		{name: "review", decision: "REVIEW", status: PipelineNeedsReview},
+		{name: "reject", decision: "REJECT", status: PipelineRejected},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			response := validModel2Response()
+			response.Result.Decision = test.decision
+			response.Result.UserPostRelevance = "RELEVANT"
+			m1 := &fakeModel1{response: continueModel1()}
+			m2 := &fakeModel2{response: response}
+			service, err := New(testConfig(), m1, m2, nil)
+			if err != nil { t.Fatal(err) }
+
+			result, err := service.AnalyzePost(
+				context.Background(),
+				domain.Model1Input{ImageBytes: []byte("img"), MIMEType: "image/jpeg"},
+				"Permukaan jalan berlubang di dekat halte.",
+			)
+			if err != nil { t.Fatal(err) }
+			if result.Status != test.status {
+				t.Fatalf("pipeline status = %q, want %q", result.Status, test.status)
+			}
+			if m2.calls != 1 || m2.last.UserPostText != "Permukaan jalan berlubang di dekat halte." {
+				t.Fatalf("Model 2 did not receive the user post text: %#v", m2)
+			}
+			if result.Model2 == nil || result.Model2.Decision != test.decision {
+				t.Fatalf("Model 2 verdict was not retained: %#v", result.Model2)
+			}
+		})
+	}
 }
 
 func TestAnalyzeImageDoesNotReturnModel1AsCompletedResultWhenModel2Fails(t *testing.T) {

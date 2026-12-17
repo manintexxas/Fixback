@@ -42,6 +42,20 @@ func DecodeModel2Strict(data []byte) (domain.Model2Result, error) {
 	return result, nil
 }
 
+func ValidateModel2ForInput(result domain.Model2Result, input domain.Model2Input) error {
+	if err := ValidateModel2(result); err != nil {
+		return err
+	}
+	hasPostText := strings.TrimSpace(input.UserPostText) != ""
+	if hasPostText && result.UserPostRelevance == "NOT_PROVIDED" {
+		return fmt.Errorf("user_post_relevance cannot be NOT_PROVIDED when user_post_text is present")
+	}
+	if !hasPostText && result.UserPostRelevance != "NOT_PROVIDED" {
+		return fmt.Errorf("user_post_relevance must be NOT_PROVIDED when user_post_text is empty")
+	}
+	return nil
+}
+
 func ValidateModel2(result domain.Model2Result) error {
 	if !oneOf(result.Decision, "ACCEPT", "REVIEW", "REJECT") {
 		return fmt.Errorf("invalid decision %q", result.Decision)
