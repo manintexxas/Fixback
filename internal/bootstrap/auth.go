@@ -26,6 +26,7 @@ type AuthModule struct {
  RecoveryHandler *authhandler.RecoveryHandler
  RegistrationHandler *authhandler.RegistrationHandler
  ProfileHandler *authhandler.ProfileHandler
+ AccountSettingsHandler *authhandler.AccountSettingsHandler
  Metrics *observability.AuthRequestMetrics
 }
 
@@ -154,11 +155,29 @@ func NewAuthModule(
   return nil, fmt.Errorf("initialize profile handler: %w", err)
  }
 
+ accountSettingsService, err := appauth.NewAccountSettingsService(
+  postgres.NewAccountSettingsRepository(pool),
+  usernameValidator,
+  passwordValidator,
+  password.NewArgon2id(),
+  logger,
+ )
+ if err != nil { return nil, fmt.Errorf("initialize account settings service: %w", err) }
+
+ accountSettingsHandler, err := authhandler.NewAccountSettingsHandler(
+  accountSettingsService,
+  accessTokens,
+  logger,
+  requestTimeout,
+ )
+ if err != nil { return nil, fmt.Errorf("initialize account settings handler: %w", err) }
+
  return &AuthModule{
   Handler: authHandler,
   RecoveryHandler: recoveryHandler,
   RegistrationHandler: registrationHandler,
   ProfileHandler: profileHandler,
+  AccountSettingsHandler: accountSettingsHandler,
   Metrics: requestMetrics,
  }, nil
 }
