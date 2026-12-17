@@ -15,6 +15,8 @@ import 'package:user/core/location/photo_capture_page.dart';
 import 'package:user/features/home/presentation/data/home_preview_posts.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
 import 'package:user/features/home/presentation/models/home_profile_preview.dart';
+import 'package:user/features/auth/presentation/shared/widgets/auth_anchored_dialog.dart';
+import 'package:user/features/auth/presentation/shared/widgets/auth_icon_action_button.dart';
 import 'package:user/features/home/presentation/widgets/home_post_composer_card.dart';
 import 'package:user/features/home/presentation/widgets/home_preview_post_card.dart';
 import 'package:user/features/home/presentation/widgets/home_profile_motion.dart';
@@ -37,6 +39,7 @@ class _HomePageState extends State<HomePage>
     with TickerProviderStateMixin {
   final _accountSearchController = TextEditingController();
   final _composerAddButtonKey = GlobalKey();
+  final _selectedPhotoPreviewKey = GlobalKey();
   final _imagePicker = ImagePicker();
   final _locationPermissionService = LocationPermissionService();
 
@@ -116,7 +119,11 @@ class _HomePageState extends State<HomePage>
   }
 
   Future<void> _showPhotoSourcePopover() async {
-    if (_isPickingPhoto || _photoSourcePopover.isOpen) return;
+    if (_isPickingPhoto ||
+        _selectedPhoto != null ||
+        _photoSourcePopover.isOpen) {
+      return;
+    }
 
     final action = await _photoSourcePopover.show(
       context: context,
@@ -131,7 +138,7 @@ class _HomePageState extends State<HomePage>
   }
 
   Future<void> _pickPhoto(ImageSource source) async {
-    if (_isPickingPhoto) return;
+    if (_isPickingPhoto || _selectedPhoto != null) return;
     setState(() => _isPickingPhoto = true);
 
     try {
@@ -181,6 +188,93 @@ class _HomePageState extends State<HomePage>
     } finally {
       if (mounted) setState(() => _isPickingPhoto = false);
     }
+  }
+
+  Future<void> _confirmPhotoUpload() async {
+    final photo = _selectedPhoto;
+    if (photo == null || _isPickingPhoto) return;
+
+    final confirmed = await showAuthAnchoredDialog<bool>(
+      context: context,
+      cardAnchorKey: _selectedPhotoPreviewKey,
+      builder: (dialogContext) {
+        final colors = FixbackColors.of(dialogContext);
+        final theme = Theme.of(dialogContext);
+
+        return AuthAnchoredDialog(
+          icon: Icons.cloud_upload_outlined,
+          foregroundColor: colors.info,
+          iconBackground: colors.infoContainer,
+          title: 'Confirm Photo Upload',
+          description:
+              'FIXBACK will validate this photo and its location evidence '
+              'before it can appear in the feed. The upload service is not '
+              'connected yet, so confirming will not publish the photo.',
+          headerAction: AuthIconActionButton(
+            icon: Icons.close_rounded,
+            tooltip: 'Close upload confirmation',
+            semanticLabel: 'Close upload confirmation',
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+          ),
+          extra: ClipRRect(
+            borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+            child: SizedBox(
+              height: 124,
+              width: double.infinity,
+              child: Image.memory(
+                photo,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) => ColoredBox(
+                  color: colors.surfaceContainer,
+                  child: Icon(
+                    Icons.broken_image_outlined,
+                    color: colors.textSecondary,
+                    size: 36,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          actions: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  key: const ValueKey('home-photo-upload-cancel'),
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: const Text('CANCEL'),
+                ),
+              ),
+              const SizedBox(width: FixbackSizes.space2),
+              Expanded(
+                child: FilledButton(
+                  key: const ValueKey('home-photo-upload-confirm'),
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  child: Text(
+                    'CONFIRM',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: theme.colorScheme.onPrimary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (!mounted || confirmed != true) return;
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Photo upload is not connected yet. Your photo remains selected.',
+          ),
+        ),
+      );
   }
 
   void _handleComposerAction(PhotoSourceAction action) {
@@ -457,6 +551,7 @@ class _HomePageState extends State<HomePage>
                                 addButtonKey: _composerAddButtonKey,
                                 onAddTap: _showPhotoSourcePopover,
                                 isBusy: _isPickingPhoto,
+                                showAddButton: _selectedPhoto == null,
                               ),
                               if (_isPickingPhoto) ...[
                                 const SizedBox(height: FixbackSizes.space2),
@@ -465,6 +560,7 @@ class _HomePageState extends State<HomePage>
                               if (_selectedPhoto != null) ...[
                                 const SizedBox(height: FixbackSizes.space3),
                                 _SelectedPhotoPreview(
+                                  key: _selectedPhotoPreviewKey,
                                   photo: _selectedPhoto!,
                                   hasCaptureEvidence:
                                       _selectedCaptureEvidence != null,
@@ -474,6 +570,7 @@ class _HomePageState extends State<HomePage>
                                       _selectedCaptureEvidence = null;
                                     });
                                   },
+                                  onUpload: _confirmPhotoUpload,
                                 ),
                               ],
                               const SizedBox(height: FixbackSizes.space4),
@@ -604,11 +701,14 @@ class _SelectedPhotoPreview extends StatelessWidget {
     required this.photo,
     required this.hasCaptureEvidence,
     required this.onRemove,
+    required this.onUpload,
+    super.key,
   });
 
   final Uint8List photo;
   final bool hasCaptureEvidence;
   final VoidCallback onRemove;
+  final VoidCallback onUpload;
 
   @override
   Widget build(BuildContext context) {
@@ -622,45 +722,61 @@ class _SelectedPhotoPreview extends StatelessWidget {
         borderRadius: BorderRadius.circular(FixbackSizes.cardRadius),
         border: Border.all(color: fixback.borderSubtle),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
-            child: Image.memory(
-              photo,
-              width: 52,
-              height: 64,
-              fit: BoxFit.cover,
-            ),
-          ),
-          const SizedBox(width: FixbackSizes.space3),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Photo selected',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+          Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+                child: Image.memory(
+                  photo,
+                  width: 52,
+                  height: 64,
+                  fit: BoxFit.cover,
                 ),
-                if (hasCaptureEvidence) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    'GPS capture evidence attached',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: fixback.textSecondary,
+              ),
+              const SizedBox(width: FixbackSizes.space3),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Photo selected',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                ],
-              ],
-            ),
+                    if (hasCaptureEvidence) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        'GPS capture evidence attached',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: fixback.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              IconButton(
+                key: const ValueKey('home-photo-remove'),
+                tooltip: 'Remove photo',
+                onPressed: onRemove,
+                icon: const Icon(Icons.close_rounded),
+              ),
+            ],
           ),
-          IconButton(
-            tooltip: 'Remove photo',
-            onPressed: onRemove,
-            icon: const Icon(Icons.close_rounded),
+          const SizedBox(height: FixbackSizes.space2),
+          SizedBox(
+            height: 44,
+            child: FilledButton.icon(
+              key: const ValueKey('home-photo-upload-button'),
+              onPressed: onUpload,
+              icon: const Icon(Icons.cloud_upload_outlined),
+              label: const Text('UPLOAD'),
+            ),
           ),
         ],
       ),
