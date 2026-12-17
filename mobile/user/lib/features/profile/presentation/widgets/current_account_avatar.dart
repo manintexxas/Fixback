@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
-import 'dart:ui' show FontFeature;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
@@ -171,6 +169,7 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
 
       if (!mounted || selectedPhoto == null) return;
       final photoBytes = await selectedPhoto.readAsBytes();
+      if (!mounted) return;
       if (photoBytes.isEmpty) {
         throw const FormatException('The selected photo is empty.');
       }
@@ -270,6 +269,7 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
       }
 
       final photoBytes = await files.first.readAsBytes();
+      if (!mounted) return;
       final adjustedPhoto = await ProfilePhotoCropDialog.show(
         context,
         photoBytes,
