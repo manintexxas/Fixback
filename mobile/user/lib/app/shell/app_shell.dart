@@ -45,6 +45,7 @@ class AppShell extends StatefulWidget {
     this.changeProfilePhoto,
     this.inspectMedia,
     this.postsApi,
+    this.socialApi,
     super.key,
   });
 
