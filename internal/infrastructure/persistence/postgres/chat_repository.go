@@ -529,7 +529,13 @@ func (r *ChatRepository) MarkConversationRead(
 	if r == nil || r.pool == nil {
 		return errors.New("chat repository database pool is nil")
 	}
-	tag, err := r.pool.Exec(ctx, `
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return fmt.Errorf("begin Chat read transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	tag, err := tx.Exec(ctx, `
 UPDATE public.chat_conversations AS c
 SET participant_low_read_sequence = CASE
         WHEN c.participant_low_id = $2::uuid
@@ -552,10 +558,29 @@ WHERE c.id = $1::uuid
   AND u.id = $2::uuid AND u.status = 'ACTIVE' AND u.deleted_at IS NULL
 `, conversationID, userID, throughSequence)
 	if err != nil {
-		return fmt.Errorf("mark chat conversation read: %w", err)
+		return fmt.Errorf("mark Chat conversation read: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
 		return domainchat.ErrConversationNotFound
+	}
+
+	if _, err := tx.Exec(ctx, `
+UPDATE public.user_notifications AS n
+SET read_at = COALESCE(n.read_at, clock_timestamp())
+WHERE n.recipient_user_id = $1::uuid
+  AND n.event_type = 'MESSAGE_RECEIVED'
+  AND n.resource_type = 'CHAT_CONVERSATION'
+  AND n.resource_id = $2
+  AND CASE
+        WHEN jsonb_typeof(n.payload->'message_sequence') = 'number'
+          THEN (n.payload->>'message_sequence')::bigint <= $3::bigint
+        ELSE FALSE
+      END
+`, userID, conversationID, throughSequence); err != nil {
+		return fmt.Errorf("mark Chat Activity notifications read: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit Chat read transaction: %w", err)
 	}
 	return nil
 }
