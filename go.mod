@@ -17,6 +17,7 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/joho/godotenv v1.5.1
 	github.com/manintexxas/idiomatic-desain-pattern/02-Sanitized v0.0.0-20261207083038-197094049a92
+	github.com/manintexxas/idiomatic-desain-pattern/03-SecureImage v0.0.0-20261216161322-d4b38a97de1b
 )
 
 require (
