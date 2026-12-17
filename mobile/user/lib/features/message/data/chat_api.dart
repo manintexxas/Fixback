@@ -24,6 +24,14 @@ class ChatApi {
     return chatReadList(response['data'], ChatRecipient.fromJson);
   }
 
+  Future<List<ChatRecipient>> findConnectionRecipients(String query) async {
+    final token = await _requireAccessToken();
+    final path =
+        'v1/connections/recipients?${Uri(queryParameters: <String, String>{'q': query}).query}';
+    final response = await _apiClient.getJson(path, bearerToken: token);
+    return chatReadList(response['data'], ChatRecipient.fromJson);
+  }
+
   Future<ChatConversation> createOrGetDirectConversation(
     String participantId,
   ) async {
