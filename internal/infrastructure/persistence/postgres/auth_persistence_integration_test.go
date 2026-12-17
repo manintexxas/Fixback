@@ -2033,6 +2033,28 @@ func TestAuthPersistenceIntegrationRecoveryCredentialUpdate(t *testing.T) {
 		t.Fatalf("updated username = %q, old username = %q", updated.Username, oldUsername)
 	}
 
+	var usernameChangedNotifications, passwordChangedNotifications int
+	if err := f.pool.QueryRow(f.ctx, `
+SELECT COUNT(*)
+FROM public.user_notifications
+WHERE recipient_user_id = $1::uuid
+  AND event_type = 'USERNAME_CHANGED'
+`, userID).Scan(&usernameChangedNotifications); err != nil {
+		t.Fatalf("count recovery username-change notifications: %v", err)
+	}
+	if err := f.pool.QueryRow(f.ctx, `
+SELECT COUNT(*)
+FROM public.user_notifications
+WHERE recipient_user_id = $1::uuid
+  AND event_type = 'PASSWORD_CHANGED'
+`, userID).Scan(&passwordChangedNotifications); err != nil {
+		t.Fatalf("count recovery password-change notifications: %v", err)
+	}
+	if usernameChangedNotifications != 1 || passwordChangedNotifications != 1 {
+		t.Fatalf("recovery notifications username=%d password=%d, want 1 each",
+			usernameChangedNotifications, passwordChangedNotifications)
+	}
+
 	var storedPasswordHash string
 	if err := f.pool.QueryRow(f.ctx,
 		"SELECT password_hash FROM public.users WHERE id = $1::uuid", userID,
