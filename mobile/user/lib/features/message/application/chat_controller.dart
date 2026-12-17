@@ -90,6 +90,7 @@ class ChatController extends ChangeNotifier {
     _messageCursor = null;
     _hasMoreMessages = true;
     _isLoadingMessages = false;
+    _isLoadingOlderMessages = false;
     _messageErrorCode = null;
     _retryClientMessageId = null;
     _retryBody = null;
@@ -207,7 +208,14 @@ class ChatController extends ChangeNotifier {
         _retryClientMessageId = null;
         _retryBody = null;
       }
-      await loadInbox(refresh: true);
+      // Sending is already committed at this point. A failed inbox refresh
+      // must not make the UI retry the message with a new idempotency key.
+      try {
+        await loadInbox(refresh: true);
+      } catch (refreshError) {
+        _inboxErrorCode = _readErrorCode(refreshError);
+        notifyListeners();
+      }
       return message;
     } catch (error) {
       if (_activeConversationId == conversationId) {
