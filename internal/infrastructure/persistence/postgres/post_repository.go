@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	domainpost "FB/internal/domain/post"
 	"FB/internal/domain/identity"
+	domainpost "FB/internal/domain/post"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
