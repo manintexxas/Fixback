@@ -26,6 +26,15 @@ func main() {
 }
 
 func run() error {
+	switch os.Getenv("DEV_SEED_MODE") {
+	case "ui":
+		return runUISeed()
+	case "":
+		// Preserve the existing single-account development seed behavior.
+	default:
+		return fmt.Errorf("unsupported DEV_SEED_MODE %q", os.Getenv("DEV_SEED_MODE"))
+	}
+
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("load configuration: %w", err)
@@ -164,7 +173,7 @@ func run() error {
 	fmt.Println("Development Profile statistics seed checked (dummy values only fill empty counters).")
 	return nil
 }
-
+
 
 func seedDevelopmentProfileStatistics(
 	ctx context.Context,
