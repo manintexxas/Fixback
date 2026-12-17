@@ -16,6 +16,7 @@ const (
 	EventPostCommented           EventType = "POST_COMMENTED"
 	EventPostShared              EventType = "POST_SHARED"
 	EventMentioned               EventType = "MENTIONED"
+	EventMessageReceived         EventType = "MESSAGE_RECEIVED"
 	EventPostPublished           EventType = "POST_PUBLISHED"
 	EventPostUploadFailed        EventType = "POST_UPLOAD_FAILED"
 	EventUsernameChanged         EventType = "USERNAME_CHANGED"
@@ -83,7 +84,8 @@ func (e Event) Validate() error {
 		e.Type == EventPostLiked ||
 		e.Type == EventPostCommented ||
 		e.Type == EventPostShared ||
-		e.Type == EventMentioned
+		e.Type == EventMentioned ||
+		e.Type == EventMessageReceived
 
 	if isSocial {
 		if e.Category != CategorySocial ||
@@ -121,6 +123,7 @@ func Supported(eventType EventType) bool {
 		EventPostCommented,
 		EventPostShared,
 		EventMentioned,
+		EventMessageReceived,
 		EventPostPublished,
 		EventPostUploadFailed,
 		EventUsernameChanged,
