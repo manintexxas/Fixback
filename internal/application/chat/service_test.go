@@ -125,3 +125,27 @@ func TestMarkConversationReadUsesDeliveredSequence(t *testing.T) {
 		t.Fatalf("repository should not be called with negative sequence; got %d", repository.readSequence)
 	}
 }
+
+func (r *repositoryStub) RequestConnection(_ context.Context, requesterID, recipientID string) (domainchat.Connection, error) {
+	return domainchat.Connection{ID: testUserOne, RequestedByUserID: requesterID, Status: "PENDING"}, nil
+}
+func (r *repositoryStub) AcceptConnection(_ context.Context, userID, connectionID string) (domainchat.Connection, error) {
+	return domainchat.Connection{ID: connectionID, RequestedByUserID: testUserTwo, Status: "CONNECTED"}, nil
+}
+func (r *repositoryStub) DeclineConnection(context.Context, string, string) error { return nil }
+func (r *repositoryStub) DisconnectConnection(context.Context, string, string) error { return nil }
+
+func TestRequestConnectionUsesStableUserIDs(t *testing.T) {
+	repository := &repositoryStub{}
+	service := newTestService(t, repository)
+	connection, err := service.RequestConnection(context.Background(), testUserOne, testUserTwo)
+	if err != nil {
+		t.Fatalf("RequestConnection() error = %v", err)
+	}
+	if connection.RequestedByUserID != testUserOne || connection.Status != "PENDING" {
+		t.Fatalf("unexpected connection result: %#v", connection)
+	}
+	if _, err := service.RequestConnection(context.Background(), testUserOne, testUserOne); err != domainchat.ErrSelfConversation {
+		t.Fatalf("self-connection error = %v", err)
+	}
+}
