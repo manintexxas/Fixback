@@ -28,6 +28,7 @@ var (
 	ErrIdempotencyConflict = errors.New("chat client message ID was reused with different content")
 	ErrInvalidRecipientQuery = errors.New("invalid chat recipient query")
 	ErrInvalidCursor = errors.New("invalid chat pagination cursor")
+	ErrInvalidReadSequence = errors.New("invalid chat read sequence")
 )
 
 var uuidPattern = regexp.MustCompile("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
