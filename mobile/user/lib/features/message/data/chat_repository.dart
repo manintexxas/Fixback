@@ -35,6 +35,18 @@ class ChatRepository {
     body: body,
   );
 
+  Future<ChatConnection> requestConnection(String recipientID) =>
+      _api.requestConnection(recipientID);
+
+  Future<ChatConnection> acceptConnection(String connectionID) =>
+      _api.acceptConnection(connectionID);
+
+  Future<void> declineConnection(String connectionID) =>
+      _api.declineConnection(connectionID);
+
+  Future<void> disconnectConnection(String connectionID) =>
+      _api.disconnectConnection(connectionID);
+
   Future<void> markConversationRead(
     String conversationId, {
     required int throughSequence,
