@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
-import 'package:image_picker/image_picker.dart';
 
 /// Browser camera capture with an actual live preview.
 /// Camera access requires a secure context (HTTPS or localhost) and permission.
@@ -18,6 +17,7 @@ class WebProfileCameraDialog extends StatefulWidget {
 
   static Future<XFile?> show(BuildContext context) async {
     final cameras = await availableCameras();
+    if (!context.mounted) return null;
     if (cameras.isEmpty) {
       throw const WebProfileCameraUnavailableException(
         'No available camera was found on this device.',
