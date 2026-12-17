@@ -924,7 +924,6 @@ class _MapPostDetailCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
-    final color = _statusColor(post.reportStatus, theme.colorScheme, fixback);
     final locationLabel = post.location.label.trim().isEmpty
         ? '${post.location.latitude.toStringAsFixed(5)}, ${post.location.longitude.toStringAsFixed(5)}'
         : post.location.label;
