@@ -43,9 +43,11 @@ class _PhotoCapturePageState extends State<PhotoCapturePage>
   Timer? _freshnessTimer;
 
   PhotoCaptureLocationFix? _latestFix;
-  bool _isInitializing = true;
+  bool _isInitializing = false;
   bool _isCapturing = false;
   bool _isDisposed = false;
+  bool _appIsResumed = true;
+  int _initializationGeneration = 0;
   String? _errorMessage;
 
   bool get _canCapture {
@@ -77,15 +79,25 @@ class _PhotoCapturePageState extends State<PhotoCapturePage>
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
+      _appIsResumed = false;
       unawaited(_releaseCameraAndLocation());
     } else if (state == AppLifecycleState.resumed) {
+      _appIsResumed = true;
       unawaited(_initializeCapture());
     }
   }
 
-  Future<void> _initializeCapture() async {
-    if (!mounted || _isDisposed || _isInitializing) return;
+  bool _isCurrentInitialization(int generation) {
+    return mounted &&
+        !_isDisposed &&
+        _appIsResumed &&
+        generation == _initializationGeneration;
+  }
 
+  Future<void> _initializeCapture() async {
+    if (!mounted || _isDisposed || !_appIsResumed || _isInitializing) return;
+
+    final generation = ++_initializationGeneration;
     setState(() {
       _isInitializing = true;
       _errorMessage = null;
@@ -93,25 +105,27 @@ class _PhotoCapturePageState extends State<PhotoCapturePage>
 
     try {
       final fix = await _locationService.acquireInitialFix();
-      if (!mounted || _isDisposed) return;
+      if (!_isCurrentInitialization(generation)) return;
       _latestFix = fix;
 
       await _locationSubscription?.cancel();
+      if (!_isCurrentInitialization(generation)) return;
       _locationSubscription = _locationService.watch().listen(
         (position) {
-          if (!mounted || _isDisposed) return;
+          if (!mounted || _isDisposed || !_appIsResumed) return;
           setState(() => _latestFix = position);
         },
         onError: (Object _) {
-          if (!mounted || _isDisposed) return;
+          if (!mounted || _isDisposed || !_appIsResumed) return;
           setState(() {
             _errorMessage =
-                'GPS updates are unavailable. Retry before taking a photo.';
+                'GPS updates are unavailable. Refresh GPS before taking a photo.';
           });
         },
       );
 
       final cameras = await availableCameras();
+      if (!_isCurrentInitialization(generation)) return;
       if (cameras.isEmpty) {
         throw const CameraException(
           'NoCamera',
@@ -131,7 +145,7 @@ class _PhotoCapturePageState extends State<PhotoCapturePage>
       );
       await controller.initialize();
 
-      if (!mounted || _isDisposed) {
+      if (!_isCurrentInitialization(generation)) {
         await controller.dispose();
         return;
       }
@@ -142,23 +156,40 @@ class _PhotoCapturePageState extends State<PhotoCapturePage>
         _errorMessage = null;
       });
     } on PhotoCaptureLocationException catch (error) {
-      if (!mounted || _isDisposed) return;
+      if (!_isCurrentInitialization(generation)) return;
       setState(() {
         _isInitializing = false;
         _errorMessage = error.message;
       });
     } on CameraException catch (error) {
-      if (!mounted || _isDisposed) return;
+      if (!_isCurrentInitialization(generation)) return;
       setState(() {
         _isInitializing = false;
         _errorMessage = _cameraErrorMessage(error);
       });
     } catch (_) {
-      if (!mounted || _isDisposed) return;
+      if (!_isCurrentInitialization(generation)) return;
       setState(() {
         _isInitializing = false;
         _errorMessage = 'Unable to initialize the camera. Please try again.';
       });
+    }
+  }
+
+  Future<void> _refreshGps() async {
+    if (_isDisposed || !mounted || _isCapturing) return;
+    setState(() => _errorMessage = null);
+
+    try {
+      final fix = await _locationService.acquireInitialFix();
+      if (!mounted || _isDisposed || !_appIsResumed) return;
+      setState(() {
+        _latestFix = fix;
+        _errorMessage = null;
+      });
+    } on PhotoCaptureLocationException catch (error) {
+      if (!mounted || _isDisposed) return;
+      setState(() => _errorMessage = error.message);
     }
   }
 
@@ -173,6 +204,7 @@ class _PhotoCapturePageState extends State<PhotoCapturePage>
   }
 
   Future<void> _releaseCameraAndLocation() async {
+    _initializationGeneration++;
     final controller = _cameraController;
     _cameraController = null;
     await _locationSubscription?.cancel();
@@ -273,6 +305,17 @@ class _PhotoCapturePageState extends State<PhotoCapturePage>
                     isUsable: fixIsUsable,
                     errorMessage: _errorMessage,
                   ),
+                  if (controller != null && !fixIsUsable) ...[
+                    const SizedBox(height: FixbackSizes.space2),
+                    OutlinedButton(
+                      onPressed: _isCapturing ? null : _refreshGps,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white70),
+                      ),
+                      child: const Text('REFRESH GPS'),
+                    ),
+                  ],
                   const SizedBox(height: FixbackSizes.space4),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
