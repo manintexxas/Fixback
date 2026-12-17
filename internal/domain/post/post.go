@@ -10,22 +10,22 @@ import (
 const MaximumBodyRunes = 4000
 
 var (
-	ErrInvalidRequestID   = errors.New("invalid post client request ID")
-	ErrInvalidBody        = errors.New("invalid post body")
-	ErrBodyTooLong        = errors.New("post body is too long")
+	ErrInvalidRequestID    = errors.New("invalid post client request ID")
+	ErrInvalidBody         = errors.New("invalid post body")
+	ErrBodyTooLong         = errors.New("post body is too long")
 	ErrIdempotencyConflict = errors.New("post request ID was reused with different content")
 )
 
 type Status string
 
 const (
-	StatusDraft       Status = "DRAFT"
+	StatusDraft        Status = "DRAFT"
 	StatusMediaPending Status = "MEDIA_PENDING"
-	StatusProcessing  Status = "PROCESSING"
-	StatusPublished   Status = "PUBLISHED"
+	StatusProcessing   Status = "PROCESSING"
+	StatusPublished    Status = "PUBLISHED"
 	StatusSoftRejected Status = "SOFT_REJECTED"
-	StatusRejected    Status = "REJECTED"
-	StatusArchived    Status = "ARCHIVED"
+	StatusRejected     Status = "REJECTED"
+	StatusArchived     Status = "ARCHIVED"
 )
 
 type Post struct {
