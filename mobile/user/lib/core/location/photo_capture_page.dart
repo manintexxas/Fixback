@@ -77,6 +77,7 @@ class _PhotoCapturePageState extends State<PhotoCapturePage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       _appIsResumed = false;
@@ -243,7 +244,11 @@ class _PhotoCapturePageState extends State<PhotoCapturePage>
       try {
         bytes = await image.readAsBytes();
       } finally {
-        await image.delete();
+        try {
+          await image.delete();
+        } catch (_) {
+          // Temporary-file cleanup must not discard a successfully read photo.
+        }
       }
       if (!mounted || _isDisposed) return;
 
