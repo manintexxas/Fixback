@@ -20,6 +20,9 @@ func (in Model1Input) Validate() error {
 	if strings.TrimSpace(in.MIMEType) == "" {
 		return errors.New("model 1 MIME type is required")
 	}
+	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(in.MIMEType)), "image/") {
+		return errors.New("model 1 MIME type must be an image media type")
+	}
 	return nil
 }
 

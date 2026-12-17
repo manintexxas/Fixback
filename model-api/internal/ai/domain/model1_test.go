@@ -6,6 +6,12 @@ import (
 	"testing"
 )
 
+func TestModel1InputRejectsNonImageMIMEType(t *testing.T) {
+	if err := (Model1Input{ImageBytes: []byte("payload"), MIMEType: "text/plain"}).Validate(); err == nil {
+		t.Fatal("expected non-image MIME type to be rejected")
+	}
+}
+
 func TestModel1ContinueRequiresRelevantDescription(t *testing.T) {
 	result := Model1Result{Decision: DecisionContinue, CivicRelevance: CivicRelevanceRelevant, CivicDomain: "ROAD_TRANSPORT", ImageType: "PHOTOGRAPH", ImageDescription: "A pothole is visible on the asphalt road."}
 	if err := result.Validate(); err != nil {
