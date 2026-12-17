@@ -8,9 +8,7 @@ import (
 	"testing"
 	"time"
 
-	domainrecovery "FB/internal/domain/accountrecovery"
-	"FB/internal/domain/identity"
-)
+	domainrecovery "FB/internal/domain/accountrecovery")
 
 type settingsRepositoryStub struct {
 	user        AccountSettingsUser
@@ -106,6 +104,32 @@ func newAccountSettingsTestService(
 		panic(err)
 	}
 	return service
+}
+
+func TestAccountSettingsGetUsernameStateReturnsAuthoritativeDeadline(t *testing.T) {
+	now := time.Date(2026, 12, 17, 0, 0, 0, 0, time.UTC)
+	lastChanged := now.Add(-7 * 24 * time.Hour)
+	repository := &settingsRepositoryStub{
+		user: AccountSettingsUser{
+			ID: "user-1",
+			Username: "existing",
+			PasswordHash: "old-hash",
+			UsernameLastChangedAt: &lastChanged,
+			ServerNow: now,
+		},
+	}
+	service := newAccountSettingsTestService(repository)
+
+	state, err := service.GetUsernameState(context.Background(), "user-1")
+	if err != nil {
+		t.Fatalf("GetUsernameState() error = %v", err)
+	}
+	if state.Username != "existing" || state.CanChange {
+		t.Fatalf("username state = %#v, want existing username and active cooldown", state)
+	}
+	if want := lastChanged.Add(14 * 24 * time.Hour); state.NextAvailableAt == nil || !state.NextAvailableAt.Equal(want) {
+		t.Fatalf("next available = %v, want %v", state.NextAvailableAt, want)
+	}
 }
 
 func TestAccountSettingsChangeUsernameNormalizesAndEnforcesCooldown(t *testing.T) {
@@ -222,4 +246,3 @@ var _ AccountSettingsRepository = (*settingsRepositoryStub)(nil)
 var _ AccountSettingsUsernamePolicy = settingsUsernamePolicyStub{}
 var _ AccountSettingsPasswordPolicy = settingsPasswordPolicyStub{}
 var _ AccountSettingsPasswordManager = settingsPasswordManagerStub{}
-var _ = identity.AccountStatusActive
