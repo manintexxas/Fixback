@@ -30,13 +30,19 @@ func (r *ChatRepository) FindRecipients(ctx context.Context, userID, query strin
 	}
 	escaped := strings.NewReplacer("#", "##", "%", "#%", "_", "#_").Replace(query)
 	rows, err := r.pool.Query(ctx, `
-SELECT id::text, username
-FROM public.users
-WHERE id <> $1::uuid
-  AND status = 'ACTIVE'
-  AND deleted_at IS NULL
-  AND username ILIKE $2 ESCAPE '#'
-ORDER BY LOWER(username), id
+SELECT candidate.id::text, candidate.username
+FROM public.users AS candidate
+WHERE candidate.id <> $1::uuid
+  AND candidate.status = 'ACTIVE'
+  AND candidate.deleted_at IS NULL
+  AND candidate.username ILIKE $2 ESCAPE '#'
+  AND EXISTS (
+      SELECT 1 FROM public.users AS requester
+      WHERE requester.id = $1::uuid
+        AND requester.status = 'ACTIVE'
+        AND requester.deleted_at IS NULL
+  )
+ORDER BY LOWER(candidate.username), candidate.id
 LIMIT $3
 `, userID, "%"+escaped+"%", limit)
 	if err != nil {
@@ -99,11 +105,11 @@ SELECT c.id::text, other_user.id::text, other_user.username,
         FROM public.chat_messages AS unread
         WHERE unread.conversation_id = c.id
           AND unread.sender_id <> $2::uuid
-          AND unread.created_at > COALESCE(
-              CASE WHEN c.participant_low_id = $2::uuid
-                   THEN c.participant_low_read_at
-                   ELSE c.participant_high_read_at END,
-              c.created_at))
+          AND unread.sequence > CASE
+              WHEN c.participant_low_id = $2::uuid
+                  THEN c.participant_low_read_sequence
+              ELSE c.participant_high_read_sequence
+          END)
 FROM public.chat_conversations AS c
 JOIN public.users AS current_user
   ON current_user.id = $2::uuid
@@ -116,7 +122,7 @@ LEFT JOIN LATERAL (
     SELECT sender_id::text AS sender_id, body, created_at
     FROM public.chat_messages
     WHERE conversation_id = c.id
-    ORDER BY created_at DESC, id DESC LIMIT 1
+    ORDER BY sequence DESC, id DESC LIMIT 1
 ) AS latest ON TRUE
 WHERE c.id = $1::uuid
   AND ($2::uuid = c.participant_low_id OR $2::uuid = c.participant_high_id)
@@ -173,10 +179,11 @@ SELECT c.id::text, other_user.id::text, other_user.username,
        (SELECT COUNT(*)::int FROM public.chat_messages AS unread
         WHERE unread.conversation_id = c.id
           AND unread.sender_id <> $1::uuid
-          AND unread.created_at > COALESCE(
-              CASE WHEN c.participant_low_id = $1::uuid
-                   THEN c.participant_low_read_at
-                   ELSE c.participant_high_read_at END, c.created_at))
+          AND unread.sequence > CASE
+              WHEN c.participant_low_id = $1::uuid
+                  THEN c.participant_low_read_sequence
+              ELSE c.participant_high_read_sequence
+          END)
 FROM public.chat_conversations AS c
 JOIN public.users AS current_user
   ON current_user.id = $1::uuid
@@ -188,7 +195,7 @@ JOIN public.users AS other_user
 LEFT JOIN LATERAL (
     SELECT sender_id::text AS sender_id, body, created_at
     FROM public.chat_messages WHERE conversation_id = c.id
-    ORDER BY created_at DESC, id DESC LIMIT 1
+    ORDER BY sequence DESC, id DESC LIMIT 1
 ) AS latest ON TRUE
 WHERE ($1::uuid = c.participant_low_id OR $1::uuid = c.participant_high_id)
 ORDER BY COALESCE(c.last_message_at, c.created_at) DESC, c.id DESC
@@ -202,10 +209,11 @@ SELECT c.id::text, other_user.id::text, other_user.username,
        (SELECT COUNT(*)::int FROM public.chat_messages AS unread
         WHERE unread.conversation_id = c.id
           AND unread.sender_id <> $1::uuid
-          AND unread.created_at > COALESCE(
-              CASE WHEN c.participant_low_id = $1::uuid
-                   THEN c.participant_low_read_at
-                   ELSE c.participant_high_read_at END, c.created_at))
+          AND unread.sequence > CASE
+              WHEN c.participant_low_id = $1::uuid
+                  THEN c.participant_low_read_sequence
+              ELSE c.participant_high_read_sequence
+          END)
 FROM public.chat_conversations AS c
 JOIN public.users AS current_user
   ON current_user.id = $1::uuid
@@ -217,7 +225,7 @@ JOIN public.users AS other_user
 LEFT JOIN LATERAL (
     SELECT sender_id::text AS sender_id, body, created_at
     FROM public.chat_messages WHERE conversation_id = c.id
-    ORDER BY created_at DESC, id DESC LIMIT 1
+    ORDER BY sequence DESC, id DESC LIMIT 1
 ) AS latest ON TRUE
 WHERE ($1::uuid = c.participant_low_id OR $1::uuid = c.participant_high_id)
   AND (COALESCE(c.last_message_at, c.created_at), c.id) < ($2::timestamptz, $3::uuid)
@@ -314,7 +322,7 @@ JOIN public.chat_conversations AS c ON c.id = m.conversation_id
 JOIN public.users AS u ON u.id = $2::uuid AND u.status = 'ACTIVE' AND u.deleted_at IS NULL
 WHERE m.conversation_id = $1::uuid
   AND ($2::uuid = c.participant_low_id OR $2::uuid = c.participant_high_id)
-ORDER BY m.created_at DESC, m.id DESC
+ORDER BY m.sequence DESC, m.id DESC
 LIMIT $3
 `
 
@@ -326,7 +334,7 @@ JOIN public.users AS u ON u.id = $2::uuid AND u.status = 'ACTIVE' AND u.deleted_
 WHERE m.conversation_id = $1::uuid
   AND ($2::uuid = c.participant_low_id OR $2::uuid = c.participant_high_id)
   AND (m.created_at, m.id) < ($3::timestamptz, $4::uuid)
-ORDER BY m.created_at DESC, m.id DESC
+ORDER BY m.sequence DESC, m.id DESC
 LIMIT $5
 `
 
@@ -340,40 +348,42 @@ func (r *ChatRepository) SendMessage(ctx context.Context, userID, conversationID
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var item domainchat.Message
+	// Lock the conversation before checking idempotency or allocating a
+	// sequence. Mark-read uses the same row lock, so its watermark cannot race
+	// past a message that commits after it.
+	var lockedConversationID string
 	err = tx.QueryRow(ctx, `
-INSERT INTO public.chat_messages (conversation_id, sender_id, client_message_id, body)
-SELECT c.id, u.id, $3, $4
+SELECT c.id::text
 FROM public.chat_conversations AS c
-JOIN public.users AS u ON u.id = $2::uuid
+JOIN public.users AS sender
+  ON sender.id = $2::uuid
+ AND sender.status = 'ACTIVE' AND sender.deleted_at IS NULL
+JOIN public.users AS recipient
+  ON recipient.id = CASE WHEN c.participant_low_id = $2::uuid
+                         THEN c.participant_high_id ELSE c.participant_low_id END
+ AND recipient.status = 'ACTIVE' AND recipient.deleted_at IS NULL
 WHERE c.id = $1::uuid
   AND ($2::uuid = c.participant_low_id OR $2::uuid = c.participant_high_id)
-  AND u.status = 'ACTIVE' AND u.deleted_at IS NULL
-  AND EXISTS (
-      SELECT 1 FROM public.users AS other_user
-      WHERE other_user.id = CASE WHEN c.participant_low_id = $2::uuid
-                                 THEN c.participant_high_id ELSE c.participant_low_id END
-        AND other_user.status = 'ACTIVE' AND other_user.deleted_at IS NULL
-  )
-ON CONFLICT (conversation_id, sender_id, client_message_id) DO NOTHING
-RETURNING id::text, conversation_id::text, sender_id::text, body, created_at
-`, conversationID, userID, clientMessageID, body).Scan(
-		&item.ID, &item.ConversationID, &item.SenderID, &item.Body, &item.CreatedAt,
-	)
+FOR UPDATE OF c
+`, conversationID, userID).Scan(&lockedConversationID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		err = tx.QueryRow(ctx, `
+		return domainchat.Message{}, domainchat.ErrConversationNotFound
+	}
+	if err != nil {
+		return domainchat.Message{}, fmt.Errorf("lock chat conversation: %w", err)
+	}
+
+	var item domainchat.Message
+	err = tx.QueryRow(ctx, `
 SELECT id::text, conversation_id::text, sender_id::text, body, created_at
 FROM public.chat_messages
-WHERE conversation_id = $1::uuid AND sender_id = $2::uuid AND client_message_id = $3
+WHERE conversation_id = $1::uuid
+  AND sender_id = $2::uuid
+  AND client_message_id = $3
 `, conversationID, userID, clientMessageID).Scan(
-			&item.ID, &item.ConversationID, &item.SenderID, &item.Body, &item.CreatedAt,
-		)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return domainchat.Message{}, domainchat.ErrConversationNotFound
-		}
-		if err != nil {
-			return domainchat.Message{}, fmt.Errorf("resolve chat send idempotency: %w", err)
-		}
+		&item.ID, &item.ConversationID, &item.SenderID, &item.Body, &item.CreatedAt,
+	)
+	if err == nil {
 		if item.Body != body {
 			return domainchat.Message{}, domainchat.ErrIdempotencyConflict
 		}
@@ -383,9 +393,35 @@ WHERE conversation_id = $1::uuid AND sender_id = $2::uuid AND client_message_id 
 		item.CreatedAt = item.CreatedAt.UTC()
 		return item, nil
 	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return domainchat.Message{}, fmt.Errorf("check chat send idempotency: %w", err)
+	}
+
+	var sequence int64
+	err = tx.QueryRow(ctx, `
+UPDATE public.chat_conversations
+SET last_message_sequence = last_message_sequence + 1,
+    updated_at = clock_timestamp()
+WHERE id = $1::uuid
+RETURNING last_message_sequence
+`, conversationID).Scan(&sequence)
+	if err != nil {
+		return domainchat.Message{}, fmt.Errorf("allocate chat message sequence: %w", err)
+	}
+
+	err = tx.QueryRow(ctx, `
+INSERT INTO public.chat_messages (
+    conversation_id, sender_id, sequence, client_message_id, body
+)
+VALUES ($1::uuid, $2::uuid, $3, $4, $5)
+RETURNING id::text, conversation_id::text, sender_id::text, body, created_at
+`, conversationID, userID, sequence, clientMessageID, body).Scan(
+		&item.ID, &item.ConversationID, &item.SenderID, &item.Body, &item.CreatedAt,
+	)
 	if err != nil {
 		return domainchat.Message{}, fmt.Errorf("insert chat message: %w", err)
 	}
+
 	if _, err := tx.Exec(ctx, `
 UPDATE public.chat_conversations
 SET last_message_at = GREATEST(COALESCE(last_message_at, created_at), $2::timestamptz),
@@ -407,14 +443,14 @@ func (r *ChatRepository) MarkConversationRead(ctx context.Context, userID, conve
 	}
 	tag, err := r.pool.Exec(ctx, `
 UPDATE public.chat_conversations AS c
-SET participant_low_read_at = CASE
+SET participant_low_read_sequence = CASE
         WHEN c.participant_low_id = $2::uuid
-            THEN COALESCE(c.last_message_at, c.participant_low_read_at, c.created_at)
-        ELSE c.participant_low_read_at END,
-    participant_high_read_at = CASE
+            THEN c.last_message_sequence
+        ELSE c.participant_low_read_sequence END,
+    participant_high_read_sequence = CASE
         WHEN c.participant_high_id = $2::uuid
-            THEN COALESCE(c.last_message_at, c.participant_high_read_at, c.created_at)
-        ELSE c.participant_high_read_at END,
+            THEN c.last_message_sequence
+        ELSE c.participant_high_read_sequence END,
     updated_at = clock_timestamp()
 FROM public.users AS u
 WHERE c.id = $1::uuid
