@@ -1,4 +1,4 @@
-name: Chat Foundation
+name: Chat Activity E2E
 
 on:
   push:
@@ -6,36 +6,38 @@ on:
       - feat/chat-activity-e2e
     paths:
       - ".github/workflows/chat-foundation.yml"
+      - "cmd/api/main.go"
       - "internal/domain/chat/**"
       - "internal/domain/notification/**"
       - "internal/application/chat/**"
-      - "internal/infrastructure/persistence/postgres/chat_repository.go"
-      - "internal/infrastructure/persistence/postgres/chat_connection_repository.go"
-      - "internal/infrastructure/persistence/postgres/chat_repository_integration_test.go"
+      - "internal/infrastructure/persistence/postgres/chat*.go"
       - "internal/infrastructure/persistence/postgres/notification_writer.go"
+      - "internal/infrastructure/persistence/postgres/auth_persistence_*.go"
       - "internal/transport/http/handler/chat*.go"
       - "internal/bootstrap/chat.go"
-      - "migrations/000100_chat_direct_messages.*.sql"
+      - "migrations/000028_user_notifications.*.sql"
       - "migrations/000029_user_connections.*.sql"
       - "migrations/000030_message_received_notifications.*.sql"
+      - "migrations/000100_chat_direct_messages.*.sql"
       - "mobile/user/**"
       - "go.mod"
       - "go.sum"
   pull_request:
     paths:
       - ".github/workflows/chat-foundation.yml"
+      - "cmd/api/main.go"
       - "internal/domain/chat/**"
       - "internal/domain/notification/**"
       - "internal/application/chat/**"
-      - "internal/infrastructure/persistence/postgres/chat_repository.go"
-      - "internal/infrastructure/persistence/postgres/chat_connection_repository.go"
-      - "internal/infrastructure/persistence/postgres/chat_repository_integration_test.go"
+      - "internal/infrastructure/persistence/postgres/chat*.go"
       - "internal/infrastructure/persistence/postgres/notification_writer.go"
+      - "internal/infrastructure/persistence/postgres/auth_persistence_*.go"
       - "internal/transport/http/handler/chat*.go"
       - "internal/bootstrap/chat.go"
-      - "migrations/000100_chat_direct_messages.*.sql"
+      - "migrations/000028_user_notifications.*.sql"
       - "migrations/000029_user_connections.*.sql"
       - "migrations/000030_message_received_notifications.*.sql"
+      - "migrations/000100_chat_direct_messages.*.sql"
       - "mobile/user/**"
       - "go.mod"
       - "go.sum"
@@ -84,46 +86,17 @@ jobs:
         run: |
           set -euo pipefail
           for migration in migrations/*.up.sql; do
-            echo "Applying migration file"
+            echo "Applying $migration"
             psql "$LOGIN_FLOW_TEST_DATABASE_URL" --set ON_ERROR_STOP=1 --file "$migration"
           done
 
-      - name: Test Chat domain, service, and HTTP handler
+      - name: Test Chat domain, application, and HTTP handler
         run: |
           go test ./internal/domain/chat ./internal/application/chat ./internal/transport/http/handler -count=1
 
       - name: Verify Connect to Chat to Activity PostgreSQL E2E
         run: |
-          go test ./internal/infrastructure/persistence/postgres -run '^TestChatConnectMessageActivityPostgreSQLE2E
-      - name: Vet Chat and its composition dependencies
-        run: |
-          go vet ./internal/domain/chat ./internal/application/chat ./internal/infrastructure/persistence/postgres ./internal/transport/http/handler ./internal/bootstrap
-
-  flutter:
-    name: Chat Flutter analysis and tests
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-
-      - name: Resolve Flutter dependencies
-        working-directory: mobile/user
-        run: flutter pub get
-
-      - name: Analyze Flutter application
-        working-directory: mobile/user
-        run: flutter analyze --no-fatal-infos
-
-      - name: Run Flutter tests
-        working-directory: mobile/user
-        run: flutter test
- -count=1
+          go test ./internal/infrastructure/persistence/postgres -run '^TestChatConnectMessageActivityPostgreSQLE2E$' -count=1
 
       - name: Vet Chat and its composition dependencies
         run: |
