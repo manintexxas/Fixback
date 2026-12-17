@@ -22,6 +22,9 @@ type chatServiceStub struct {
 	clientMessageID string
 	body string
 	sendCalls int
+	readUserID string
+	readConversationID string
+	readSequence int64
 }
 
 func (s *chatServiceStub) FindRecipients(context.Context, string, string) ([]domainchat.Recipient, error) { return nil, nil }
@@ -40,7 +43,12 @@ func (s *chatServiceStub) SendMessage(_ context.Context, userID, conversationID,
 		CreatedAt: time.Date(2026, 12, 17, 8, 0, 0, 0, time.UTC),
 	}, nil
 }
-func (s *chatServiceStub) MarkConversationRead(context.Context, string, string, int64) error { return nil }
+func (s *chatServiceStub) MarkConversationRead(_ context.Context, userID, conversationID string, throughSequence int64) error {
+	s.readUserID = userID
+	s.readConversationID = conversationID
+	s.readSequence = throughSequence
+	return nil
+}
 
 type chatVerifierStub struct{}
 func (chatVerifierStub) Verify(raw string) (token.Claims, error) {
@@ -110,4 +118,31 @@ func TestSendChatMessageRejectsSenderOverride(t *testing.T) {
 		t.Fatalf("status = %d, want %d", response.Code, http.StatusBadRequest)
 	}
 	if service.sendCalls != 0 { t.Fatalf("service calls = %d, want 0", service.sendCalls) }
+}
+
+
+func TestMarkChatConversationReadUsesAuthenticatedPrincipalAndDeliveredSequence(t *testing.T) {
+	service := &chatServiceStub{}
+	engine := newChatEngine(t, service)
+	conversationID := "22222222-2222-4222-8222-222222222222"
+
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/v1/chat/conversations/"+conversationID+"/read",
+		strings.NewReader("{\"through_sequence\":17}"),
+	)
+	request.Header.Set("Authorization", "Bearer valid")
+	request.Header.Set("Content-Type", "application/json")
+	engine.ServeHTTP(response, request)
+
+	if response.Code != http.StatusNoContent {
+		t.Fatalf("status = %d body=%s, want %d", response.Code, response.Body.String(), http.StatusNoContent)
+	}
+	if service.readUserID != chatTestUserID {
+		t.Fatalf("reader = %q, want authenticated principal %q", service.readUserID, chatTestUserID)
+	}
+	if service.readConversationID != conversationID || service.readSequence != 17 {
+		t.Fatalf("unexpected read arguments: conversation=%q sequence=%d", service.readConversationID, service.readSequence)
+	}
 }
