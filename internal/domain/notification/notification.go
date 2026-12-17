@@ -72,35 +72,42 @@ type Inbox struct {
 func (e Event) Validate() error {
 	if strings.TrimSpace(e.RecipientUserID) == "" ||
 		strings.TrimSpace(e.IdempotencyKey) == "" ||
+		e.IdempotencyKey != strings.TrimSpace(e.IdempotencyKey) ||
 		len(e.IdempotencyKey) > 220 ||
 		!Supported(e.Type) {
 		return ErrInvalidEvent
 	}
 
-	switch e.Category {
-	case CategorySystem:
-		if strings.TrimSpace(e.ActorUserID) != "" {
+	isSocial := e.Type == EventConnectionRequested ||
+		e.Type == EventConnectionAccepted ||
+		e.Type == EventPostLiked ||
+		e.Type == EventPostCommented ||
+		e.Type == EventPostShared ||
+		e.Type == EventMentioned
+
+	if isSocial {
+		if e.Category != CategorySocial ||
+			strings.TrimSpace(e.ActorUserID) == "" ||
+			strings.EqualFold(e.ActorUserID, e.RecipientUserID) {
 			return ErrInvalidEvent
 		}
-	case CategorySocial:
-		if strings.TrimSpace(e.ActorUserID) == "" ||
-			e.ActorUserID == e.RecipientUserID {
-			return ErrInvalidEvent
-		}
-	default:
+	} else if e.Category != CategorySystem || strings.TrimSpace(e.ActorUserID) != "" {
 		return ErrInvalidEvent
 	}
 
+	if len(e.Payload) > 16*1024 {
+		return ErrInvalidEvent
+	}
 	if e.Payload != nil {
 		var value map[string]any
 		if err := json.Unmarshal(e.Payload, &value); err != nil || value == nil {
 			return ErrInvalidEvent
 		}
-		if len(e.Payload) > 16*1024 {
-			return ErrInvalidEvent
-		}
 	}
 	if len(e.ResourceType) > 48 || len(e.ResourceID) > 160 {
+		return ErrInvalidEvent
+	}
+	if e.FixtureRunID != "" && strings.TrimSpace(e.FixtureRunID) != e.FixtureRunID {
 		return ErrInvalidEvent
 	}
 	return nil
