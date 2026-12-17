@@ -182,6 +182,8 @@ func (h *AccountSettingsHandler) writeError(c *gin.Context, err error, operation
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_password"})
 	case errors.Is(err, appauth.ErrSettingsCredentialConflict):
 		c.JSON(http.StatusConflict, gin.H{"error": "credentials_changed_retry"})
+	case errors.Is(err, appauth.ErrSettingsMigrationRequired):
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "account_settings_migration_required"})
 	default:
 		h.logger.ErrorContext(c.Request.Context(),
 			"auth.account_settings.handler_failed",
