@@ -36,10 +36,12 @@
     },
     "content": {
       "type": "object", "additionalProperties": false,
-      "required": ["title", "description"],
+      "required": ["title", "description", "titleDisplay", "descDisplay"],
       "properties": {
         "title": {"type": "string"},
-        "description": {"type": "string"}
+        "description": {"type": "string"},
+        "titleDisplay": {"type": "string", "maxLength": 100},
+        "descDisplay": {"type": "string", "maxLength": 500}
       }
     },
     "limitations": {"type": "array", "items": {"type": "string"}}

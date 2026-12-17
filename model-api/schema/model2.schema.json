@@ -38,10 +38,12 @@
     },
     "content": {
       "type": "object", "additionalProperties": false,
-      "required": ["title", "description"],
+      "required": ["title", "description", "titleDisplay", "descDisplay"],
       "properties": {
         "title": {"type": "string", "minLength": 1, "maxLength": 100},
-        "description": {"type": "string", "minLength": 1, "maxLength": 500}
+        "description": {"type": "string", "minLength": 1, "maxLength": 500},
+        "titleDisplay": {"type": "string", "minLength": 1, "maxLength": 100},
+        "descDisplay": {"type": "string", "minLength": 1, "maxLength": 500}
       }
     },
     "limitations": {"type": "array", "maxItems": 10, "items": {"type": "string", "minLength": 1}}

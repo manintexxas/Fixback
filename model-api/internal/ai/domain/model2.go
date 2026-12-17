@@ -50,8 +50,10 @@ type VisualContext struct {
 }
 
 type ReportContent struct {
-	Title       string `json:"title"`
-	Description string `json:"description"`
+	Title        string `json:"title"`
+	Description  string `json:"description"`
+	TitleDisplay string `json:"titleDisplay"`
+	DescDisplay  string `json:"descDisplay"`
 }
 
 // Model2Result is the fixed structured output contract for MVP.

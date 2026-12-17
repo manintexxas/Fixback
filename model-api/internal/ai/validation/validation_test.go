@@ -21,7 +21,12 @@ func validModel2() domain.Model2Result {
 			VisualRelationships: []domain.VisualRelationship{{Subject: "POTHOLE", Relation: "ADJACENT_TO", Reference: "ROAD_CURB"}},
 			SceneContext: "URBAN_ROAD",
 		},
-		Content: domain.ReportContent{Title: "Kerusakan Permukaan Jalan", Description: "Permukaan aspal menunjukkan lubang dan tepi yang retak."},
+		Content: domain.ReportContent{
+			Title: "Kerusakan Permukaan Jalan",
+			Description: "Permukaan aspal menunjukkan lubang dan tepi yang retak.",
+			TitleDisplay: "Lubang pada permukaan jalan",
+			DescDisplay: "Permukaan jalan berlubang dengan tepi aspal yang retak.",
+		},
 		Limitations: []string{},
 	}
 }
@@ -64,6 +69,34 @@ func TestValidateModel2RejectsTitleOverLimit(t *testing.T) {
 	result.Content.Title = strings.Repeat("x", MaxTitleCharacters+1)
 	if err := ValidateModel2(result); err == nil {
 		t.Fatal("expected overlong title to be rejected")
+	}
+}
+
+func TestValidateModel2RequiresDisplayFields(t *testing.T) {
+	result := validModel2()
+	result.Content.TitleDisplay = ""
+	if err := ValidateModel2(result); err == nil {
+		t.Fatal("expected empty content.titleDisplay to be rejected")
+	}
+
+	result = validModel2()
+	result.Content.DescDisplay = ""
+	if err := ValidateModel2(result); err == nil {
+		t.Fatal("expected empty content.descDisplay to be rejected")
+	}
+}
+
+func TestValidateModel2RejectsDisplayFieldsOverLimit(t *testing.T) {
+	result := validModel2()
+	result.Content.TitleDisplay = strings.Repeat("x", MaxTitleDisplayCharacters+1)
+	if err := ValidateModel2(result); err == nil {
+		t.Fatal("expected overlong content.titleDisplay to be rejected")
+	}
+
+	result = validModel2()
+	result.Content.DescDisplay = strings.Repeat("x", MaxDescDisplayCharacters+1)
+	if err := ValidateModel2(result); err == nil {
+		t.Fatal("expected overlong content.descDisplay to be rejected")
 	}
 }
 

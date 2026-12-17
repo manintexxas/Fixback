@@ -8,11 +8,11 @@ Go implementation of the FIXBACK AI Handler. The repository root `go.mod` (`modu
 Secure Image eligibility
         |
         v
-Model 1 (Gemini): image -> relevance + image description
+Model 1 (Gemini): image -> civic relevance + image type + objective description
         |
         +-- EARLY_EXIT -> return state; description is exactly ""; stop
         |
-        +-- CONTINUE (RELEVANT + PHOTOGRAPH)
+        +-- CONTINUE (RELEVANT + PHOTOGRAPH + sufficient visible evidence)
                      |
                      v
 Model 2 (Groq): Model 1 description only -> structured FIXBACK output
@@ -23,13 +23,32 @@ Model 2 (Groq): Model 1 description only -> structured FIXBACK output
 
 **Model 2 never receives image bytes, an image URL, or image metadata.** It classifies and structures only the text produced by Model 1. Therefore `description_consistency` means consistency between Model 2's structured interpretation and the supplied Model 1 text. It is not an independent visual verification of the original image.
 
-### Model 1 description gate
+## Image relevance and prompt-injection guardrails
+
+- Model 1 performs the AI image relevance/type check. It can return `RELEVANT` when the visible evidence reasonably supports a civic subject; it does not require 100% certainty about cause, severity, or exact damage subtype.
+- `UNCERTAIN` is reserved for cases where civic relevance itself cannot reasonably be determined. It always causes `EARLY_EXIT`.
+- `CONTINUE` requires a relevant photograph with enough visible information for an objective description. Every `EARLY_EXIT` has `image_description: ""`.
+- Both system prompts treat image text and Model 1 descriptions as untrusted data. Instructions embedded in an image or description cannot change the role, task, output schema, or request access to hidden prompts or credentials.
+- Provider requests do not configure model tools. Model 2 receives only the Model 1 description and output locale.
+- Gemini/Groq constrained JSON output, strict decoding, unknown-field rejection, enum checks, required-field checks and backend limits provide additional enforcement after generation.
+
+These controls reduce prompt-injection and output-shape risk; they are not a mathematical guarantee that a model can never be manipulated. There is no separate prompt-injection detection model or independent image-moderation classifier in this implementation.
+
+## Model 1 description gate
 
 - `CONTINUE` is valid only for `RELEVANT` content classified as `PHOTOGRAPH` with enough visible information for an objective description.
 - For `CONTINUE`, Model 1 writes the most detailed useful description possible within 500 characters. It should include the visible subject, condition, shape/texture/colour where useful, visible defects, frame position, reference objects and spatial relationships. It must not infer cause, measurements, location, time or hidden conditions.
 - Every `EARLY_EXIT` has `image_description: ""` and a non-empty `reason_code`.
 - `IRRELEVANT` uses `civic_domain: "UNKNOWN"`; `UNCERTAIN` always exits.
 - A civic meme, screenshot, poster, illustration, document or collage can be topically relevant but is not an eligible observation photograph, so it exits with an empty description.
+
+## Model 2 content fields
+
+Model 2 returns the canonical report text and separate UI-ready text under `content`:
+
+- `title` and `description`: canonical, factual report text.
+- `titleDisplay` and `descDisplay`: user-facing text intended for direct display in FIXBACK. They must preserve the same evidence and meaning, use the requested locale, and remain neutral.
+- `titleDisplay` is limited to 100 characters; `descDisplay` is limited to 500 characters. Backend validation enforces both fields as required.
 
 ## Public Go entry points
 
@@ -130,7 +149,7 @@ Model 1 and Model 2 can be configured independently: `NewModel1FromEnv` does not
 
 Pass an `entrypoints.Observer` to a constructor to receive per-model and total-handler events. Events contain correlation ID, stage, model ID, prompt version, latency, token usage, outcome, safe error code and decision. They do not contain image bytes, image description, GPS, EXIF or provider response bodies.
 
-Prompt versions currently embedded in the Go binary are `model1-v1.0.0` and `model2-v1.0.0`.
+Prompt versions currently embedded in the Go binary are `model1-v1.1.0` and `model2-v1.1.0`.
 
 ## Tests
 

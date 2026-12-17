@@ -67,7 +67,12 @@ func validModel2Response() providers.Model2Response {
 		PrimaryObject: domain.PrimaryObject{ObjectClass: "ROAD", ObjectType: "POTHOLE", EventType: "DAMAGE", ObjectCondition: "DAMAGED", Material: "ASPHALT"},
 		VisualCharacteristics: domain.VisualCharacteristics{VisualFeatures: []string{"CRACKED_EDGE"}, DistinctiveFeatures: []string{"uneven edge"}},
 		VisualContext: domain.VisualContext{VisualReferenceObjects: []string{"ROAD_CURB"}, VisualRelationships: []domain.VisualRelationship{}, SceneContext: "URBAN_ROAD"},
-		Content: domain.ReportContent{Title: "Kerusakan jalan", Description: "Aspal jalan menunjukkan lubang dengan tepi retak."},
+		Content: domain.ReportContent{
+			Title: "Kerusakan jalan",
+			Description: "Aspal jalan menunjukkan lubang dengan tepi retak.",
+			TitleDisplay: "Lubang pada permukaan jalan",
+			DescDisplay: "Permukaan jalan berlubang dengan tepi aspal yang retak.",
+		},
 		Limitations: []string{},
 	}}
 }

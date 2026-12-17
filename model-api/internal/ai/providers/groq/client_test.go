@@ -14,7 +14,7 @@ import (
 )
 
 func validOutput() string {
-	return `{"decision":"ACCEPT","description_consistency":"CONSISTENT","civic_category":"ROAD_DAMAGE","primary_object":{"object_class":"ROAD","object_type":"POTHOLE","event_type":"DAMAGE","object_condition":"DAMAGED","material":"ASPHALT"},"visual_characteristics":{"visual_features":["IRREGULAR_BOUNDARY","CRACKED_EDGE"],"distinctive_features":["uneven edge near curb"]},"visual_context":{"visual_reference_objects":["ROAD_CURB"],"visual_relationships":[{"subject":"POTHOLE","relation":"ADJACENT_TO","reference":"ROAD_CURB"}],"scene_context":"URBAN_ROAD"},"content":{"title":"Kerusakan permukaan jalan","description":"Permukaan aspal memperlihatkan lubang dengan tepi tidak beraturan di dekat trotoar."},"limitations":[]}`
+	return `{"decision":"ACCEPT","description_consistency":"CONSISTENT","civic_category":"ROAD_DAMAGE","primary_object":{"object_class":"ROAD","object_type":"POTHOLE","event_type":"DAMAGE","object_condition":"DAMAGED","material":"ASPHALT"},"visual_characteristics":{"visual_features":["IRREGULAR_BOUNDARY","CRACKED_EDGE"],"distinctive_features":["uneven edge near curb"]},"visual_context":{"visual_reference_objects":["ROAD_CURB"],"visual_relationships":[{"subject":"POTHOLE","relation":"ADJACENT_TO","reference":"ROAD_CURB"}],"scene_context":"URBAN_ROAD"},"content":{"title":"Kerusakan permukaan jalan","description":"Permukaan aspal memperlihatkan lubang dengan tepi tidak beraturan di dekat trotoar.","titleDisplay":"Lubang pada permukaan jalan","descDisplay":"Permukaan jalan berlubang dengan tepi aspal yang retak di dekat trotoar."},"limitations":[]}`
 }
 
 func TestAnalyzeSendsDescriptionOnlyAndParsesModel2Output(t *testing.T) {
@@ -52,7 +52,7 @@ func TestAnalyzeSendsDescriptionOnlyAndParsesModel2Output(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Result.Decision != "ACCEPT" || got.Usage.TotalTokens != 130 {
+	if got.Result.Decision != "ACCEPT" || got.Result.Content.TitleDisplay != "Lubang pada permukaan jalan" || got.Result.Content.DescDisplay == "" || got.Usage.TotalTokens != 130 {
 		t.Fatalf("unexpected response: %#v", got)
 	}
 }
