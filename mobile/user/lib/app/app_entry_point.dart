@@ -86,6 +86,7 @@ class _AppEntryPointState extends State<AppEntryPoint> {
           changeProfilePhoto: widget.profilePhotoApi?.changePhoto,
           updateProfileLocation: widget.profileLocationApi?.updateLocation,
           changeUsername: widget.accountSettingsApi?.changeUsername,
+          loadUsernameState: widget.accountSettingsApi?.loadUsernameState,
           changePassword: widget.accountSettingsApi == null
               ? null
               : (currentPassword, newPassword) =>
