@@ -143,6 +143,7 @@ func assertAuthPersistenceTestSchema(
 		"public.user_experience_fixture_runs",
 		"public.user_experience_rewards",
 		"public.user_experience_notifications",
+		"public.user_notifications",
 		"public.user_experience_level_fixtures",
 		"public.user_profile_statistics",
 		"public.user_profile_season_statistics",
