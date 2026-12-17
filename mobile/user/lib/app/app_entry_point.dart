@@ -8,12 +8,14 @@ import 'package:user/app/shell/app_shell.dart';
 import 'package:user/features/auth/presentation/coordinator/auth_coordinator.dart';
 import 'package:user/features/profile/data/profile_photo_api.dart';
 import 'package:user/features/profile/data/profile_location_api.dart';
+import 'package:user/features/profile/data/account_settings_api.dart';
 
 class AppEntryPoint extends StatefulWidget {
   const AppEntryPoint({
     required this.controller,
     this.profilePhotoApi,
     this.profileLocationApi,
+    this.accountSettingsApi,
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
     super.key,
@@ -22,6 +24,7 @@ class AppEntryPoint extends StatefulWidget {
   final AuthController controller;
   final ProfilePhotoApi? profilePhotoApi;
   final ProfileLocationApi? profileLocationApi;
+  final AccountSettingsApi? accountSettingsApi;
   final ThemeMode themeMode;
   final Future<void> Function(ThemeMode mode)? onThemeModeChanged;
 
@@ -103,6 +106,14 @@ class _AppEntryPointState extends State<AppEntryPoint> {
           loadExperienceSnapshot: widget.controller.loadExperienceSnapshot,
           changeProfilePhoto: widget.profilePhotoApi?.changePhoto,
           updateProfileLocation: widget.profileLocationApi?.updateLocation,
+          changeUsername: widget.accountSettingsApi?.changeUsername,
+          changePassword: widget.accountSettingsApi == null
+              ? null
+              : (currentPassword, newPassword) =>
+                  widget.accountSettingsApi!.changePassword(
+                    currentPassword: currentPassword,
+                    newPassword: newPassword,
+                  ),
         );
 
       case AuthStatus.unavailable:
