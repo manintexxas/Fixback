@@ -17,6 +17,7 @@ import (
 )
 
 type accountSettingsWorkflow interface {
+	GetUsernameState(ctx context.Context, userID string) (appauth.AccountSettingsUsernameState, error)
 	ChangeUsername(ctx context.Context, userID string, username string) (appauth.AccountSettingsUsernameState, error)
 	ChangePassword(ctx context.Context, userID string, currentPassword string, newPassword string) error
 }
@@ -67,6 +68,7 @@ func (h *AccountSettingsHandler) RegisterRoutes(engine *gin.Engine) {
 	timeout := h.requestTimeoutMiddleware()
 	authenticated := httpmiddleware.Authentication(h.accessTokens)
 
+	engine.GET("/v1/account/username", timeout, authenticated, h.GetUsernameState)
 	engine.PATCH("/v1/account/username", timeout, authenticated, h.ChangeUsername)
 	engine.PATCH("/v1/account/password", timeout, authenticated, h.ChangePassword)
 }
@@ -81,6 +83,20 @@ func (h *AccountSettingsHandler) requestTimeoutMiddleware() gin.HandlerFunc {
 			c.JSON(http.StatusGatewayTimeout, gin.H{"error": "request_timeout"})
 		}
 	}
+}
+
+func (h *AccountSettingsHandler) GetUsernameState(c *gin.Context) {
+	principal, ok := httpmiddleware.PrincipalFromContext(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	state, err := h.workflow.GetUsernameState(c.Request.Context(), principal.UserID)
+	if err != nil {
+		h.writeError(c, err, "load_username_state")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": state})
 }
 
 func (h *AccountSettingsHandler) ChangeUsername(c *gin.Context) {
