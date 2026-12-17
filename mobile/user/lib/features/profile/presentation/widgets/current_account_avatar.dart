@@ -15,7 +15,7 @@ import 'package:user/features/auth/presentation/shared/widgets/auth_floating_not
 import 'package:user/features/auth/presentation/shared/widgets/auth_icon_action_button.dart';
 import 'package:user/features/profile/data/profile_photo_store.dart';
 import 'package:user/features/profile/presentation/models/profile_photo_cooldown.dart';
-import 'package:user/features/profile/presentation/widgets/profile_photo_crop_dialog.dart';
+import 'package:user/core/media/photo_adjustment_dialog.dart';
 import 'package:user/features/profile/presentation/widgets/web_profile_camera_dialog.dart';
 
 class CurrentAccountAvatar extends StatefulWidget {
@@ -177,8 +177,8 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
       // Uploaded photos can be positioned and zoomed by the user. Camera
       // captures use a predictable center crop so every avatar stays 1:1.
       final adjustedPhoto = source == ImageSource.gallery
-          ? await ProfilePhotoCropDialog.show(context, photoBytes)
-          : await ProfilePhotoCropDialog.cropToSquare(photoBytes);
+          ? await PhotoAdjustmentDialog.show(context, photoBytes)
+          : await PhotoAdjustmentDialog.cropToSquare(photoBytes);
       if (!mounted || adjustedPhoto == null) return;
 
       stagedPhoto = await _photoStore.stagePhoto(widget.userID, adjustedPhoto);
@@ -270,7 +270,7 @@ class _CurrentAccountAvatarState extends State<CurrentAccountAvatar> {
 
       final photoBytes = await files.first.readAsBytes();
       if (!mounted) return;
-      final adjustedPhoto = await ProfilePhotoCropDialog.show(
+      final adjustedPhoto = await PhotoAdjustmentDialog.show(
         context,
         photoBytes,
       );
