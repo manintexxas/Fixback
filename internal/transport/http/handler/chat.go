@@ -31,6 +31,10 @@ type chatService interface {
 	ListMessages(ctx context.Context, userID, conversationID string, before *domainchat.Cursor, limit int) ([]domainchat.Message, *domainchat.Cursor, error)
 	SendMessage(ctx context.Context, userID, conversationID, clientMessageID, body string) (domainchat.Message, error)
 	MarkConversationRead(ctx context.Context, userID, conversationID string, throughSequence int64) error
+	RequestConnection(ctx context.Context, requesterID, recipientID string) (domainchat.Connection, error)
+	AcceptConnection(ctx context.Context, userID, connectionID string) (domainchat.Connection, error)
+	DeclineConnection(ctx context.Context, userID, connectionID string) error
+	DisconnectConnection(ctx context.Context, userID, connectionID string) error
 }
 
 type ChatHandler struct {
@@ -39,7 +43,7 @@ type ChatHandler struct {
 	logger *slog.Logger
 }
 
-type createDirectConversationRequest struct {
+type createConnectionRequest struct {\n\tRecipientID string `json:\"recipient_id\"`\n}\n\ntype createDirectConversationRequest struct {
 	ParticipantID string "json:\"participant_id\""
 }
 
@@ -70,11 +74,83 @@ func NewChatHandler(service chatService, accessTokens httpmiddleware.AccessToken
 func (h *ChatHandler) RegisterRoutes(engine *gin.Engine) {
 	auth := httpmiddleware.Authentication(h.accessTokens)
 	engine.GET("/v1/chat/recipients", auth, h.FindRecipients)
+	engine.POST("/v1/connections/requests", auth, h.RequestConnection)
+	engine.POST("/v1/connections/:connectionID/accept", auth, h.AcceptConnection)
+	engine.POST("/v1/connections/:connectionID/decline", auth, h.DeclineConnection)
+	engine.DELETE("/v1/connections/:connectionID", auth, h.DisconnectConnection)
 	engine.POST("/v1/chat/conversations", auth, h.CreateDirectConversation)
 	engine.GET("/v1/chat/conversations", auth, h.ListConversations)
 	engine.GET("/v1/chat/conversations/:conversationID/messages", auth, h.ListMessages)
 	engine.POST("/v1/chat/conversations/:conversationID/messages", auth, h.SendMessage)
 	engine.POST("/v1/chat/conversations/:conversationID/read", auth, h.MarkConversationRead)
+}
+
+
+func (h *ChatHandler) RequestConnection(c *gin.Context) {
+	principal, ok := httpmiddleware.PrincipalFromContext(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	var request createConnectionRequest
+	if err := decodeChatJSON(c, &request); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), chatRequestTimeout)
+	defer cancel()
+	item, err := h.service.RequestConnection(ctx, principal.UserID, request.RecipientID)
+	if err != nil {
+		h.fail(c, ctx, err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"data": item})
+}
+
+func (h *ChatHandler) AcceptConnection(c *gin.Context) {
+	principal, ok := httpmiddleware.PrincipalFromContext(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), chatRequestTimeout)
+	defer cancel()
+	item, err := h.service.AcceptConnection(ctx, principal.UserID, c.Param("connectionID"))
+	if err != nil {
+		h.fail(c, ctx, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": item})
+}
+
+func (h *ChatHandler) DeclineConnection(c *gin.Context) {
+	principal, ok := httpmiddleware.PrincipalFromContext(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), chatRequestTimeout)
+	defer cancel()
+	if err := h.service.DeclineConnection(ctx, principal.UserID, c.Param("connectionID")); err != nil {
+		h.fail(c, ctx, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (h *ChatHandler) DisconnectConnection(c *gin.Context) {
+	principal, ok := httpmiddleware.PrincipalFromContext(c)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), chatRequestTimeout)
+	defer cancel()
+	if err := h.service.DisconnectConnection(ctx, principal.UserID, c.Param("connectionID")); err != nil {
+		h.fail(c, ctx, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
 }
 
 func (h *ChatHandler) FindRecipients(c *gin.Context) {
@@ -227,6 +303,18 @@ func (h *ChatHandler) fail(c *gin.Context, ctx context.Context, err error) {
 		c.JSON(http.StatusBadRequest, gin.H{"error":"invalid_cursor"})
 	case errors.Is(err, domainchat.ErrInvalidReadSequence):
 		c.JSON(http.StatusBadRequest, gin.H{"error":"invalid_read_sequence"})
+	case errors.Is(err, domainchat.ErrConnectionNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error":"connection_not_found"})
+	case errors.Is(err, domainchat.ErrConnectionForbidden):
+		c.JSON(http.StatusForbidden, gin.H{"error":"connection_action_forbidden"})
+	case errors.Is(err, domainchat.ErrNotConnected):
+		c.JSON(http.StatusForbidden, gin.H{"error":"connection_required"})
+	case errors.Is(err, domainchat.ErrConnectionPending):
+		c.JSON(http.StatusConflict, gin.H{"error":"connection_request_pending"})
+	case errors.Is(err, domainchat.ErrAlreadyConnected):
+		c.JSON(http.StatusConflict, gin.H{"error":"already_connected"})
+	case errors.Is(err, domainchat.ErrConnectionNotPending):
+		c.JSON(http.StatusConflict, gin.H{"error":"connection_not_pending"})
 	case errors.Is(err, context.Canceled):
 		return
 	case errors.Is(err, context.DeadlineExceeded):
