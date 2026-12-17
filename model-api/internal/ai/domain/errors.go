@@ -1,6 +1,9 @@
 package domain
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 type ErrorCode string
 
@@ -15,20 +18,21 @@ const (
 	ErrorInternal             ErrorCode = "AI_INTERNAL_ERROR"
 )
 
-// AIError is a provider-neutral typed error. The cause is available for
-// errors.Is/errors.As, but generic Error() output never includes provider text.
+// AIError is provider-neutral. Raw provider response bodies are deliberately
+// excluded from Error() and are never retained in Cause by provider adapters.
 type AIError struct {
-	Code      ErrorCode
-	Operation string
-	Retryable bool
-	Cause     error
+	Code       ErrorCode
+	Operation  string
+	Retryable  bool
+	HTTPStatus int
+	RetryAfter time.Duration
+	Cause      error
 }
 
 func (e *AIError) Error() string {
 	if e == nil {
 		return ""
 	}
-	// Provider error text can contain response bodies or sensitive data.
 	return fmt.Sprintf("%s during %s", e.Code, e.Operation)
 }
 
