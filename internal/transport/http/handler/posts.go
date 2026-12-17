@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	domainpost "FB/internal/domain/post"
 	"FB/internal/domain/identity"
+	domainpost "FB/internal/domain/post"
 	httpmiddleware "FB/internal/transport/http/middleware"
 
 	"github.com/gin-gonic/gin"
