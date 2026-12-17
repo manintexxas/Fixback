@@ -88,9 +88,13 @@ SELECT
     status,
     created_at,
     updated_at
-FROM public.posts
-WHERE author_id = $1::uuid
-  AND client_request_id = $2
+FROM public.posts AS p
+JOIN public.users AS u
+    ON u.id = p.author_id
+WHERE p.author_id = $1::uuid
+  AND p.client_request_id = $2
+  AND u.deleted_at IS NULL
+  AND u.status = 'ACTIVE'
 `
 
 	existing, err := scanPost(r.pool.QueryRow(
