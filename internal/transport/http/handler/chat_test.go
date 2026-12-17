@@ -40,7 +40,7 @@ func (s *chatServiceStub) SendMessage(_ context.Context, userID, conversationID,
 		CreatedAt: time.Date(2026, 12, 17, 8, 0, 0, 0, time.UTC),
 	}, nil
 }
-func (s *chatServiceStub) MarkConversationRead(context.Context, string, string) error { return nil }
+func (s *chatServiceStub) MarkConversationRead(context.Context, string, string, int64) error { return nil }
 
 type chatVerifierStub struct{}
 func (chatVerifierStub) Verify(raw string) (token.Claims, error) {
