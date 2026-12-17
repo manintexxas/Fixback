@@ -66,6 +66,7 @@ class _HomePageState extends State<HomePage>
   PhotoCaptureResult? _selectedCaptureEvidence;
   PostLocation? _selectedPostLocation;
   bool _isResolvingPostLocation = false;
+  int _postLocationRequestGeneration = 0;
   bool _isPickingPhoto = false;
   int _lastComposerRequest = 0;
   String? _selectedClientRequestID;
@@ -156,6 +157,7 @@ class _HomePageState extends State<HomePage>
     if (widget.postDetailExpanded?.value == true) {
       widget.postDetailExpanded!.value = false;
     }
+    _postLocationRequestGeneration++;
     _accountSearchController.dispose();
     _postLocationLabelController.dispose();
     _postTransitionController.dispose();
@@ -228,6 +230,8 @@ class _HomePageState extends State<HomePage>
         _originalSelectedPhoto = originalBytes;
         _selectedPhoto = adjustedPreview;
         _selectedCaptureEvidence = captureEvidence;
+        _postLocationRequestGeneration++;
+        _isResolvingPostLocation = false;
         _selectedPostLocation = null;
         _postLocationLabelController.clear();
         _selectedClientRequestID = widget.postsApi?.newClientRequestID();
@@ -274,13 +278,17 @@ class _HomePageState extends State<HomePage>
     if (_isResolvingPostLocation || _isPickingPhoto) return;
 
     if (_selectedPostLocation != null) {
+      _postLocationRequestGeneration++;
       setState(() {
+        _isResolvingPostLocation = false;
         _selectedPostLocation = null;
         _postLocationLabelController.clear();
       });
       return;
     }
 
+    final requestGeneration = ++_postLocationRequestGeneration;
+    final selectedRequestID = _selectedClientRequestID;
     setState(() => _isResolvingPostLocation = true);
     try {
       final capture = _selectedCaptureEvidence;
@@ -327,7 +335,11 @@ class _HomePageState extends State<HomePage>
         longitude = position.longitude;
       }
 
-      if (!mounted) return;
+      if (!mounted ||
+          requestGeneration != _postLocationRequestGeneration ||
+          selectedRequestID != _selectedClientRequestID) {
+        return;
+      }
       setState(() {
         _selectedPostLocation = PostLocation(
           latitude: latitude,
@@ -335,7 +347,7 @@ class _HomePageState extends State<HomePage>
         );
       });
     } on _PostLocationException catch (error) {
-      if (!mounted) return;
+      if (!mounted || requestGeneration != _postLocationRequestGeneration) return;
       _showFloatingNotification(
         AuthNotificationData(
           title: 'Location unavailable',
@@ -344,19 +356,19 @@ class _HomePageState extends State<HomePage>
         ),
       );
     } on LocationServiceDisabledException {
-      if (!mounted) return;
+      if (!mounted || requestGeneration != _postLocationRequestGeneration) return;
       await showLocationAccessGuidance(
         context,
         ForegroundLocationAccess.serviceDisabled,
       );
     } on PermissionDeniedException {
-      if (!mounted) return;
+      if (!mounted || requestGeneration != _postLocationRequestGeneration) return;
       await showLocationAccessGuidance(
         context,
         ForegroundLocationAccess.permissionDenied,
       );
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestGeneration != _postLocationRequestGeneration) return;
       _showFloatingNotification(
         const AuthNotificationData(
           title: 'Location unavailable',
@@ -365,7 +377,10 @@ class _HomePageState extends State<HomePage>
         ),
       );
     } finally {
-      if (mounted) setState(() => _isResolvingPostLocation = false);
+      if (mounted &&
+          requestGeneration == _postLocationRequestGeneration) {
+        setState(() => _isResolvingPostLocation = false);
+      }
     }
   }
 
@@ -829,6 +844,8 @@ class _HomePageState extends State<HomePage>
       _originalSelectedPhoto = null;
       _selectedPhoto = null;
       _selectedCaptureEvidence = null;
+      _postLocationRequestGeneration++;
+      _isResolvingPostLocation = false;
       _selectedPostLocation = null;
       _postLocationLabelController.clear();
       _selectedClientRequestID = null;
@@ -1348,6 +1365,8 @@ class _HomePageState extends State<HomePage>
                                       _originalSelectedPhoto = null;
                                       _selectedPhoto = null;
                                       _selectedCaptureEvidence = null;
+                                      _postLocationRequestGeneration++;
+                                      _isResolvingPostLocation = false;
                                       _selectedPostLocation = null;
                                       _postLocationLabelController.clear();
                                     });

@@ -68,6 +68,13 @@ class _MapsPageState extends State<MapsPage> {
   @override
   void didUpdateWidget(covariant MapsPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive && !widget.isActive) {
+      _requestGeneration++;
+      _viewportDebounce?.cancel();
+      _locations = null;
+      _tracking = UserLocationTracking.none;
+      _isLoading = false;
+    }
     if (oldWidget.postsApi != widget.postsApi) {
       _hasLoadedViewport = false;
       _posts = const [];
