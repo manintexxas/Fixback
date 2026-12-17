@@ -126,7 +126,7 @@ LEFT JOIN LATERAL (
 ) AS latest ON TRUE
 WHERE c.id = $1::uuid
   AND ($2::uuid = c.participant_low_id OR $2::uuid = c.participant_high_id)
-`, conversationID, userID)
+`, conversationID, userID, throughSequence)
 	conversation, err := scanChatConversation(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domainchat.Conversation{}, domainchat.ErrConversationNotFound
@@ -439,7 +439,12 @@ WHERE id = $1::uuid
 	return item, nil
 }
 
-func (r *ChatRepository) MarkConversationRead(ctx context.Context, userID, conversationID string) error {
+func (r *ChatRepository) MarkConversationRead(
+	ctx context.Context,
+	userID string,
+	conversationID string,
+	throughSequence int64,
+) error {
 	if r == nil || r.pool == nil {
 		return errors.New("chat repository database pool is nil")
 	}
@@ -447,11 +452,17 @@ func (r *ChatRepository) MarkConversationRead(ctx context.Context, userID, conve
 UPDATE public.chat_conversations AS c
 SET participant_low_read_sequence = CASE
         WHEN c.participant_low_id = $2::uuid
-            THEN c.last_message_sequence
+            THEN GREATEST(
+                c.participant_low_read_sequence,
+                LEAST($3::bigint, c.last_message_sequence)
+            )
         ELSE c.participant_low_read_sequence END,
     participant_high_read_sequence = CASE
         WHEN c.participant_high_id = $2::uuid
-            THEN c.last_message_sequence
+            THEN GREATEST(
+                c.participant_high_read_sequence,
+                LEAST($3::bigint, c.last_message_sequence)
+            )
         ELSE c.participant_high_read_sequence END,
     updated_at = clock_timestamp()
 FROM public.users AS u
