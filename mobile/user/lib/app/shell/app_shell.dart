@@ -19,6 +19,7 @@ import 'package:user/features/auth/presentation/shared/widgets/auth_floating_not
 import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 import 'package:user/features/profile/presentation/pages/profile_page.dart';
 import 'package:user/features/profile/presentation/pages/settings_page.dart';
+import 'package:user/features/profile/data/account_settings_api.dart';
 import 'widgets/floating_navigation_dock.dart';
 
 /// Hosts authenticated feature pages and preserves their state across tabs.
@@ -30,6 +31,7 @@ class AppShell extends StatefulWidget {
     required this.loadExperienceSnapshot,
     this.updateProfileLocation,
     this.changeUsername,
+    this.loadUsernameState,
     this.changePassword,
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
@@ -43,6 +45,7 @@ class AppShell extends StatefulWidget {
   final Future<ProfileLocationUpdateResult> Function(String locationLabel)?
       updateProfileLocation;
   final Future<void> Function(String username)? changeUsername;
+  final Future<AccountSettingsUsernameState> Function()? loadUsernameState;
   final Future<void> Function(String currentPassword, String newPassword)?
       changePassword;
   final ThemeMode themeMode;
@@ -312,6 +315,7 @@ class _AppShellState extends State<AppShell> {
           onSetLocation: widget.updateProfileLocation == null
               ? null
               : _updateProfileLocation,
+          loadUsernameState: widget.loadUsernameState,
           onChangeUsername: widget.changeUsername == null
               ? null
               : _changeProfileUsername,
