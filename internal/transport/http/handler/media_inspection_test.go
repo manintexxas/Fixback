@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	mediaimage "FB/internal/media/secureimage"
+	secureimageapi "github.com/manintexxas/idiomatic-desain-pattern/03-SecureImage"
 	"FB/internal/platform/security/token"
 	"github.com/gin-gonic/gin"
 )
@@ -194,7 +195,7 @@ func TestMediaInspectionRejectsWrongMultipartField(t *testing.T) {
 	}
 }
 
-var secureimageProcessingReportFixture = mediaimage.ProcessingReport{
+var secureimageProcessingReportFixture = secureimageapi.ProcessingReport{
 	DecodeState:"passed", ReencodeState:"passed", SanitizationState:"passed",
 	VerificationState:"passed", OutputFormat:"png", OutputWidth:32, OutputHeight:24,
 	OutputSizeBytes:900, OutputSHA256:"clean-hash",
