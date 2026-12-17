@@ -1,5 +1,41 @@
 import '../../../core/network/api_exception.dart';
 
+class ChatConnection {
+  const ChatConnection({
+    required this.id,
+    required this.requestedByUserId,
+    required this.status,
+    required this.requestedAt,
+  });
+
+  final String id;
+  final String requestedByUserId;
+  final String status;
+  final DateTime requestedAt;
+
+  factory ChatConnection.fromJson(Map<String, dynamic> json) {
+    final id = json['id'];
+    final requestedBy = json['requested_by_user_id'];
+    final status = json['status'];
+    final rawRequestedAt = json['requested_at'];
+    final requestedAt = rawRequestedAt is String
+        ? DateTime.tryParse(rawRequestedAt)
+        : null;
+    if (id is! String ||
+        requestedBy is! String ||
+        status is! String ||
+        requestedAt == null) {
+      throw const ApiException(code: 'invalid_server_response');
+    }
+    return ChatConnection(
+      id: id,
+      requestedByUserId: requestedBy,
+      status: status,
+      requestedAt: requestedAt.toUtc(),
+    );
+  }
+}
+
 class ChatRecipient {
   const ChatRecipient({required this.userId, required this.username});
 
@@ -59,6 +95,7 @@ class ChatConversation {
     required this.createdAt,
     required this.activityAt,
     this.lastMessage,
+    this.isConnected = true,
   });
 
   final String id;
@@ -67,11 +104,14 @@ class ChatConversation {
   final int unreadCount;
   final DateTime createdAt;
   final DateTime activityAt;
+  final bool isConnected;
 
   factory ChatConversation.fromJson(Map<String, dynamic> json) {
     final id = json['id'];
     final other = json['other_participant'];
     final unread = json['unread_count'];
+    final rawIsConnected = json['is_connected'];
+    final isConnected = rawIsConnected is bool ? rawIsConnected : true;
     final rawCreatedAt = json['created_at'];
     final rawActivityAt = json['activity_at'];
     final createdAt = rawCreatedAt is String
@@ -109,6 +149,7 @@ class ChatConversation {
       createdAt: createdAt.toUtc(),
       activityAt: activityAt.toUtc(),
       lastMessage: lastMessage,
+      isConnected: isConnected,
     );
   }
 }
