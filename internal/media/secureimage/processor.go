@@ -22,6 +22,9 @@ const (
 var (
 	ErrNilContext = errors.New("secure image: context is nil")
 	ErrNilProcessor = errors.New("secure image: processor is nil")
+	ErrEmptyInput = secureimageapi.ErrEmptyInput
+	ErrInputTooLarge = secureimageapi.ErrInputTooLarge
+	ErrUnsupportedFormat = secureimageapi.ErrUnsupportedFormat
 	ErrEmptySanitizedOutput = errors.New("secure image: dependency returned an empty sanitized image")
 	ErrMissingProcessingReport = errors.New("secure image: dependency returned no processing report")
 )

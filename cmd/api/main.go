@@ -193,6 +193,15 @@ func run() error {
 	}
 	postsHandler.RegisterRoutes(apiHandler)
 
+	mediaInspectionHandler, err := bootstrap.NewMediaInspectionHandler(
+		cfg.Auth,
+		appLogger,
+	)
+	if err != nil {
+		return fmt.Errorf("initialize media inspection module: %w", err)
+	}
+	mediaInspectionHandler.RegisterRoutes(apiHandler)
+
 	var serverHandler http.Handler = apiHandler
 
 	if cfg.App.Environment == "development" {

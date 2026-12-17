@@ -106,6 +106,10 @@ jobs:
 
       - name: Run SecureImage adapter tests
         run: go test ./internal/media/secureimage -count=1
+        
+
+      - name: Run Media Inspection HTTP tests
+        run: go test ./internal/transport/http/handler -run "^TestMediaInspection" -count=1
 
       - name: Run Go vet
         run: go vet ./...
