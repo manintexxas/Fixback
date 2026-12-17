@@ -240,16 +240,7 @@ class _PhotoCapturePageState extends State<PhotoCapturePage>
 
     try {
       final image = await controller.takePicture();
-      late final Uint8List bytes;
-      try {
-        bytes = await image.readAsBytes();
-      } finally {
-        try {
-          await image.delete();
-        } catch (_) {
-          // Temporary-file cleanup must not discard a successfully read photo.
-        }
-      }
+      final bytes = await image.readAsBytes();
       if (!mounted || _isDisposed) return;
 
       Navigator.of(context).pop(
