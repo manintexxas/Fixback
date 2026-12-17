@@ -1,55 +1,53 @@
 package domain
 
-import "testing"
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
 
-func TestModel1ContinueRequiresRelevantDetailedDescription(t *testing.T) {
-	result := Model1Result{
-		Decision: DecisionContinue, CivicRelevance: CivicRelevanceRelevant,
-		CivicDomain: "ROAD_TRANSPORT", ImageType: "PHOTOGRAPH",
-		ImageDescription: "A road surface has a visible pothole near the curb.",
-	}
+func TestModel1ContinueRequiresRelevantDescription(t *testing.T) {
+	result := Model1Result{Decision: DecisionContinue, CivicRelevance: CivicRelevanceRelevant, CivicDomain: "ROAD_TRANSPORT", ImageType: "PHOTOGRAPH", ImageDescription: "A pothole is visible on the asphalt road."}
 	if err := result.Validate(); err != nil {
-		t.Fatalf("expected valid continue result, got %v", err)
+		t.Fatalf("expected valid continue: %v", err)
 	}
 }
 
 func TestModel1EarlyExitRequiresEmptyDescriptionAndReason(t *testing.T) {
 	reason := "NON_CIVIC_CONTENT"
-	result := Model1Result{
-		Decision: DecisionEarlyExit, CivicRelevance: CivicRelevanceIrrelevant,
-		CivicDomain: "UNKNOWN", ImageType: "PHOTOGRAPH",
-		ImageDescription: "", ReasonCode: &reason,
-	}
+	result := Model1Result{Decision: DecisionEarlyExit, CivicRelevance: CivicRelevanceIrrelevant, CivicDomain: "UNKNOWN", ImageType: "PHOTOGRAPH", ImageDescription: "", ReasonCode: &reason}
 	if err := result.Validate(); err != nil {
-		t.Fatalf("expected valid early-exit result, got %v", err)
+		t.Fatalf("expected valid early exit: %v", err)
 	}
 }
 
 func TestModel1EarlyExitRejectsDescription(t *testing.T) {
 	reason := "NON_CIVIC_CONTENT"
-	result := Model1Result{
-		Decision: DecisionEarlyExit, CivicRelevance: CivicRelevanceIrrelevant,
-		CivicDomain: "UNKNOWN", ImageType: "PHOTOGRAPH",
-		ImageDescription: "A person standing in a room.", ReasonCode: &reason,
-	}
+	result := Model1Result{Decision: DecisionEarlyExit, CivicRelevance: CivicRelevanceIrrelevant, CivicDomain: "UNKNOWN", ImageType: "PHOTOGRAPH", ImageDescription: "A meal on a table.", ReasonCode: &reason}
 	if err := result.Validate(); err == nil {
-		t.Fatal("expected non-empty description on EARLY_EXIT to fail")
+		t.Fatal("expected non-empty early-exit description to fail")
 	}
 }
 
-func TestModel1ContinueRejectsIrrelevantImage(t *testing.T) {
-	result := Model1Result{
-		Decision: DecisionContinue, CivicRelevance: CivicRelevanceIrrelevant,
-		CivicDomain: "UNKNOWN", ImageType: "PHOTOGRAPH",
-		ImageDescription: "A detailed description.",
-	}
+func TestModel1ContinueRejectsIrrelevant(t *testing.T) {
+	result := Model1Result{Decision: DecisionContinue, CivicRelevance: CivicRelevanceIrrelevant, CivicDomain: "UNKNOWN", ImageType: "PHOTOGRAPH", ImageDescription: "A sufficiently detailed description."}
 	if err := result.Validate(); err == nil {
-		t.Fatal("expected IRRELEVANT + CONTINUE to fail")
+		t.Fatal("expected irrelevant content to fail")
 	}
 }
 
 func TestModel2InputRejectsEmptyDescription(t *testing.T) {
-	if err := (Model2Input{}).Validate(); err == nil {
-		t.Fatal("expected empty Model 2 input to fail")
+	if err := (Model2Input{OutputLocale: "id-ID"}).Validate(); err == nil {
+		t.Fatal("expected empty description to fail")
+	}
+}
+
+func TestModel1InputDoesNotSerializeImageBytes(t *testing.T) {
+	payload, err := json.Marshal(Model1Input{ImageBytes: []byte("secret-image-bytes"), MIMEType: "image/jpeg"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(payload), "secret-image-bytes") || strings.Contains(string(payload), "ImageBytes") {
+		t.Fatalf("image bytes must not be JSON serialized: %s", payload)
 	}
 }

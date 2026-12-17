@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "FIXBACK Model 1 Output",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["decision", "civic_relevance", "civic_domain", "image_type", "image_description", "reason_code"],
+  "properties": {
+    "decision": {"type": "string", "enum": ["CONTINUE", "EARLY_EXIT"]},
+    "civic_relevance": {"type": "string", "enum": ["RELEVANT", "IRRELEVANT", "UNCERTAIN"]},
+    "civic_domain": {"type": "string", "enum": ["ROAD_TRANSPORT", "WATER_FLOODING", "WASTE_CLEANLINESS", "PUBLIC_INFRASTRUCTURE", "PUBLIC_FACILITY", "PUBLIC_SPACE", "ENVIRONMENT", "OTHER_CIVIC", "UNKNOWN"]},
+    "image_type": {"type": "string", "enum": ["PHOTOGRAPH", "SCREENSHOT", "MEME", "ILLUSTRATION", "DOCUMENT", "POSTER", "COLLAGE", "UNKNOWN"]},
+    "image_description": {"type": "string", "maxLength": 500},
+    "reason_code": {"oneOf": [{"type": "null"}, {"type": "string", "enum": ["NON_CIVIC_CONTENT", "NON_PHOTOGRAPHIC_MEDIA", "UNIDENTIFIABLE_IMAGE", "INSUFFICIENT_VISUAL_CONTENT", "UNCERTAIN_RELEVANCE", "UNSUPPORTED_IMAGE_TYPE"]}]}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"decision": {"const": "CONTINUE"}}},
+      "then": {"properties": {"civic_relevance": {"const": "RELEVANT"}, "image_type": {"const": "PHOTOGRAPH"}, "image_description": {"minLength": 1}, "reason_code": {"type": "null"}}}
+    },
+    {
+      "if": {"properties": {"decision": {"const": "EARLY_EXIT"}}},
+      "then": {"properties": {"image_description": {"maxLength": 0}, "reason_code": {"type": "string"}}}
+    },
+    {
+      "if": {"properties": {"civic_relevance": {"const": "UNCERTAIN"}}},
+      "then": {"properties": {"decision": {"const": "EARLY_EXIT"}}}
+    },
+    {
+      "if": {"properties": {"civic_relevance": {"const": "IRRELEVANT"}}},
+      "then": {"properties": {"decision": {"const": "EARLY_EXIT"}, "civic_domain": {"const": "UNKNOWN"}}}
+    }
+  ]
+}

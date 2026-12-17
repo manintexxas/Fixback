@@ -15,8 +15,8 @@ const (
 	ErrorInternal             ErrorCode = "AI_INTERNAL_ERROR"
 )
 
-// AIError is a typed, provider-neutral error. Cause is never serialized to a
-// user-facing response; callers decide what safe fields may be logged.
+// AIError is a provider-neutral typed error. The cause is available for
+// errors.Is/errors.As, but generic Error() output never includes provider text.
 type AIError struct {
 	Code      ErrorCode
 	Operation string
@@ -28,10 +28,8 @@ func (e *AIError) Error() string {
 	if e == nil {
 		return ""
 	}
-	if e.Cause == nil {
-		return fmt.Sprintf("%s during %s", e.Code, e.Operation)
-	}
-	return fmt.Sprintf("%s during %s: %v", e.Code, e.Operation, e.Cause)
+	// Provider error text can contain response bodies or sensitive data.
+	return fmt.Sprintf("%s during %s", e.Code, e.Operation)
 }
 
 func (e *AIError) Unwrap() error {

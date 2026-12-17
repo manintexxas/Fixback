@@ -9,12 +9,12 @@ import (
 )
 
 // ProviderConfig contains settings for one model adapter. APIKey is sensitive
-// and must never be included in logs or formatted configuration dumps.
+// and excluded from JSON serialization.
 type ProviderConfig struct {
-	Provider string
-	Model    string
-	APIKey   string
-	Timeout  time.Duration
+	Provider string        `json:"provider"`
+	Model    string        `json:"model"`
+	APIKey   string        `json:"-"`
+	Timeout  time.Duration `json:"timeout"`
 }
 
 type Config struct {
@@ -27,13 +27,10 @@ type Config struct {
 
 type lookupFunc func(string) (string, bool)
 
-// Load reads process environment variables. It does not require API keys at
-// startup so model-specific entry points can be configured independently.
 func Load() (Config, error) {
 	return load(os.LookupEnv)
 }
 
-// load is separated from os.LookupEnv to make configuration tests deterministic.
 func load(lookup lookupFunc) (Config, error) {
 	model1Provider := stringValue(lookup, "MODEL1_PROVIDER", "gemini")
 	model1Key := firstValue(lookup, "MODEL1_API_KEY", "GEMINI_API_KEY")
@@ -65,8 +62,9 @@ func load(lookup lookupFunc) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
-	if maxRetries < 0 || maxRetries > 3 {
-		return Config{}, fmt.Errorf("AI_MAX_RETRIES must be between 0 and 3")
+	// The MVP permits at most one controlled retry for transient provider errors.
+	if maxRetries < 0 || maxRetries > 1 {
+		return Config{}, fmt.Errorf("AI_MAX_RETRIES must be between 0 and 1")
 	}
 
 	cfg := Config{
@@ -99,8 +97,7 @@ func load(lookup lookupFunc) (Config, error) {
 	return cfg, nil
 }
 
-// ValidateModel1 and ValidateModel2 intentionally validate credentials
-// separately; independent model entry points must not require the other key.
+// Credentials are validated independently so a caller may invoke one model.
 func (c Config) ValidateModel1() error { return validateProvider("MODEL1", c.Model1) }
 func (c Config) ValidateModel2() error { return validateProvider("MODEL2", c.Model2) }
 

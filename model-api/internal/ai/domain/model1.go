@@ -7,13 +7,12 @@ import (
 )
 
 // Model1Input is the only AI-domain input that contains image bytes.
-// Image bytes are intentionally excluded from JSON serialization and logs.
+// Both fields are excluded from generic JSON serialization to avoid leakage.
 type Model1Input struct {
-	ImageBytes []byte
-	MIMEType   string
+	ImageBytes []byte `json:"-"`
+	MIMEType   string `json:"-"`
 }
 
-// Validate checks basic input invariants before a provider call.
 func (in Model1Input) Validate() error {
 	if len(in.ImageBytes) == 0 {
 		return errors.New("model 1 image bytes are empty")
@@ -24,8 +23,8 @@ func (in Model1Input) Validate() error {
 	return nil
 }
 
-// Model1Result is Model 1's domain contract.
-// For EARLY_EXIT, ImageDescription MUST be the empty string.
+// Model1Result is Model 1's JSON contract. EARLY_EXIT always has an empty
+// description under the stricter FIXBACK instruction adopted for migration.
 type Model1Result struct {
 	Decision         Decision       `json:"decision"`
 	CivicRelevance   CivicRelevance `json:"civic_relevance"`
@@ -35,9 +34,6 @@ type Model1Result struct {
 	ReasonCode       *string        `json:"reason_code"`
 }
 
-// Validate enforces the relevance-gated description rule at the domain edge.
-// A detailed description is permitted only for relevant images that continue
-// to Model 2. Every early exit has an empty description and an explicit reason.
 func (r Model1Result) Validate() error {
 	if strings.TrimSpace(r.CivicDomain) == "" {
 		return errors.New("model 1 civic_domain is required")
@@ -45,7 +41,6 @@ func (r Model1Result) Validate() error {
 	if strings.TrimSpace(r.ImageType) == "" {
 		return errors.New("model 1 image_type is required")
 	}
-
 	switch r.Decision {
 	case DecisionContinue:
 		if r.CivicRelevance != CivicRelevanceRelevant {
@@ -64,14 +59,8 @@ func (r Model1Result) Validate() error {
 		if r.ReasonCode == nil || strings.TrimSpace(*r.ReasonCode) == "" {
 			return errors.New("EARLY_EXIT requires a non-empty reason_code")
 		}
-		if r.CivicRelevance != CivicRelevanceRelevant &&
-			r.CivicRelevance != CivicRelevanceIrrelevant &&
-			r.CivicRelevance != CivicRelevanceUncertain {
-			return fmt.Errorf("unsupported civic_relevance %q", r.CivicRelevance)
-		}
 	default:
 		return fmt.Errorf("unsupported model 1 decision %q", r.Decision)
 	}
-
 	return nil
 }
