@@ -23,10 +23,13 @@ class _QueueHttpClient extends http.BaseClient {
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     requests.add(request);
     final reply = replies.removeAt(0);
+    final body = reply.statusCode == 204 ? '' : jsonEncode(reply.body);
     return http.StreamedResponse(
-      Stream<List<int>>.value(utf8.encode(jsonEncode(reply.body))),
+      Stream<List<int>>.value(utf8.encode(body)),
       reply.statusCode,
-      headers: const {'content-type': 'application/json'},
+      headers: reply.statusCode == 204
+          ? const {}
+          : const {'content-type': 'application/json'},
     );
   }
 }
