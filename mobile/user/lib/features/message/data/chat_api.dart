@@ -86,12 +86,15 @@ class ChatApi {
     return ChatMessage.fromJson(chatReadMap(response['data']));
   }
 
-  /// Read markers are monotonic, so retrying this POST is safe.
-  Future<void> markConversationRead(String conversationId) async {
+  /// Marks only the highest sequence returned to the conversation view as read.
+  Future<void> markConversationRead(
+    String conversationId, {
+    required int throughSequence,
+  }) async {
     final token = await _requireAccessToken();
     await _apiClient.postJson(
       'v1/chat/conversations/$conversationId/read',
-      body: const <String, Object?>{},
+      body: <String, Object?>{'through_sequence': throughSequence},
       bearerToken: token,
     );
   }
