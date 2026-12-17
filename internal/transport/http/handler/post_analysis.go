@@ -3,6 +3,7 @@ package handler
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"image"
 	_ "image/jpeg"
@@ -16,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	domainNotification "FB/internal/domain/notification"
 	domainpost "FB/internal/domain/post"
 	"FB/internal/media/quality"
 	"FB/internal/media/secureimage"
@@ -44,10 +46,15 @@ type postAnalysisDraftCreator interface {
 	CreateAnalyzedDraft(ctx context.Context, input domainpost.AnalyzedDraftInput, sanitizedBytes []byte, extension string) (domainpost.Post, error)
 }
 
+type postAnalysisNotificationPublisher interface {
+	Publish(context.Context, domainNotification.Event) error
+}
+
 type PostAnalysisHandler struct {
 	processor postAnalysisImageProcessor
 	analyzer issuePostAnalyzer
 	workflow postAnalysisDraftCreator
+	notifications postAnalysisNotificationPublisher
 	accessTokens httpmiddleware.AccessTokenVerifier
 	logger *slog.Logger
 }
@@ -119,7 +126,7 @@ func (h *PostAnalysisHandler) Analyze(c *gin.Context) {
 	mediaCtx, cancelMedia := context.WithTimeout(requestCtx, postMediaProcessTimeout)
 	processed, err := h.processor.Process(mediaCtx, input.ImageBytes)
 	cancelMedia()
-	if err != nil { h.failMedia(c, requestCtx, err); return }
+	if err != nil { h.failMedia(c, requestCtx, principal.UserID, input.ClientRequestID, err); return }
 	if len(processed.SanitizedBytes) == 0 {
 		c.JSON(http.StatusUnprocessableEntity, gin.H{"error":"image_unprocessable"}); return
 	}
@@ -138,7 +145,7 @@ func (h *PostAnalysisHandler) Analyze(c *gin.Context) {
 		entrypoints.Model1Input{ImageBytes:processed.SanitizedBytes, MIMEType:mimeType},
 		input.Body,
 	)
-	if err != nil { h.failAI(c, requestCtx, err); return }
+	if err != nil { h.failAI(c, requestCtx, principal.UserID, input.ClientRequestID, err); return }
 	publicStatus, eligible, valid := postAnalysisStatus(pipeline.Status)
 	if !valid {
 		h.logger.ErrorContext(requestCtx, "posts.issue_analysis.invalid_pipeline_status",
@@ -204,7 +211,7 @@ func (h *PostAnalysisHandler) Analyze(c *gin.Context) {
 				})
 				return
 			}
-			h.failDraft(c, requestCtx, createErr)
+			h.failDraft(c, requestCtx, principal.UserID, input.ClientRequestID, createErr)
 			return
 		}
 		response.Persisted = true
@@ -297,51 +304,100 @@ func postAnalysisStatus(status entrypoints.PipelineStatus) (string,bool,bool) {
 	default:return "",false,false
 	}
 }
-func (h *PostAnalysisHandler) failMedia(c *gin.Context,ctx context.Context,err error) {
+func (h *PostAnalysisHandler) SetNotificationPublisher(publisher postAnalysisNotificationPublisher) {
+	h.notifications = publisher
+}
+
+func (h *PostAnalysisHandler) publishUploadFailure(
+	requestCtx context.Context,
+	userID string,
+	clientRequestID string,
+) {
+	if h.notifications == nil || strings.TrimSpace(userID) == "" ||
+		strings.TrimSpace(clientRequestID) == "" {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(requestCtx), 2*time.Second)
+	defer cancel()
+
+	err := h.notifications.Publish(ctx, domainNotification.Event{
+		RecipientUserID: userID,
+		Type: domainNotification.EventPostUploadFailed,
+		Category: domainNotification.CategorySystem,
+		ResourceType: "POST_SUBMISSION",
+		ResourceID: clientRequestID,
+		IdempotencyKey: "post-upload-failed:" + clientRequestID,
+		Payload: json.RawMessage(`{"failure_message":"The post could not be processed. Please try again."}`),
+	})
+	if err != nil {
+		h.logger.WarnContext(ctx, "posts.notification.upload_failure_write_failed",
+			"component", "notifications",
+			"reason_code", "POST_UPLOAD_FAILURE_NOTIFICATION_FAILED",
+		)
+	}
+}
+
+func (h *PostAnalysisHandler) failMedia(c *gin.Context,ctx context.Context,userID,requestID string,err error) {
 	switch {
 	case errors.Is(err,secureimage.ErrEmptyInput): c.JSON(http.StatusBadRequest,gin.H{"error":"image_required"})
 	case errors.Is(err,secureimage.ErrInputTooLarge): c.JSON(http.StatusRequestEntityTooLarge,gin.H{"error":"image_too_large"})
 	case errors.Is(err,secureimage.ErrUnsupportedFormat): c.JSON(http.StatusUnsupportedMediaType,gin.H{"error":"unsupported_image_format"})
 	case errors.Is(err,context.Canceled): return
-	case errors.Is(err,context.DeadlineExceeded): c.JSON(http.StatusGatewayTimeout,gin.H{"error":"media_processing_timeout"})
+	case errors.Is(err,context.DeadlineExceeded):
+		h.publishUploadFailure(ctx,userID,requestID)
+		c.JSON(http.StatusGatewayTimeout,gin.H{"error":"media_processing_timeout"})
 	default:
+		h.publishUploadFailure(ctx,userID,requestID)
 		h.logger.WarnContext(ctx,"posts.issue_analysis.media_processing_failed","component","post_analysis","reason_code","POST_ANALYSIS_IMAGE_UNPROCESSABLE")
 		c.JSON(http.StatusUnprocessableEntity,gin.H{"error":"image_unprocessable"})
 	}
 }
-func (h *PostAnalysisHandler) failAI(c *gin.Context,ctx context.Context,err error) {
+func (h *PostAnalysisHandler) failAI(c *gin.Context,ctx context.Context,userID,requestID string,err error) {
 	switch {
 	case errors.Is(err,context.Canceled): return
-	case errors.Is(err,context.DeadlineExceeded): c.JSON(http.StatusGatewayTimeout,gin.H{"error":"ai_timeout"})
+	case errors.Is(err,context.DeadlineExceeded):
+		h.publishUploadFailure(ctx,userID,requestID)
+		c.JSON(http.StatusGatewayTimeout,gin.H{"error":"ai_timeout"})
 	default:
 		var aiErr *entrypoints.AIError
 		if errors.As(err,&aiErr) {
 			switch aiErr.Code {
-			case entrypoints.AIErrorProviderTimeout,entrypoints.AIErrorRequestCancelled: c.JSON(http.StatusGatewayTimeout,gin.H{"error":"ai_timeout"})
+			case entrypoints.AIErrorProviderTimeout,entrypoints.AIErrorRequestCancelled:
+				h.publishUploadFailure(ctx,userID,requestID)
+				c.JSON(http.StatusGatewayTimeout,gin.H{"error":"ai_timeout"})
 			case entrypoints.AIErrorInvalidInput: c.JSON(http.StatusBadRequest,gin.H{"error":"invalid_ai_input"})
 			case entrypoints.AIErrorInvalidOutput:
+				h.publishUploadFailure(ctx,userID,requestID)
 				h.logger.ErrorContext(ctx,"posts.issue_analysis.invalid_ai_output","component","post_analysis","reason_code",string(aiErr.Code))
 				c.JSON(http.StatusBadGateway,gin.H{"error":"ai_invalid_response"})
 			default:
+				h.publishUploadFailure(ctx,userID,requestID)
 				h.logger.WarnContext(ctx,"posts.issue_analysis.provider_unavailable","component","post_analysis","reason_code",string(aiErr.Code))
 				c.JSON(http.StatusServiceUnavailable,gin.H{"error":"ai_unavailable"})
 			}
 			return
 		}
+		h.publishUploadFailure(ctx,userID,requestID)
 		h.logger.ErrorContext(ctx,"posts.issue_analysis.failed","component","post_analysis","reason_code","POST_ANALYSIS_FAILED")
 		c.JSON(http.StatusServiceUnavailable,gin.H{"error":"ai_unavailable"})
 	}
 }
-func (h *PostAnalysisHandler) failDraft(c *gin.Context,ctx context.Context,err error) {
+func (h *PostAnalysisHandler) failDraft(c *gin.Context,ctx context.Context,userID,requestID string,err error) {
 	switch {
 	case errors.Is(err,domainpost.ErrInvalidRequestID): c.JSON(http.StatusBadRequest,gin.H{"error":"invalid_client_request_id"})
 	case errors.Is(err,domainpost.ErrInvalidBody): c.JSON(http.StatusBadRequest,gin.H{"error":"invalid_post_body"})
 	case errors.Is(err,domainpost.ErrBodyTooLong): c.JSON(http.StatusBadRequest,gin.H{"error":"post_body_too_long"})
 	case errors.Is(err,domainpost.ErrIdempotencyConflict): c.JSON(http.StatusConflict,gin.H{"error":"idempotency_conflict"})
-	case errors.Is(err,domainpost.ErrInvalidAnalyzedContent): c.JSON(http.StatusBadGateway,gin.H{"error":"ai_invalid_response"})
+	case errors.Is(err,domainpost.ErrInvalidAnalyzedContent):
+		h.publishUploadFailure(ctx,userID,requestID)
+		c.JSON(http.StatusBadGateway,gin.H{"error":"ai_invalid_response"})
 	case errors.Is(err,context.Canceled): return
-	case errors.Is(err,context.DeadlineExceeded): c.JSON(http.StatusGatewayTimeout,gin.H{"error":"request_timeout"})
+	case errors.Is(err,context.DeadlineExceeded):
+		h.publishUploadFailure(ctx,userID,requestID)
+		c.JSON(http.StatusGatewayTimeout,gin.H{"error":"request_timeout"})
 	default:
+		h.publishUploadFailure(ctx,userID,requestID)
 		h.logger.ErrorContext(ctx,"posts.issue_analysis.draft_persistence_failed","component","posts","reason_code","POST_DRAFT_PERSISTENCE_FAILED")
 		c.JSON(http.StatusServiceUnavailable,gin.H{"error":"posts_unavailable"})
 	}
