@@ -163,6 +163,6 @@ go vet ./model-api/...
 
 Provider tests use `httptest` and do not require real API keys. They verify payload shape, Model 1 image transmission, Model 2 text-only input, structured-output configuration, output validation and rate-limit handling. They do not prove live-provider credentials, account entitlements, model availability for a particular key, or live generation quality.
 
-## Migration note
+## Runtime
 
-The original Python source and tests remain in the repository as audit references. They have not been deleted. Once the Go migration and user audit are complete, the remaining Python files can be removed in a separate, explicit cleanup commit.
+The Model API implementation is Go-only. Python source files and the legacy Python dependency manifest have been removed from this directory.
