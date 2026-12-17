@@ -436,3 +436,15 @@ func newPostID() (string, error) {
 	raw := hex.EncodeToString(value[:])
 	return raw[:8] + "-" + raw[8:12] + "-" + raw[12:16] + "-" + raw[16:20] + "-" + raw[20:], nil
 }
+
+
+// IsPublished reports whether a post is currently visible in the in-memory feed.
+func (r *MemoryRepository) IsPublished(ctx context.Context, postID string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	record, exists := r.posts[postID]
+	return exists && record.post.Status == domainpost.StatusPublished && record.post.PublishedAt != nil, nil
+}
