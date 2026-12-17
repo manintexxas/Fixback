@@ -77,7 +77,7 @@ class PhotoAdjustmentDialog extends StatefulWidget {
         );
       }
 
-      return _renderCrop(image, sourceRect);
+      return await _renderCrop(image, sourceRect);
     } finally {
       image.dispose();
     }
