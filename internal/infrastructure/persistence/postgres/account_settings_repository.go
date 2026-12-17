@@ -148,7 +148,10 @@ FOR UPDATE
 INSERT INTO public.auth_account_settings_grants (user_id, expires_at)
 VALUES ($1::uuid, clock_timestamp() + INTERVAL '30 seconds')
 `, userID); err != nil {
-		return fmt.Errorf("authorize account settings credential update: %w", err)
+		return fmt.Errorf(
+			"authorize account settings credential update: %w",
+			mapAccountSettingsPostgresError(err),
+		)
 	}
 
 	_, err = tx.Exec(ctx, `
