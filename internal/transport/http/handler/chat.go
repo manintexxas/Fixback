@@ -45,20 +45,20 @@ type ChatHandler struct {
 }
 
 type createConnectionRequest struct {
-	RecipientID string "json:\"recipient_id\""
+	RecipientID string `json:"recipient_id"`
 }
 
 type createDirectConversationRequest struct {
-	ParticipantID string "json:\"participant_id\""
+	ParticipantID string `json:"participant_id"`
 }
 
 type sendChatMessageRequest struct {
-	ClientMessageID string "json:\"client_message_id\""
-	Body string "json:\"body\""
+	ClientMessageID string `json:"client_message_id"`
+	Body string `json:"body"`
 }
 
 type markChatReadRequest struct {
-	ThroughSequence int64 "json:\"through_sequence\""
+	ThroughSequence int64 `json:"through_sequence"`
 }
 
 func NewChatHandler(service chatService, accessTokens httpmiddleware.AccessTokenVerifier, logger *slog.Logger) (*ChatHandler, error) {
