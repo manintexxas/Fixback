@@ -107,6 +107,7 @@ class ApiClient {
       code: _readErrorCode(payload),
       statusCode: response.statusCode,
       retryAfterSeconds: _readRetryAfter(response.headers, payload),
+      details: payload,
     );
   }
 
