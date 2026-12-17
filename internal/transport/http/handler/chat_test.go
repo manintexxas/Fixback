@@ -40,6 +40,7 @@ func (s *chatServiceStub) SendMessage(_ context.Context, userID, conversationID,
 		ConversationID: conversationID,
 		SenderID: userID,
 		Body: body,
+		Sequence: 1,
 		CreatedAt: time.Date(2026, 12, 17, 8, 0, 0, 0, time.UTC),
 	}, nil
 }
