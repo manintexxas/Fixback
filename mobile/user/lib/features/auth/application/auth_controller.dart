@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../experience/data/experience_snapshot.dart';
+import '../../activity/data/notification_models.dart';
 import '../data/auth_account.dart';
 import '../data/auth_repository.dart';
 import '../data/auth_session.dart';
