@@ -1,0 +1,431 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	appChat "FB/internal/application/chat"
+	domainchat "FB/internal/domain/chat"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+type ChatRepository struct {
+	pool *pgxpool.Pool
+}
+
+var _ appChat.Repository = (*ChatRepository)(nil)
+
+func NewChatRepository(pool *pgxpool.Pool) *ChatRepository {
+	return &ChatRepository{pool: pool}
+}
+
+func (r *ChatRepository) FindRecipients(ctx context.Context, userID, query string, limit int) ([]domainchat.Recipient, error) {
+	if r == nil || r.pool == nil {
+		return nil, errors.New("chat repository database pool is nil")
+	}
+	escaped := strings.NewReplacer("#", "##", "%", "#%", "_", "#_").Replace(query)
+	rows, err := r.pool.Query(ctx, `
+SELECT id::text, username
+FROM public.users
+WHERE id <> $1::uuid
+  AND status = 'ACTIVE'
+  AND deleted_at IS NULL
+  AND username ILIKE $2 ESCAPE '#'
+ORDER BY LOWER(username), id
+LIMIT $3
+`, userID, "%"+escaped+"%", limit)
+	if err != nil {
+		return nil, fmt.Errorf("find chat recipients: %w", err)
+	}
+	defer rows.Close()
+	recipients := make([]domainchat.Recipient, 0)
+	for rows.Next() {
+		var recipient domainchat.Recipient
+		if err := rows.Scan(&recipient.UserID, &recipient.Username); err != nil {
+			return nil, fmt.Errorf("scan chat recipient: %w", err)
+		}
+		recipients = append(recipients, recipient)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate chat recipients: %w", err)
+	}
+	return recipients, nil
+}
+
+func (r *ChatRepository) CreateOrGetDirectConversation(ctx context.Context, userID, participantID string) (domainchat.Conversation, error) {
+	if r == nil || r.pool == nil {
+		return domainchat.Conversation{}, errors.New("chat repository database pool is nil")
+	}
+	var conversationID string
+	err := r.pool.QueryRow(ctx, `
+INSERT INTO public.chat_conversations (participant_low_id, participant_high_id)
+SELECT LEAST(requester.id, recipient.id), GREATEST(requester.id, recipient.id)
+FROM public.users AS requester
+JOIN public.users AS recipient ON recipient.id = $2::uuid
+WHERE requester.id = $1::uuid
+  AND requester.status = 'ACTIVE' AND requester.deleted_at IS NULL
+  AND recipient.status = 'ACTIVE' AND recipient.deleted_at IS NULL
+ON CONFLICT (participant_low_id, participant_high_id) DO NOTHING
+RETURNING id::text
+`, userID, participantID).Scan(&conversationID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = r.pool.QueryRow(ctx, `
+SELECT id::text
+FROM public.chat_conversations
+WHERE participant_low_id = LEAST($1::uuid, $2::uuid)
+  AND participant_high_id = GREATEST($1::uuid, $2::uuid)
+`, userID, participantID).Scan(&conversationID)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domainchat.Conversation{}, domainchat.ErrUserNotFound
+	}
+	if err != nil {
+		return domainchat.Conversation{}, fmt.Errorf("create or find direct conversation: %w", err)
+	}
+	return r.findConversation(ctx, userID, conversationID)
+}
+
+func (r *ChatRepository) findConversation(ctx context.Context, userID, conversationID string) (domainchat.Conversation, error) {
+	row := r.pool.QueryRow(ctx, `
+SELECT c.id::text, other_user.id::text, other_user.username,
+       c.created_at, COALESCE(c.last_message_at, c.created_at),
+       latest.sender_id, latest.body, latest.created_at,
+       (SELECT COUNT(*)::int
+        FROM public.chat_messages AS unread
+        WHERE unread.conversation_id = c.id
+          AND unread.sender_id <> $2::uuid
+          AND unread.created_at > COALESCE(
+              CASE WHEN c.participant_low_id = $2::uuid
+                   THEN c.participant_low_read_at
+                   ELSE c.participant_high_read_at END,
+              c.created_at))
+FROM public.chat_conversations AS c
+JOIN public.users AS current_user
+  ON current_user.id = $2::uuid
+ AND current_user.status = 'ACTIVE' AND current_user.deleted_at IS NULL
+JOIN public.users AS other_user
+  ON other_user.id = CASE WHEN c.participant_low_id = $2::uuid
+                          THEN c.participant_high_id ELSE c.participant_low_id END
+ AND other_user.status = 'ACTIVE' AND other_user.deleted_at IS NULL
+LEFT JOIN LATERAL (
+    SELECT sender_id::text AS sender_id, body, created_at
+    FROM public.chat_messages
+    WHERE conversation_id = c.id
+    ORDER BY created_at DESC, id DESC LIMIT 1
+) AS latest ON TRUE
+WHERE c.id = $1::uuid
+  AND ($2::uuid = c.participant_low_id OR $2::uuid = c.participant_high_id)
+`, conversationID, userID)
+	conversation, err := scanChatConversation(row)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domainchat.Conversation{}, domainchat.ErrConversationNotFound
+	}
+	if err != nil {
+		return domainchat.Conversation{}, fmt.Errorf("read direct conversation: %w", err)
+	}
+	return conversation, nil
+}
+
+func (r *ChatRepository) ListConversations(ctx context.Context, userID string, before *domainchat.Cursor, limit int) ([]domainchat.Conversation, *domainchat.Cursor, error) {
+	if r == nil || r.pool == nil {
+		return nil, nil, errors.New("chat repository database pool is nil")
+	}
+	var rows pgx.Rows
+	var err error
+	if before == nil {
+		rows, err = r.pool.Query(ctx, conversationListSQL, userID, limit+1)
+	} else {
+		rows, err = r.pool.Query(ctx, conversationListBeforeSQL, userID, before.At, before.ID, limit+1)
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("query chat conversations: %w", err)
+	}
+	defer rows.Close()
+	items := make([]domainchat.Conversation, 0, limit+1)
+	for rows.Next() {
+		item, scanErr := scanChatConversation(rows)
+		if scanErr != nil {
+			return nil, nil, fmt.Errorf("scan chat conversation: %w", scanErr)
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, fmt.Errorf("iterate chat conversations: %w", err)
+	}
+	var next *domainchat.Cursor
+	if len(items) > limit {
+		items = items[:limit]
+		last := items[len(items)-1]
+		next = &domainchat.Cursor{At: last.ActivityAt, ID: last.ID}
+	}
+	return items, next, nil
+}
+
+const conversationListSQL = `
+SELECT c.id::text, other_user.id::text, other_user.username,
+       c.created_at, COALESCE(c.last_message_at, c.created_at),
+       latest.sender_id, latest.body, latest.created_at,
+       (SELECT COUNT(*)::int FROM public.chat_messages AS unread
+        WHERE unread.conversation_id = c.id
+          AND unread.sender_id <> $1::uuid
+          AND unread.created_at > COALESCE(
+              CASE WHEN c.participant_low_id = $1::uuid
+                   THEN c.participant_low_read_at
+                   ELSE c.participant_high_read_at END, c.created_at))
+FROM public.chat_conversations AS c
+JOIN public.users AS current_user
+  ON current_user.id = $1::uuid
+ AND current_user.status = 'ACTIVE' AND current_user.deleted_at IS NULL
+JOIN public.users AS other_user
+  ON other_user.id = CASE WHEN c.participant_low_id = $1::uuid
+                          THEN c.participant_high_id ELSE c.participant_low_id END
+ AND other_user.status = 'ACTIVE' AND other_user.deleted_at IS NULL
+LEFT JOIN LATERAL (
+    SELECT sender_id::text AS sender_id, body, created_at
+    FROM public.chat_messages WHERE conversation_id = c.id
+    ORDER BY created_at DESC, id DESC LIMIT 1
+) AS latest ON TRUE
+WHERE ($1::uuid = c.participant_low_id OR $1::uuid = c.participant_high_id)
+ORDER BY COALESCE(c.last_message_at, c.created_at) DESC, c.id DESC
+LIMIT $2
+`
+
+const conversationListBeforeSQL = `
+SELECT c.id::text, other_user.id::text, other_user.username,
+       c.created_at, COALESCE(c.last_message_at, c.created_at),
+       latest.sender_id, latest.body, latest.created_at,
+       (SELECT COUNT(*)::int FROM public.chat_messages AS unread
+        WHERE unread.conversation_id = c.id
+          AND unread.sender_id <> $1::uuid
+          AND unread.created_at > COALESCE(
+              CASE WHEN c.participant_low_id = $1::uuid
+                   THEN c.participant_low_read_at
+                   ELSE c.participant_high_read_at END, c.created_at))
+FROM public.chat_conversations AS c
+JOIN public.users AS current_user
+  ON current_user.id = $1::uuid
+ AND current_user.status = 'ACTIVE' AND current_user.deleted_at IS NULL
+JOIN public.users AS other_user
+  ON other_user.id = CASE WHEN c.participant_low_id = $1::uuid
+                          THEN c.participant_high_id ELSE c.participant_low_id END
+ AND other_user.status = 'ACTIVE' AND other_user.deleted_at IS NULL
+LEFT JOIN LATERAL (
+    SELECT sender_id::text AS sender_id, body, created_at
+    FROM public.chat_messages WHERE conversation_id = c.id
+    ORDER BY created_at DESC, id DESC LIMIT 1
+) AS latest ON TRUE
+WHERE ($1::uuid = c.participant_low_id OR $1::uuid = c.participant_high_id)
+  AND (COALESCE(c.last_message_at, c.created_at), c.id) < ($2::timestamptz, $3::uuid)
+ORDER BY COALESCE(c.last_message_at, c.created_at) DESC, c.id DESC
+LIMIT $4
+`
+
+func scanChatConversation(row interface{ Scan(...any) error }) (domainchat.Conversation, error) {
+	var (
+		item domainchat.Conversation
+		otherID string
+		otherUsername string
+		previewSender pgtype.Text
+		previewBody pgtype.Text
+		previewCreated pgtype.Timestamptz
+	)
+	if err := row.Scan(
+		&item.ID, &otherID, &otherUsername, &item.CreatedAt, &item.ActivityAt,
+		&previewSender, &previewBody, &previewCreated, &item.UnreadCount,
+	); err != nil {
+		return domainchat.Conversation{}, err
+	}
+	item.OtherParticipant = domainchat.Recipient{UserID: otherID, Username: otherUsername}
+	if previewSender.Valid && previewBody.Valid && previewCreated.Valid {
+		item.LastMessage = &domainchat.MessagePreview{
+			SenderID: previewSender.String,
+			Body: previewBody.String,
+			CreatedAt: previewCreated.Time.UTC(),
+		}
+	}
+	item.CreatedAt = item.CreatedAt.UTC()
+	item.ActivityAt = item.ActivityAt.UTC()
+	return item, nil
+}
+
+func (r *ChatRepository) ListMessages(ctx context.Context, userID, conversationID string, before *domainchat.Cursor, limit int) ([]domainchat.Message, *domainchat.Cursor, error) {
+	if r == nil || r.pool == nil {
+		return nil, nil, errors.New("chat repository database pool is nil")
+	}
+	var rows pgx.Rows
+	var err error
+	if before == nil {
+		rows, err = r.pool.Query(ctx, messageListSQL, conversationID, userID, limit+1)
+	} else {
+		rows, err = r.pool.Query(ctx, messageListBeforeSQL, conversationID, userID, before.At, before.ID, limit+1)
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("query chat messages: %w", err)
+	}
+	defer rows.Close()
+	items := make([]domainchat.Message, 0, limit+1)
+	for rows.Next() {
+		var item domainchat.Message
+		if err := rows.Scan(&item.ID, &item.ConversationID, &item.SenderID, &item.Body, &item.CreatedAt); err != nil {
+			return nil, nil, fmt.Errorf("scan chat message: %w", err)
+		}
+		item.CreatedAt = item.CreatedAt.UTC()
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, fmt.Errorf("iterate chat messages: %w", err)
+	}
+	if len(items) == 0 {
+		var exists bool
+		err := r.pool.QueryRow(ctx, `
+SELECT EXISTS (
+    SELECT 1 FROM public.chat_conversations AS c
+    JOIN public.users AS u ON u.id = $2::uuid
+      AND u.status = 'ACTIVE' AND u.deleted_at IS NULL
+    WHERE c.id = $1::uuid
+      AND ($2::uuid = c.participant_low_id OR $2::uuid = c.participant_high_id)
+)
+`, conversationID, userID).Scan(&exists)
+		if err != nil {
+			return nil, nil, fmt.Errorf("verify chat conversation membership: %w", err)
+		}
+		if !exists {
+			return nil, nil, domainchat.ErrConversationNotFound
+		}
+	}
+	var next *domainchat.Cursor
+	if len(items) > limit {
+		items = items[:limit]
+		last := items[len(items)-1]
+		next = &domainchat.Cursor{At: last.CreatedAt, ID: last.ID}
+	}
+	return items, next, nil
+}
+
+const messageListSQL = `
+SELECT m.id::text, m.conversation_id::text, m.sender_id::text, m.body, m.created_at
+FROM public.chat_messages AS m
+JOIN public.chat_conversations AS c ON c.id = m.conversation_id
+JOIN public.users AS u ON u.id = $2::uuid AND u.status = 'ACTIVE' AND u.deleted_at IS NULL
+WHERE m.conversation_id = $1::uuid
+  AND ($2::uuid = c.participant_low_id OR $2::uuid = c.participant_high_id)
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT $3
+`
+
+const messageListBeforeSQL = `
+SELECT m.id::text, m.conversation_id::text, m.sender_id::text, m.body, m.created_at
+FROM public.chat_messages AS m
+JOIN public.chat_conversations AS c ON c.id = m.conversation_id
+JOIN public.users AS u ON u.id = $2::uuid AND u.status = 'ACTIVE' AND u.deleted_at IS NULL
+WHERE m.conversation_id = $1::uuid
+  AND ($2::uuid = c.participant_low_id OR $2::uuid = c.participant_high_id)
+  AND (m.created_at, m.id) < ($3::timestamptz, $4::uuid)
+ORDER BY m.created_at DESC, m.id DESC
+LIMIT $5
+`
+
+func (r *ChatRepository) SendMessage(ctx context.Context, userID, conversationID, clientMessageID, body string) (domainchat.Message, error) {
+	if r == nil || r.pool == nil {
+		return domainchat.Message{}, errors.New("chat repository database pool is nil")
+	}
+	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return domainchat.Message{}, fmt.Errorf("begin chat send transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var item domainchat.Message
+	err = tx.QueryRow(ctx, `
+INSERT INTO public.chat_messages (conversation_id, sender_id, client_message_id, body)
+SELECT c.id, u.id, $3, $4
+FROM public.chat_conversations AS c
+JOIN public.users AS u ON u.id = $2::uuid
+WHERE c.id = $1::uuid
+  AND ($2::uuid = c.participant_low_id OR $2::uuid = c.participant_high_id)
+  AND u.status = 'ACTIVE' AND u.deleted_at IS NULL
+  AND EXISTS (
+      SELECT 1 FROM public.users AS other_user
+      WHERE other_user.id = CASE WHEN c.participant_low_id = $2::uuid
+                                 THEN c.participant_high_id ELSE c.participant_low_id END
+        AND other_user.status = 'ACTIVE' AND other_user.deleted_at IS NULL
+  )
+ON CONFLICT (conversation_id, sender_id, client_message_id) DO NOTHING
+RETURNING id::text, conversation_id::text, sender_id::text, body, created_at
+`, conversationID, userID, clientMessageID, body).Scan(
+		&item.ID, &item.ConversationID, &item.SenderID, &item.Body, &item.CreatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = tx.QueryRow(ctx, `
+SELECT id::text, conversation_id::text, sender_id::text, body, created_at
+FROM public.chat_messages
+WHERE conversation_id = $1::uuid AND sender_id = $2::uuid AND client_message_id = $3
+`, conversationID, userID, clientMessageID).Scan(
+			&item.ID, &item.ConversationID, &item.SenderID, &item.Body, &item.CreatedAt,
+		)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domainchat.Message{}, domainchat.ErrConversationNotFound
+		}
+		if err != nil {
+			return domainchat.Message{}, fmt.Errorf("resolve chat send idempotency: %w", err)
+		}
+		if item.Body != body {
+			return domainchat.Message{}, domainchat.ErrIdempotencyConflict
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return domainchat.Message{}, fmt.Errorf("commit duplicate chat send transaction: %w", err)
+		}
+		item.CreatedAt = item.CreatedAt.UTC()
+		return item, nil
+	}
+	if err != nil {
+		return domainchat.Message{}, fmt.Errorf("insert chat message: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+UPDATE public.chat_conversations
+SET last_message_at = GREATEST(COALESCE(last_message_at, created_at), $2::timestamptz),
+    updated_at = clock_timestamp()
+WHERE id = $1::uuid
+`, conversationID, item.CreatedAt); err != nil {
+		return domainchat.Message{}, fmt.Errorf("update chat conversation activity: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return domainchat.Message{}, fmt.Errorf("commit chat send transaction: %w", err)
+	}
+	item.CreatedAt = item.CreatedAt.UTC()
+	return item, nil
+}
+
+func (r *ChatRepository) MarkConversationRead(ctx context.Context, userID, conversationID string) error {
+	if r == nil || r.pool == nil {
+		return errors.New("chat repository database pool is nil")
+	}
+	tag, err := r.pool.Exec(ctx, `
+UPDATE public.chat_conversations AS c
+SET participant_low_read_at = CASE
+        WHEN c.participant_low_id = $2::uuid
+            THEN COALESCE(c.last_message_at, c.participant_low_read_at, c.created_at)
+        ELSE c.participant_low_read_at END,
+    participant_high_read_at = CASE
+        WHEN c.participant_high_id = $2::uuid
+            THEN COALESCE(c.last_message_at, c.participant_high_read_at, c.created_at)
+        ELSE c.participant_high_read_at END,
+    updated_at = clock_timestamp()
+FROM public.users AS u
+WHERE c.id = $1::uuid
+  AND (c.participant_low_id = $2::uuid OR c.participant_high_id = $2::uuid)
+  AND u.id = $2::uuid AND u.status = 'ACTIVE' AND u.deleted_at IS NULL
+`, conversationID, userID)
+	if err != nil {
+		return fmt.Errorf("mark chat conversation read: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return domainchat.ErrConversationNotFound
+	}
+	return nil
+}
