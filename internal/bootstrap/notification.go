@@ -27,7 +27,7 @@ func NewNotificationService(pool *pgxpool.Pool) (*appNotification.Service, error
 
 func NewNotificationHandler(
 	pool *pgxpool.Pool,
-	jwtSigningKey string,
+	jwtSigningKey []byte,
 	logger *slog.Logger,
 ) (*notificationHandler.NotificationHandler, error) {
 	if pool == nil {
