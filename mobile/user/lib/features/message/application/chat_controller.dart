@@ -25,6 +25,10 @@ class ChatController extends ChangeNotifier {
   bool _hasMoreMessages = true;
   String? _inboxErrorCode;
   String? _messageErrorCode;
+  int _conversationGeneration = 0;
+  int? _loadingMessagesGeneration;
+  String? _retryClientMessageId;
+  String? _retryBody;
 
   List<ChatConversation> get conversations => List.unmodifiable(_conversations);
   List<ChatMessage> get messages => List.unmodifiable(_messages);
@@ -80,22 +84,38 @@ class ChatController extends ChangeNotifier {
   }
 
   Future<void> openConversation(String conversationId) async {
+    final generation = ++_conversationGeneration;
     _activeConversationId = conversationId;
     _messages = const [];
     _messageCursor = null;
     _hasMoreMessages = true;
+    _isLoadingMessages = false;
     _messageErrorCode = null;
+    _retryClientMessageId = null;
+    _retryBody = null;
     notifyListeners();
 
-    await _repository.markConversationRead(conversationId);
-    await loadMessages(refresh: true);
+    try {
+      await _repository.markConversationRead(conversationId);
+      if (generation != _conversationGeneration) return;
+      await loadMessages(refresh: true);
+    } catch (error) {
+      if (generation == _conversationGeneration) {
+        _messageErrorCode = _readErrorCode(error);
+        notifyListeners();
+      }
+      rethrow;
+    }
   }
 
   Future<void> loadMessages({bool refresh = false}) async {
     final conversationId = _activeConversationId;
-    if (conversationId == null || _isLoadingMessages) return;
+    if (conversationId == null) return;
+    final generation = _conversationGeneration;
+    if (_loadingMessagesGeneration == generation) return;
     if (!refresh && !_hasMoreMessages) return;
 
+    _loadingMessagesGeneration = generation;
     _isLoadingMessages = true;
     _messageErrorCode = null;
     if (refresh) {
@@ -110,29 +130,43 @@ class ChatController extends ChangeNotifier {
         limit: 30,
         cursor: refresh ? null : _messageCursor,
       );
+      if (generation != _conversationGeneration ||
+          conversationId != _activeConversationId) {
+        return;
+      }
       _messages = refresh
           ? page.items
           : _mergeMessages(_messages, page.items);
       _messageCursor = page.nextCursor;
       _hasMoreMessages = page.nextCursor != null;
     } catch (error) {
-      _messageErrorCode = _readErrorCode(error);
+      if (generation == _conversationGeneration) {
+        _messageErrorCode = _readErrorCode(error);
+      }
       rethrow;
     } finally {
-      _isLoadingMessages = false;
-      notifyListeners();
+      if (_loadingMessagesGeneration == generation) {
+        _loadingMessagesGeneration = null;
+        if (generation == _conversationGeneration) {
+          _isLoadingMessages = false;
+          notifyListeners();
+        }
+      }
     }
   }
 
   Future<void> loadOlderMessages() async {
     if (_isLoadingOlderMessages || !_hasMoreMessages) return;
+    final generation = _conversationGeneration;
     _isLoadingOlderMessages = true;
     notifyListeners();
     try {
       await loadMessages();
     } finally {
-      _isLoadingOlderMessages = false;
-      notifyListeners();
+      if (generation == _conversationGeneration) {
+        _isLoadingOlderMessages = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -151,21 +185,34 @@ class ChatController extends ChangeNotifier {
 
     _isSending = true;
     _messageErrorCode = null;
+    final clientMessageId = _retryBody == body && _retryClientMessageId != null
+        ? _retryClientMessageId!
+        : _newClientMessageID();
+    _retryBody = body;
+    _retryClientMessageId = clientMessageId;
     notifyListeners();
     try {
       final message = await _repository.sendMessage(
         conversationId: conversationId,
-        clientMessageId: _newClientMessageID(),
+        clientMessageId: clientMessageId,
         body: body,
       );
-      _messages = [
-        message,
-        ..._messages.where((item) => item.id != message.id),
-      ];
+      if (_activeConversationId == conversationId) {
+        _messages = [
+          message,
+          ..._messages.where((item) => item.id != message.id),
+        ]..sort((a, b) => b.sequence.compareTo(a.sequence));
+      }
+      if (_retryClientMessageId == clientMessageId) {
+        _retryClientMessageId = null;
+        _retryBody = null;
+      }
       await loadInbox(refresh: true);
       return message;
     } catch (error) {
-      _messageErrorCode = _readErrorCode(error);
+      if (_activeConversationId == conversationId) {
+        _messageErrorCode = _readErrorCode(error);
+      }
       rethrow;
     } finally {
       _isSending = false;
