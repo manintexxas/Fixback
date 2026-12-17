@@ -56,6 +56,11 @@ type Conversation struct {
 	IsConnected bool `json:"is_connected"`
 }
 
+type ConnectionCandidate struct {
+	UserID string `json:"user_id"`
+	Username string `json:"username"`
+}
+
 type Connection struct {
 	ID string `json:"id"`
 	ParticipantLowID string `json:"participant_low_id"`
