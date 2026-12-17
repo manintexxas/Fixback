@@ -399,12 +399,13 @@ func (r *ChatRepository) SendMessage(ctx context.Context, userID, conversationID
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// Lock the conversation before checking idempotency or allocating a
-	// sequence. Mark-read uses the same row lock, so its watermark cannot race
-	// past a message that commits after it.
-	var lockedConversationID string
+	// Serialize sends with conversation reads and lock the relationship after
+	// the conversation. Disconnect takes the relationship lock and therefore
+	// cannot race a successful message commit.
+	var recipientID string
 	err = tx.QueryRow(ctx, `
-SELECT c.id::text
+SELECT CASE WHEN c.participant_low_id = $2::uuid
+            THEN c.participant_high_id ELSE c.participant_low_id END::text
 FROM public.chat_conversations AS c
 JOIN public.users AS sender
   ON sender.id = $2::uuid
@@ -416,12 +417,28 @@ JOIN public.users AS recipient
 WHERE c.id = $1::uuid
   AND ($2::uuid = c.participant_low_id OR $2::uuid = c.participant_high_id)
 FOR UPDATE OF c
-`, conversationID, userID).Scan(&lockedConversationID)
+`, conversationID, userID).Scan(&recipientID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domainchat.Message{}, domainchat.ErrConversationNotFound
 	}
 	if err != nil {
 		return domainchat.Message{}, fmt.Errorf("lock chat conversation: %w", err)
+	}
+
+	var connectionID string
+	err = tx.QueryRow(ctx, `
+SELECT id::text
+FROM public.user_connections
+WHERE participant_low_id = LEAST($1::uuid, $2::uuid)
+  AND participant_high_id = GREATEST($1::uuid, $2::uuid)
+  AND status = 'CONNECTED'
+FOR UPDATE
+`, userID, recipientID).Scan(&connectionID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domainchat.Message{}, domainchat.ErrNotConnected
+	}
+	if err != nil {
+		return domainchat.Message{}, fmt.Errorf("lock Chat connection: %w", err)
 	}
 
 	var item domainchat.Message
@@ -481,6 +498,21 @@ WHERE id = $1::uuid
 `, conversationID, item.CreatedAt); err != nil {
 		return domainchat.Message{}, fmt.Errorf("update chat conversation activity: %w", err)
 	}
+
+	if err := recordSocialNotification(
+		ctx,
+		tx,
+		recipientID,
+		userID,
+		domainNotification.EventMessageReceived,
+		"chat-message:"+item.ID,
+		"CHAT_CONVERSATION",
+		conversationID,
+		map[string]any{"message_sequence": item.Sequence},
+	); err != nil {
+		return domainchat.Message{}, err
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return domainchat.Message{}, fmt.Errorf("commit chat send transaction: %w", err)
 	}
