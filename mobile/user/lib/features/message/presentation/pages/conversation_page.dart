@@ -249,6 +249,7 @@ class _ConversationPageState extends State<ConversationPage> {
                   },
                 ),
               ),
+              if (widget.conversation.isConnected)
               SafeArea(
                 top: false,
                 child: Container(
@@ -316,6 +317,42 @@ class _ConversationPageState extends State<ConversationPage> {
                                 : const Icon(Icons.arrow_upward_rounded),
                           );
                         },
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              else
+              SafeArea(
+                top: false,
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(
+                    FixbackSizes.pagePadding,
+                    FixbackSizes.space3,
+                    FixbackSizes.pagePadding,
+                    FixbackSizes.space3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    border: Border(
+                      top: BorderSide(color: fixback.borderSubtle),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.link_off_rounded,
+                        color: fixback.textSecondary,
+                      ),
+                      const SizedBox(width: FixbackSizes.space2),
+                      Expanded(
+                        child: Text(
+                          'Koneksi sudah terputus. Riwayat pesan tetap tersedia, tetapi pesan baru tidak dapat dikirim.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: fixback.textSecondary,
+                          ),
+                        ),
                       ),
                     ],
                   ),
