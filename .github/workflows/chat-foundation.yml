@@ -1,0 +1,111 @@
+name: Chat Foundation
+
+on:
+  push:
+    branches:
+      - feat/chat-foundation
+    paths:
+      - ".github/workflows/chat-foundation.yml"
+      - "internal/domain/chat/**"
+      - "internal/application/chat/**"
+      - "internal/infrastructure/persistence/postgres/chat_repository.go"
+      - "internal/transport/http/handler/chat*.go"
+      - "internal/bootstrap/chat.go"
+      - "migrations/000100_chat_direct_messages.*.sql"
+      - "mobile/user/**"
+      - "go.mod"
+      - "go.sum"
+  pull_request:
+    paths:
+      - ".github/workflows/chat-foundation.yml"
+      - "internal/domain/chat/**"
+      - "internal/application/chat/**"
+      - "internal/infrastructure/persistence/postgres/chat_repository.go"
+      - "internal/transport/http/handler/chat*.go"
+      - "internal/bootstrap/chat.go"
+      - "migrations/000100_chat_direct_messages.*.sql"
+      - "mobile/user/**"
+      - "go.mod"
+      - "go.sum"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Chat Go and PostgreSQL checks
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgis/postgis:18-3.7
+        env:
+          POSTGRES_USER: fixback
+          POSTGRES_PASSWORD: fixback_chat_test_password
+          POSTGRES_DB: fixback_chat_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fixback -d fixback_chat_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      LOGIN_FLOW_TEST_DATABASE_URL: postgres://fixback:fixback_chat_test_password@127.0.0.1:5432/fixback_chat_test?sslmode=disable
+      PGPASSWORD: fixback_chat_test_password
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Apply all database migrations
+        run: |
+          set -euo pipefail
+          for migration in migrations/*.up.sql; do
+            echo "Applying \${migration}"
+            psql "$LOGIN_FLOW_TEST_DATABASE_URL" --set ON_ERROR_STOP=1 --file "$migration"
+          done
+
+      - name: Test Chat domain, service, and HTTP handler
+        run: |
+          go test ./internal/domain/chat ./internal/application/chat ./internal/transport/http/handler -count=1
+
+      - name: Vet Chat and its composition dependencies
+        run: |
+          go vet ./internal/domain/chat ./internal/application/chat ./internal/infrastructure/persistence/postgres ./internal/transport/http/handler ./internal/bootstrap
+
+  flutter:
+    name: Chat Flutter analysis and tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+          cache-key: chat-\${{ runner.os }}-\${{ hashFiles('mobile/user/pubspec.yaml') }}
+
+      - name: Resolve Flutter dependencies
+        working-directory: mobile/user
+        run: flutter pub get
+
+      - name: Analyze Flutter application
+        working-directory: mobile/user
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run Flutter tests
+        working-directory: mobile/user
+        run: flutter test
