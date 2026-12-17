@@ -43,7 +43,10 @@ func (r *repositoryStub) SendMessage(_ context.Context, userID, _ string, client
 	r.messageSender, r.messageID, r.messageBody = userID, clientMessageID, body
 	return domainchat.Message{}, nil
 }
-func (r *repositoryStub) MarkConversationRead(context.Context, string, string, int64) error { return nil }
+func (r *repositoryStub) MarkConversationRead(_ context.Context, _ string, _ string, throughSequence int64) error {
+ 	r.readSequence = throughSequence
+ 	return nil
+ }
 
 func newTestService(t *testing.T, repository *repositoryStub) *Service {
 	t.Helper()
@@ -90,4 +93,34 @@ func TestListMethodsClampPageSize(t *testing.T) {
 		t.Fatalf("ListMessages() error = %v", err)
 	}
 	if repository.listMessageLimit != 2 { t.Fatalf("message limit = %d", repository.listMessageLimit) }
+}
+
+
+func TestMarkConversationReadUsesDeliveredSequence(t *testing.T) {
+	repository := &repositoryStub{}
+	service := newTestService(t, repository)
+
+	if err := service.MarkConversationRead(
+		context.Background(),
+		testUserOne,
+		testUserTwo,
+		17,
+	); err != nil {
+		t.Fatalf("MarkConversationRead() error = %v", err)
+	}
+	if repository.readSequence != 17 {
+		t.Fatalf("read sequence = %d, want 17", repository.readSequence)
+	}
+
+	if err := service.MarkConversationRead(
+		context.Background(),
+		testUserOne,
+		testUserTwo,
+		-1,
+	); err != domainchat.ErrInvalidReadSequence {
+		t.Fatalf("negative read sequence error = %v", err)
+	}
+	if repository.readSequence != 17 {
+		t.Fatalf("repository should not be called with negative sequence; got %d", repository.readSequence)
+	}
 }
