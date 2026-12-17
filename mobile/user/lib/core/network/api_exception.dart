@@ -3,11 +3,13 @@ class ApiException implements Exception {
     required this.code,
     this.statusCode,
     this.retryAfterSeconds,
+    this.details,
   });
 
   final String code;
   final int? statusCode;
   final int? retryAfterSeconds;
+  final Map<String, dynamic>? details;
 
   bool get isUnauthorized => statusCode == 401;
 
