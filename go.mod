@@ -15,6 +15,7 @@ go 1.27.1
 
 require (
 	github.com/jackc/pgx/v5 v5.13.0
+	github.com/jotadrilo/exif v0.1.0 // indirect
 	github.com/joho/godotenv v1.5.1
 	github.com/manintexxas/idiomatic-desain-pattern/02-Sanitized v0.0.0-20261207083038-197094049a92
 	github.com/manintexxas/idiomatic-desain-pattern/03-SecureImage v0.0.0-20261216161322-d4b38a97de1b
@@ -39,6 +40,7 @@ require (
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
 	github.com/leodido/go-urn v1.4.0 // indirect
+	golang.org/x/image v0.48.0 // indirect
 	github.com/mattn/go-isatty v0.0.20 // indirect
 	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
 	github.com/modern-go/reflect2 v1.0.2 // indirect
