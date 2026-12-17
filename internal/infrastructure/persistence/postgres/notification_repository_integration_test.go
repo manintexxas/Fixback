@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"testing"
+	"strings"
 
 	appNotification "FB/internal/application/notification"
 	domainNotification "FB/internal/domain/notification"
@@ -72,6 +73,46 @@ func TestNotificationRepositoryInboxOwnershipReadStateAndIdempotency(t *testing.
 	finalInbox, err := service.List(fixture.ctx, recipientID, 20)
 	if err != nil { t.Fatal(err) }
 	if finalInbox.UnreadCount != 0 { t.Fatalf("final unread=%d, want 0", finalInbox.UnreadCount) }
+}
+
+
+func TestNotificationRepositoryMaterializesUsernameCooldownReminderOnce(t *testing.T) {
+	fixture := newAuthPersistenceIntegrationFixture(t)
+	userID, _, _ := fixture.createRegisteredUser(t)
+	repository := NewNotificationRepository(fixture.pool)
+	service, err := appNotification.NewService(repository)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := fixture.pool.Exec(fixture.ctx, `
+UPDATE public.users
+SET username_last_changed_at = clock_timestamp() - INTERVAL '336 hours'
+WHERE id = $1::uuid
+`, userID); err != nil {
+		t.Fatalf("seed expired username cooldown: %v", err)
+	}
+
+	first, err := service.List(fixture.ctx, userID, 20)
+	if err != nil {
+		t.Fatalf("load Activity after username cooldown expiry: %v", err)
+	}
+	if len(first.Items) != 1 || first.Items[0].Type != domainNotification.EventUsernameChangeAvailable ||
+		first.UnreadCount != 1 {
+		t.Fatalf("first inbox = %+v, want one unread cooldown reminder", first)
+	}
+	if first.Items[0].Payload == nil || !strings.Contains(string(first.Items[0].Payload), "available_at") {
+		t.Fatalf("cooldown reminder payload = %s, want available_at", first.Items[0].Payload)
+	}
+
+	second, err := service.List(fixture.ctx, userID, 20)
+	if err != nil {
+		t.Fatalf("reload Activity after cooldown reminder: %v", err)
+	}
+	if len(second.Items) != 1 || second.UnreadCount != 1 ||
+		second.Items[0].ID != first.Items[0].ID {
+		t.Fatalf("second inbox = %+v, want same single reminder", second)
+	}
 }
 
 func TestNotificationFixtureCleanupRemovesOnlyOwnedFixtureNotifications(t *testing.T) {
