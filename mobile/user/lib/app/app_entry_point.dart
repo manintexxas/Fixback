@@ -12,6 +12,7 @@ import 'package:user/features/profile/data/account_settings_api.dart';
 import 'package:user/features/media/data/media_inspection_api.dart';
 import 'package:user/features/posts/data/posts_api.dart';
 import 'package:user/features/social/data/social_api.dart';
+import 'package:user/features/message/application/chat_controller.dart';
 
 class AppEntryPoint extends StatefulWidget {
   const AppEntryPoint({
@@ -22,6 +23,7 @@ class AppEntryPoint extends StatefulWidget {
     this.mediaInspectionApi,
     this.postsApi,
     this.socialApi,
+    this.chatController,
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
     super.key,
@@ -34,6 +36,7 @@ class AppEntryPoint extends StatefulWidget {
   final MediaInspectionApi? mediaInspectionApi;
   final PostsApi? postsApi;
   final SocialApi? socialApi;
+  final ChatController? chatController;
   final ThemeMode themeMode;
   final Future<void> Function(ThemeMode mode)? onThemeModeChanged;
 
@@ -99,6 +102,7 @@ class _AppEntryPointState extends State<AppEntryPoint> {
           inspectMedia: widget.mediaInspectionApi?.inspect,
           postsApi: widget.postsApi,
            socialApi: widget.socialApi,
+          chatController: widget.chatController,
           updateProfileLocation: widget.profileLocationApi?.updateLocation,
           changeUsername: widget.accountSettingsApi?.changeUsername,
           loadUsernameState: widget.accountSettingsApi?.loadUsernameState,

@@ -12,6 +12,7 @@ enum ActivityFilter { all, actions, posts }
 enum ActivityKind {
   connectionAccepted,
   connectionRequest,
+  messageReceived,
   postLike,
   postComment,
   postShare,
@@ -53,6 +54,8 @@ extension ActivityKindPresentation on ActivityKind {
         return ' accepted your connection request.';
       case ActivityKind.connectionRequest:
         return ' sent you a connection request.';
+      case ActivityKind.messageReceived:
+        return ' sent you a message.';
       case ActivityKind.postLike:
         return ' liked your post.';
       case ActivityKind.postComment:
@@ -116,6 +119,8 @@ class ActivityNotification {
     required this.timeLabel,
     required this.groupLabel,
     this.contextText,
+    this.resourceType,
+    this.resourceId,
     this.isUnread = false,
   });
 
@@ -126,6 +131,8 @@ class ActivityNotification {
   final String timeLabel;
   final String groupLabel;
   final String? contextText;
+  final String? resourceType;
+  final String? resourceId;
   final bool isUnread;
 
   bool get isPostUpdate => kind.isPostUpdate;
@@ -134,6 +141,7 @@ class ActivityNotification {
     final kind = switch (record.eventType) {
       'CONNECTION_ACCEPTED' => ActivityKind.connectionAccepted,
       'CONNECTION_REQUESTED' => ActivityKind.connectionRequest,
+      'MESSAGE_RECEIVED' => ActivityKind.messageReceived,
       'POST_LIKED' => ActivityKind.postLike,
       'POST_COMMENTED' => ActivityKind.postComment,
       'POST_SHARED' => ActivityKind.postShare,
@@ -193,6 +201,8 @@ class ActivityNotification {
       timeLabel: _relativeTime(created),
       groupLabel: today ? 'Today' : yesterday ? 'Yesterday' : 'Earlier',
       contextText: contextText,
+      resourceType: record.resourceType,
+      resourceId: record.resourceId,
       isUnread: record.isUnread,
     );
   }

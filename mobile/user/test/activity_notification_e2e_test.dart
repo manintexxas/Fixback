@@ -44,6 +44,38 @@ void main() {
     expect(result.contextText, 'Broken streetlight');
   });
 
+
+  test('maps a received Chat message to an Action with conversation routing', () {
+    final source = notification(
+      id: 'message-1',
+      eventType: 'MESSAGE_RECEIVED',
+      category: 'SOCIAL',
+      actorUsername: 'nadia',
+    );
+    final record = UserNotification(
+      id: source.id,
+      eventType: source.eventType,
+      category: source.category,
+      actorUserId: source.actorUserId,
+      actorUsername: source.actorUsername,
+      resourceType: 'CHAT_CONVERSATION',
+      resourceId: 'conversation-1',
+      payload: const {'message_sequence': 1},
+      createdAt: source.createdAt,
+      readAt: null,
+    );
+
+    final result = ActivityNotification.fromRecord(record);
+
+    expect(result.kind, ActivityKind.messageReceived);
+    expect(result.kind.isSystemEvent, isFalse);
+    expect(result.isPostUpdate, isFalse);
+    expect(result.username, 'nadia');
+    expect(result.kind.actionText, ' sent you a message.');
+    expect(result.resourceType, 'CHAT_CONVERSATION');
+    expect(result.resourceId, 'conversation-1');
+  });
+
   test('maps a username cooldown reminder as a system Action', () {
     final result = ActivityNotification.fromRecord(notification(
       id: 'cooldown-1',
