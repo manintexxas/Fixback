@@ -922,6 +922,13 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
           onSend: () => unawaited(_addComment(_commentController.text)),
         ),
         const SizedBox(height: FixbackSizes.space3),
+        if (_comments.isEmpty)
+          const Text(
+            'No comments yet',
+            key: ValueKey<String>('home-post-comments-empty'),
+            textAlign: TextAlign.center,
+          )
+        else
         for (final comment in previewComments) ...[
           _CommentCard(
             comment: comment,

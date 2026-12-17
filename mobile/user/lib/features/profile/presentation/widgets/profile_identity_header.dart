@@ -48,10 +48,11 @@ class ProfileIdentityHeader extends StatelessWidget {
   final String? levelLabel;
   final ExperienceSnapshot? experience;
 
-  int get _resolvedLevel {
+  int? get _resolvedLevel {
     if (level != null) return level!.clamp(1, 100).toInt();
     final match = RegExp(r'\d+').firstMatch(levelLabel ?? '');
-    return (int.tryParse(match?.group(0) ?? '') ?? 1).clamp(1, 100).toInt();
+    final parsed = int.tryParse(match?.group(0) ?? '');
+    return parsed == null ? null : parsed.clamp(1, 100).toInt();
   }
 
   @override
@@ -129,12 +130,16 @@ class ProfileIdentityHeader extends StatelessWidget {
                             ),
                             const TextSpan(text: '  ·  '),
                             TextSpan(
-                              text: _profileTitleForLevel(_resolvedLevel),
+                              text: _resolvedLevel == null
+                                  ? 'Level unavailable'
+                                  : _profileTitleForLevel(_resolvedLevel!),
                               style: theme.textTheme.labelSmall?.copyWith(
-                                color: FixbackLevelBadgeTokens.accentColor(
-                                  _resolvedLevel,
-                                  theme.brightness,
-                                ),
+                                color: _resolvedLevel == null
+                                    ? colors.textSecondary
+                                    : FixbackLevelBadgeTokens.accentColor(
+                                        _resolvedLevel!,
+                                        theme.brightness,
+                                      ),
                                 fontSize: isOwner ? 10 : 9,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: 0.1,
@@ -201,9 +206,10 @@ class ProfileIdentityHeader extends StatelessWidget {
                       : FixbackSizes.space1,
                 ),
                 ProfileLevelPanel(
-                  level: _resolvedLevel,
+                  level: _resolvedLevel ?? 1,
+                  isAvailable: _resolvedLevel != null,
                   compact: !isOwner,
-                  showProgress: isOwner && experience != null,
+                  showProgress: isOwner && experience != null && _resolvedLevel != null,
                   totalEXP: experience?.totalExp ?? 0,
                   progressEXP: experience?.progressExp ?? 0,
                   requiredEXP: experience?.requiredExp ?? 10,
@@ -224,6 +230,7 @@ class ProfileIdentityHeader extends StatelessWidget {
 class ProfileLevelPanel extends StatefulWidget {
   const ProfileLevelPanel({
     required this.level,
+    this.isAvailable = true,
     required this.compact,
     required this.showProgress,
     this.totalEXP = 0,
@@ -235,6 +242,7 @@ class ProfileLevelPanel extends StatefulWidget {
   });
 
   final int level;
+  final bool isAvailable;
   final bool compact;
   final bool showProgress;
   final int totalEXP;
@@ -315,14 +323,12 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final level = widget.level.clamp(1, 100).toInt();
-    final levelFill = FixbackLevelBadgeTokens.backgroundColor(
-      level,
-      theme.brightness,
-    );
-    final levelAccent = FixbackLevelBadgeTokens.accentColor(
-      level,
-      theme.brightness,
-    );
+    final levelFill = widget.isAvailable
+        ? FixbackLevelBadgeTokens.backgroundColor(level, theme.brightness)
+        : colors.surfaceContainer;
+    final levelAccent = widget.isAvailable
+        ? FixbackLevelBadgeTokens.accentColor(level, theme.brightness)
+        : colors.textSecondary;
     final levelForeground = FixbackLevelBadgeTokens.foregroundColor(
       theme.brightness,
     );
@@ -367,7 +373,7 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
           ),
           const SizedBox(height: 1),
           Text(
-            level.toString(),
+            widget.isAvailable ? level.toString() : '—',
             key: const ValueKey('profile-level-number'),
             textAlign: TextAlign.center,
             style: theme.textTheme.headlineSmall?.copyWith(
