@@ -84,6 +84,12 @@ jobs:
           go test ./internal/transport/http/handler -run "TestExperience" -count=1
           go test ./internal/infrastructure/persistence/postgres -run "^TestExperience" -count=1
 
+      - name: Verify unified Activity notifications
+        run: |
+          go test ./internal/domain/notification ./internal/application/notification -count=1
+          go test ./internal/transport/http/handler -run "^TestNotification" -count=1
+          go test ./internal/infrastructure/persistence/postgres -run "^TestNotification" -count=1
+
       - name: Verify OTP worker and SMTP adapter
         run: |
           go test ./internal/application/auth -run "TestOTPDeliveryWorker" -count=1
@@ -152,10 +158,10 @@ jobs:
         working-directory: mobile/user
         run: flutter analyze --no-fatal-infos
 
-      - name: Verify Profile Flutter integration
+      - name: Verify Profile and Activity notification Flutter integration
         working-directory: mobile/user
         run: |
-          flutter test test/auth_account_test.dart test/experience_snapshot_test.dart test/profile_statistics_test.dart test/profile_page_test.dart test/profile_color_tokens_test.dart test/app_menu_header_test.dart
+          flutter test test/auth_account_test.dart test/experience_snapshot_test.dart test/notification_models_test.dart test/notification_api_test.dart test/activity_notification_e2e_test.dart test/profile_statistics_test.dart test/profile_page_test.dart test/profile_color_tokens_test.dart test/app_menu_header_test.dart
 
       - name: Run Flutter tests
         working-directory: mobile/user
