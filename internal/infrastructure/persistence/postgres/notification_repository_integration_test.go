@@ -1,8 +1,8 @@
 package postgres
 
 import (
-	"testing"
 	"strings"
+	"testing"
 
 	appNotification "FB/internal/application/notification"
 	domainNotification "FB/internal/domain/notification"
@@ -11,7 +11,7 @@ import (
 func TestNotificationRepositoryInboxOwnershipReadStateAndIdempotency(t *testing.T) {
 	fixture := newAuthPersistenceIntegrationFixture(t)
 	recipientID, _, _ := fixture.createRegisteredUser(t)
-	actorID, actorUsername, _ := fixture.createRegisteredUser(t)
+	actorID, _, actorUsername := fixture.createRegisteredUser(t)
 	otherID, _, _ := fixture.createRegisteredUser(t)
 
 	repository := NewNotificationRepository(fixture.pool)
