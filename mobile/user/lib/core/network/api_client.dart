@@ -71,7 +71,8 @@ class ApiClient {
       code: _readErrorCode(payload),
       statusCode: response.statusCode,
       retryAfterSeconds: _readRetryAfter(response.headers, payload),
-    );
+      details: payload,
+);
   }
 
   Future<Map<String, dynamic>> patchJson(
@@ -108,6 +109,7 @@ class ApiClient {
       statusCode: response.statusCode,
       retryAfterSeconds: _readRetryAfter(response.headers, payload),
       details: payload,
+ details: payload,
     );
   }
 
@@ -140,7 +142,8 @@ class ApiClient {
       code: _readErrorCode(payload),
       statusCode: response.statusCode,
       retryAfterSeconds: _readRetryAfter(response.headers, payload),
-    );
+      details: payload,
+);
   }
 
   Map<String, dynamic> _decodeResponse(String body, int statusCode) {
