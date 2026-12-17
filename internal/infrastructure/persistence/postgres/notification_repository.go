@@ -4,12 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	appNotification "FB/internal/application/notification"
 	domainNotification "FB/internal/domain/notification"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -67,8 +65,8 @@ func (r *NotificationRepository) List(ctx context.Context, userID string, limit 
 		return domainNotification.Inbox{}, errors.New("notification database pool is nil")
 	}
 
-	// Materialize the username cooldown completion the first time the user
-	// opens Activity after the server-authoritative 14-day deadline.
+	// Materialize a server-authoritative cooldown-complete event when the
+	// account next opens Activity after the 14-day deadline.
 	_, err := r.pool.Exec(ctx, `
 INSERT INTO public.user_notifications (
     recipient_user_id, event_type, category, resource_type, resource_id,
@@ -194,6 +192,3 @@ WHERE recipient_user_id = $1::uuid AND read_at IS NULL
 	}
 	return tag.RowsAffected(), nil
 }
-
-var _ = time.Time{}
-var _ = pgx.ErrNoRows
