@@ -140,7 +140,13 @@ SELECT c.id::text, other_user.id::text, other_user.username,
               WHEN c.participant_low_id = $2::uuid
                   THEN c.participant_low_read_sequence
               ELSE c.participant_high_read_sequence
-          END)
+          END),
+       EXISTS (
+           SELECT 1 FROM public.user_connections AS connection
+           WHERE connection.status = 'CONNECTED'
+             AND connection.participant_low_id = LEAST(c.participant_low_id, c.participant_high_id)
+             AND connection.participant_high_id = GREATEST(c.participant_low_id, c.participant_high_id)
+       )
 FROM public.chat_conversations AS c
 JOIN public.users AS requesting_user
   ON requesting_user.id = $2::uuid
@@ -214,7 +220,13 @@ SELECT c.id::text, other_user.id::text, other_user.username,
               WHEN c.participant_low_id = $1::uuid
                   THEN c.participant_low_read_sequence
               ELSE c.participant_high_read_sequence
-          END)
+          END),
+       EXISTS (
+           SELECT 1 FROM public.user_connections AS connection
+           WHERE connection.status = 'CONNECTED'
+             AND connection.participant_low_id = LEAST(c.participant_low_id, c.participant_high_id)
+             AND connection.participant_high_id = GREATEST(c.participant_low_id, c.participant_high_id)
+       )
 FROM public.chat_conversations AS c
 JOIN public.users AS requesting_user
   ON requesting_user.id = $1::uuid
@@ -244,7 +256,13 @@ SELECT c.id::text, other_user.id::text, other_user.username,
               WHEN c.participant_low_id = $1::uuid
                   THEN c.participant_low_read_sequence
               ELSE c.participant_high_read_sequence
-          END)
+          END),
+       EXISTS (
+           SELECT 1 FROM public.user_connections AS connection
+           WHERE connection.status = 'CONNECTED'
+             AND connection.participant_low_id = LEAST(c.participant_low_id, c.participant_high_id)
+             AND connection.participant_high_id = GREATEST(c.participant_low_id, c.participant_high_id)
+       )
 FROM public.chat_conversations AS c
 JOIN public.users AS requesting_user
   ON requesting_user.id = $1::uuid
@@ -276,7 +294,7 @@ func scanChatConversation(row interface{ Scan(...any) error }) (domainchat.Conve
 	)
 	if err := row.Scan(
 		&item.ID, &otherID, &otherUsername, &item.CreatedAt, &item.ActivityAt,
-		&previewSender, &previewBody, &previewSequence, &previewCreated, &item.UnreadCount,
+		&previewSender, &previewBody, &previewSequence, &previewCreated, &item.UnreadCount, &item.IsConnected,
 	); err != nil {
 		return domainchat.Conversation{}, err
 	}
