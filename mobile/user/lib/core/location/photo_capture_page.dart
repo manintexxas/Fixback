@@ -407,11 +407,14 @@ class _LocationStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Copy the public nullable widget field into a local variable so Dart
+    // can promote it after the null check.
+    final currentFix = fix;
     final message = errorMessage ??
-        (fix == null
+        (currentFix == null
             ? 'Waiting for GPS...'
-            : fix != null && isUsable
-                ? 'GPS locked · ±${fix.accuracyMeters.toStringAsFixed(0)} m'
+            : isUsable
+                ? 'GPS locked · ±${currentFix.accuracyMeters.toStringAsFixed(0)} m'
                 : 'GPS signal is not accurate or fresh enough');
 
     return Container(
