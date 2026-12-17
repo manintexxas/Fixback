@@ -161,11 +161,9 @@ class _HomePageState extends State<HomePage>
 
       // Gallery selection deliberately does not request device GPS.
       // Its embedded metadata is checked by the SecureImage upload batch.
-      final file = await _imagePicker.pickImage(
-        source: source,
-        imageQuality: 88,
-        maxWidth: 2400,
-      );
+      // Preserve the original gallery bytes so SecureImage can inspect
+      // source EXIF GPS and capture-time metadata during the upload batch.
+      final file = await _imagePicker.pickImage(source: source);
       if (file == null) return;
 
       final bytes = await file.readAsBytes();
@@ -469,6 +467,8 @@ class _HomePageState extends State<HomePage>
                                 const SizedBox(height: FixbackSizes.space3),
                                 _SelectedPhotoPreview(
                                   photo: _selectedPhoto!,
+                                  hasCaptureEvidence:
+                                      _selectedCaptureEvidence != null,
                                   onRemove: () {
                                     setState(() {
                                       _selectedPhoto = null;
@@ -603,10 +603,12 @@ class _HomeHeader extends StatelessWidget {
 class _SelectedPhotoPreview extends StatelessWidget {
   const _SelectedPhotoPreview({
     required this.photo,
+    required this.hasCaptureEvidence,
     required this.onRemove,
   });
 
   final Uint8List photo;
+  final bool hasCaptureEvidence;
   final VoidCallback onRemove;
 
   @override
@@ -634,11 +636,26 @@ class _SelectedPhotoPreview extends StatelessWidget {
           ),
           const SizedBox(width: FixbackSizes.space3),
           Expanded(
-            child: Text(
-              'Photo selected',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Photo selected',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (hasCaptureEvidence) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'GPS capture evidence attached',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: fixback.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
           IconButton(
