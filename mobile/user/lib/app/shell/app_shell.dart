@@ -541,7 +541,10 @@ class _AppShellState extends State<AppShell> {
                   onNotificationTap: _handleActivityNotificationTap,
                   onUnreadChanged: _handleActivityUnreadChanged,
                 ),
-                const MapsPage(),
+                MapsPage(
+                  postsApi: widget.postsApi,
+                  isActive: _selectedIndex == 2,
+                ),
                 widget.chatController != null && _currentAccount != null
                     ? MessageInboxPage(
                         controller: widget.chatController!,

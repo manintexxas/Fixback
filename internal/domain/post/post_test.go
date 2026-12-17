@@ -2,6 +2,7 @@ package post
 
 import (
 	"errors"
+	"math"
 	"strings"
 	"testing"
 )
@@ -61,4 +62,39 @@ func TestNormalizeBodyAllowsImageOnlyPosts(t *testing.T) {
 	body, err := NormalizeBody("  ")
 	if err != nil { t.Fatal(err) }
 	if body != nil { t.Fatalf("body=%#v, want nil", body) }
+	t.Run("report location validation", func(t *testing.T) {
+		valid := PostLocation{Latitude: -6.2, Longitude: 106.8, Label: "Jalan Sudirman"}
+		if err := valid.Validate(); err != nil {
+			t.Fatalf("valid location rejected: %v", err)
+		}
+		invalidLocations := []PostLocation{
+			{Latitude: 91, Longitude: 0},
+			{Latitude: 0, Longitude: 181},
+			{Latitude: math.NaN(), Longitude: 0},
+			{Latitude: 0, Longitude: math.Inf(1)},
+			{Latitude: 0, Longitude: 0, Label: strings.Repeat("x", 161)},
+		}
+		for _, location := range invalidLocations {
+			if err := location.Validate(); !errors.Is(err, ErrInvalidReportLocation) {
+				t.Errorf("Validate(%+v) error = %v, want ErrInvalidReportLocation", location, err)
+			}
+		}
+	})
+
+	t.Run("map bounds validation", func(t *testing.T) {
+		if err := (MapBounds{West: 106.7, South: -6.3, East: 106.9, North: -6.1}).Validate(); err != nil {
+			t.Fatalf("valid map bounds rejected: %v", err)
+		}
+		invalidBounds := []MapBounds{
+			{West: 106.9, South: -6.3, East: 106.7, North: -6.1},
+			{West: 106.7, South: -6.1, East: 106.9, North: -6.3},
+			{West: -181, South: -6.3, East: 106.9, North: -6.1},
+			{West: 106.7, South: -6.3, East: math.Inf(1), North: -6.1},
+		}
+		for _, bounds := range invalidBounds {
+			if err := bounds.Validate(); !errors.Is(err, ErrInvalidMapBounds) {
+				t.Errorf("Validate(%+v) error = %v, want ErrInvalidMapBounds", bounds, err)
+			}
+		}
+	})
 }

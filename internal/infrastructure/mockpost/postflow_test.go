@@ -91,6 +91,64 @@ func TestMemoryPostFlowAnalyzePreviewPublishFeed(t *testing.T) {
 	}
 }
 
+func TestMemoryPostFlowPublishesOnlyLocatedPostsToMap(t *testing.T) {
+	ctx := context.Background()
+	service, repository, _ := newTestService(t)
+	repository.SetAuthorUsernameResolver(func(context.Context, string) (string, error) {
+		return "map-author", nil
+	})
+
+	input := analyzedInput("user-1", "map-request-001")
+	input.Location = &domainpost.PostLocation{
+		Latitude: -6.2,
+		Longitude: 106.8,
+		Label: "Jalan Sudirman",
+	}
+	draft, err := service.CreateAnalyzedDraft(ctx, input, []byte("map-image"), ".jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	bounds := domainpost.MapBounds{
+		West: 106.7, South: -6.3, East: 106.9, North: -6.1,
+	}
+	beforePublish, err := service.ListMapPosts(ctx, bounds, "", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(beforePublish) != 0 {
+		t.Fatalf("drafts must not appear on the map: %+v", beforePublish)
+	}
+
+	if _, err := service.Publish(ctx, "user-1", draft.ID); err != nil {
+		t.Fatal(err)
+	}
+	items, err := service.ListMapPosts(ctx, bounds, domainpost.ReportStatusCycle, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("map posts = %d, want one published located Post", len(items))
+	}
+	item := items[0]
+	if item.ID != draft.ID || item.Username != "map-author" ||
+		item.Location.Latitude != -6.2 ||
+		item.Location.Longitude != 106.8 ||
+		item.Location.Label != "Jalan Sudirman" {
+		t.Fatalf("map post = %+v, want persisted Post location and author", item)
+	}
+
+	outside, err := service.ListMapPosts(ctx, domainpost.MapBounds{
+		West: 107, South: -6.3, East: 107.1, North: -6.1,
+	}, "", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(outside) != 0 {
+		t.Fatalf("out-of-viewport posts = %+v, want none", outside)
+	}
+}
+
 func TestMemoryPostFlowIdempotencyAndDuplicateGuard(t *testing.T) {
 	ctx := context.Background()
 	service, _, _ := newTestService(t)

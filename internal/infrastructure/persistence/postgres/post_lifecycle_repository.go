@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	domainNotification "FB/internal/domain/notification"
@@ -31,7 +32,8 @@ func (r *PostRepository) CreateAnalyzedDraft(
 	existing, existingHash, existingErr := scanAnalyzedPost(tx.QueryRow(ctx, `
 SELECT p.id::text, p.author_id::text, p.body, p.title_display, p.desc_display,
        p.civic_category, p.status, p.report_status, p.created_at, p.updated_at,
-       p.published_at, m.sha256
+       p.published_at, p.location_label,
+       ST_Y(p.location_geog::geometry), ST_X(p.location_geog::geometry), m.sha256
 FROM public.posts p
 LEFT JOIN public.post_media m ON m.post_id = p.id
 JOIN public.users u ON u.id = p.author_id
@@ -80,19 +82,32 @@ LIMIT 1
 		reportStatus string
 		publishedAt  pgtype.Timestamptz
 	)
+	var latitude, longitude, locationLabel any
+	if input.Location != nil {
+		latitude = input.Location.Latitude
+		longitude = input.Location.Longitude
+		locationLabel = strings.TrimSpace(input.Location.Label)
+	}
 	err = tx.QueryRow(ctx, `
 INSERT INTO public.posts (
     author_id, client_request_id, body, title_display, desc_display,
-    civic_category, duplicate_signature, status, report_status
+    civic_category, duplicate_signature, status, report_status,
+    location_geog, location_label
 )
-SELECT u.id, $2, $3, $4, $5, $6, $7, 'DRAFT', 'CYCLE'
+SELECT u.id, $2, $3, $4, $5, $6, $7, 'DRAFT', 'CYCLE',
+       CASE
+           WHEN $8::double precision IS NULL THEN NULL
+           ELSE ST_SetSRID(ST_MakePoint($9, $8), 4326)::geography
+       END,
+       NULLIF($10::text, '')
 FROM public.users u
 WHERE u.id = $1::uuid AND u.deleted_at IS NULL AND u.status = 'ACTIVE'
 ON CONFLICT (author_id, client_request_id) DO NOTHING
 RETURNING id::text, author_id::text, body, title_display, desc_display,
           civic_category, status, report_status, created_at, updated_at, published_at
 `, input.AuthorID, input.ClientRequestID, nullableAnalyzedPostText(input.Body),
-		input.TitleDisplay, input.DescDisplay, input.CivicCategory, input.DuplicateSignature).
+		input.TitleDisplay, input.DescDisplay, input.CivicCategory, input.DuplicateSignature,
+		latitude, longitude, locationLabel).
 		Scan(&post.ID, &post.AuthorID, &body, &post.TitleDisplay, &post.DescDisplay,
 			&post.CivicCategory, &status, &reportStatus, &post.CreatedAt, &post.UpdatedAt, &publishedAt)
 
@@ -100,7 +115,8 @@ RETURNING id::text, author_id::text, body, title_display, desc_display,
 		existing, existingHash, readErr := scanAnalyzedPost(tx.QueryRow(ctx, `
 SELECT p.id::text, p.author_id::text, p.body, p.title_display, p.desc_display,
        p.civic_category, p.status, p.report_status, p.created_at, p.updated_at,
-       p.published_at, m.sha256
+       p.published_at, p.location_label,
+       ST_Y(p.location_geog::geometry), ST_X(p.location_geog::geometry), m.sha256
 FROM public.posts p
 LEFT JOIN public.post_media m ON m.post_id = p.id
 WHERE p.author_id = $1::uuid AND p.client_request_id = $2
@@ -123,6 +139,11 @@ FOR UPDATE OF p
 	}
 	post.Status = domainpost.Status(status)
 	post.ReportStatus = domainpost.ReportStatus(reportStatus)
+	if input.Location != nil {
+		location := *input.Location
+		location.Label = strings.TrimSpace(location.Label)
+		post.Location = &location
+	}
 	if body.Valid {
 		value := body.String
 		post.Body = &value
@@ -151,8 +172,18 @@ VALUES ($1::uuid, $2, $3, $4, $5, $6, $7)
 
 func sameAnalyzedPost(existing domainpost.Post, existingMediaHash string, input domainpost.AnalyzedDraftInput) bool {
 	return samePostBodyForAnalyzed(existing.Body, input.Body) &&
+		samePostLocation(existing.Location, input.Location) &&
 		existingMediaHash != "" &&
 		existingMediaHash == input.Media.SHA256
+}
+
+func samePostLocation(existing, requested *domainpost.PostLocation) bool {
+	if existing == nil || requested == nil {
+		return existing == nil && requested == nil
+	}
+	return existing.Latitude == requested.Latitude &&
+		existing.Longitude == requested.Longitude &&
+		strings.TrimSpace(existing.Label) == strings.TrimSpace(requested.Label)
 }
 
 func samePostBodyForAnalyzed(existing, requested *string) bool {
@@ -173,11 +204,14 @@ func scanAnalyzedPost(row analyzedPostScanner) (domainpost.Post, string, error) 
 		status       string
 		reportStatus string
 		publishedAt  pgtype.Timestamptz
-		mediaHash    pgtype.Text
+		mediaHash     pgtype.Text
+		locationLabel pgtype.Text
+		latitude      pgtype.Float8
+		longitude     pgtype.Float8
 	)
 	err := row.Scan(&post.ID, &post.AuthorID, &body, &post.TitleDisplay, &post.DescDisplay,
 		&post.CivicCategory, &status, &reportStatus, &post.CreatedAt, &post.UpdatedAt,
-		&publishedAt, &mediaHash)
+		&publishedAt, &locationLabel, &latitude, &longitude, &mediaHash)
 	if err != nil {
 		return domainpost.Post{}, "", err
 	}
@@ -193,6 +227,17 @@ func scanAnalyzedPost(row analyzedPostScanner) (domainpost.Post, string, error) 
 	}
 	post.CreatedAt = post.CreatedAt.UTC()
 	post.UpdatedAt = post.UpdatedAt.UTC()
+	if latitude.Valid && longitude.Valid {
+		label := ""
+		if locationLabel.Valid {
+			label = locationLabel.String
+		}
+		post.Location = &domainpost.PostLocation{
+			Latitude: latitude.Float64,
+			Longitude: longitude.Float64,
+			Label: label,
+		}
+	}
 	hash := ""
 	if mediaHash.Valid {
 		hash = mediaHash.String
@@ -392,6 +437,76 @@ LIMIT $1 OFFSET $2
 		return nil, fmt.Errorf("iterate published feed: %w", err)
 	}
 	return posts, nil
+}
+
+func (r *PostRepository) ListMapPosts(
+	ctx context.Context,
+	bounds domainpost.MapBounds,
+	status domainpost.ReportStatus,
+	limit int,
+) ([]domainpost.MapPost, error) {
+	if r == nil || r.pool == nil {
+		return nil, errors.New("post repository database pool is nil")
+	}
+	if err := bounds.Validate(); err != nil {
+		return nil, err
+	}
+	if limit < 1 || limit > 200 {
+		return nil, domainpost.ErrInvalidMapBounds
+	}
+	rows, err := r.pool.Query(ctx, `
+SELECT p.id::text, u.username, p.title_display, p.desc_display,
+       p.civic_category, p.report_status, p.published_at,
+       COALESCE(p.location_label, ''),
+       ST_Y(p.location_geog::geometry), ST_X(p.location_geog::geometry)
+FROM public.posts p
+JOIN public.users u ON u.id = p.author_id
+JOIN public.post_media m ON m.post_id = p.id
+WHERE p.status = 'PUBLISHED'
+  AND p.published_at IS NOT NULL
+  AND p.location_geog IS NOT NULL
+  AND u.deleted_at IS NULL
+  AND u.status = 'ACTIVE'
+  AND ST_Intersects(
+      p.location_geog,
+      ST_MakeEnvelope($1, $2, $3, $4, 4326)::geography
+  )
+  AND ($5::text IS NULL OR p.report_status = $5)
+ORDER BY p.published_at DESC, p.id DESC
+LIMIT $6
+`, bounds.West, bounds.South, bounds.East, bounds.North, nullableReportStatus(status), limit)
+	if err != nil {
+		return nil, fmt.Errorf("query published map posts: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]domainpost.MapPost, 0)
+	for rows.Next() {
+		var item domainpost.MapPost
+		var reportStatus string
+		if err := rows.Scan(
+			&item.ID, &item.Username, &item.TitleDisplay, &item.DescDisplay,
+			&item.CivicCategory, &reportStatus, &item.PublishedAt,
+			&item.Location.Label, &item.Location.Latitude, &item.Location.Longitude,
+		); err != nil {
+			return nil, fmt.Errorf("scan published map post: %w", err)
+		}
+		item.ReportStatus = domainpost.ReportStatus(reportStatus)
+		item.PublishedAt = item.PublishedAt.UTC()
+		item.MediaURL = "/v1/posts/" + item.ID + "/media"
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate published map posts: %w", err)
+	}
+	return items, nil
+}
+
+func nullableReportStatus(status domainpost.ReportStatus) any {
+	if status == "" {
+		return nil
+	}
+	return string(status)
 }
 
 func (r *PostRepository) GetPublishedMedia(ctx context.Context, postID string) (domainpost.MediaAsset, error) {
