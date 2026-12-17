@@ -86,6 +86,43 @@ class ChatApi {
     return ChatMessage.fromJson(chatReadMap(response['data']));
   }
 
+  Future<ChatConnection> requestConnection(String recipientID) async {
+    final token = await _requireAccessToken();
+    final response = await _apiClient.postJson(
+      'v1/connections/requests',
+      body: <String, Object?>{'recipient_id': recipientID},
+      bearerToken: token,
+    );
+    return ChatConnection.fromJson(chatReadMap(response['data']));
+  }
+
+  Future<ChatConnection> acceptConnection(String connectionID) async {
+    final token = await _requireAccessToken();
+    final response = await _apiClient.postJson(
+      'v1/connections/$connectionID/accept',
+      body: const <String, Object?>{},
+      bearerToken: token,
+    );
+    return ChatConnection.fromJson(chatReadMap(response['data']));
+  }
+
+  Future<void> declineConnection(String connectionID) async {
+    final token = await _requireAccessToken();
+    await _apiClient.postJson(
+      'v1/connections/$connectionID/decline',
+      body: const <String, Object?>{},
+      bearerToken: token,
+    );
+  }
+
+  Future<void> disconnectConnection(String connectionID) async {
+    final token = await _requireAccessToken();
+    await _apiClient.delete(
+      'v1/connections/$connectionID',
+      bearerToken: token,
+    );
+  }
+
   /// Marks only the highest sequence returned to the conversation view as read.
   Future<void> markConversationRead(
     String conversationId, {
