@@ -71,6 +71,39 @@ func TestPostRepositoryAnalyzedLifecycleDuplicateGuardAndFeed(t *testing.T) {
 		t.Fatalf("published post = %+v", published)
 	}
 
+	var publishedNotifications int
+	if err := fixture.pool.QueryRow(fixture.ctx, `
+SELECT COUNT(*)
+FROM public.user_notifications
+WHERE recipient_user_id = $1::uuid
+  AND event_type = 'POST_PUBLISHED'
+  AND resource_id = $2
+  AND idempotency_key = $3
+`, userID, first.ID, "post-published:"+first.ID).Scan(&publishedNotifications); err != nil {
+		t.Fatalf("count post publication notifications: %v", err)
+	}
+	if publishedNotifications != 1 {
+		t.Fatalf("post publication notifications = %d, want 1", publishedNotifications)
+	}
+
+	// Publishing an already-published post is idempotent and must not
+	// generate a second Activity notification.
+	if _, err := repository.Publish(fixture.ctx, userID, first.ID); err != nil {
+		t.Fatalf("retry publish first analyzed post: %v", err)
+	}
+	if err := fixture.pool.QueryRow(fixture.ctx, `
+SELECT COUNT(*)
+FROM public.user_notifications
+WHERE recipient_user_id = $1::uuid
+  AND event_type = 'POST_PUBLISHED'
+  AND resource_id = $2
+`, userID, first.ID).Scan(&publishedNotifications); err != nil {
+		t.Fatalf("count publication notification after retry: %v", err)
+	}
+	if publishedNotifications != 1 {
+		t.Fatalf("publication notification count after retry = %d, want 1", publishedNotifications)
+	}
+
 	// An identical active issue owned by another user must not block this account.
 	otherInput := firstInput
 	otherInput.AuthorID = otherUserID
