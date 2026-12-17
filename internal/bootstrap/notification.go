@@ -13,6 +13,18 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+func NewNotificationService(pool *pgxpool.Pool) (*appNotification.Service, error) {
+	if pool == nil {
+		return nil, errors.New("database pool is required")
+	}
+	repository := postgres.NewNotificationRepository(pool)
+	service, err := appNotification.NewService(repository)
+	if err != nil {
+		return nil, fmt.Errorf("initialize notification service: %w", err)
+	}
+	return service, nil
+}
+
 func NewNotificationHandler(
 	pool *pgxpool.Pool,
 	jwtSigningKey string,
@@ -25,10 +37,9 @@ func NewNotificationHandler(
 	if err != nil {
 		return nil, fmt.Errorf("initialize notification access token verifier: %w", err)
 	}
-	repository := postgres.NewNotificationRepository(pool)
-	service, err := appNotification.NewService(repository)
+	service, err := NewNotificationService(pool)
 	if err != nil {
-		return nil, fmt.Errorf("initialize notification service: %w", err)
+		return nil, err
 	}
 	handler, err := notificationHandler.NewNotificationHandler(service, verifier, logger)
 	if err != nil {
