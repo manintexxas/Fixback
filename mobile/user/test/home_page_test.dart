@@ -44,13 +44,13 @@ void main() {
           body: HomePostComposerCard(
             onAddTap: () {},
             isBusy: false,
-            showAddButton: false,
+            isVisible: false,
           ),
         ),
       ),
     );
 
-    expect(find.text('What do you want to share?'), findsOneWidget);
+    expect(find.text('What do you want to share?'), findsNothing);
     expect(find.byIcon(Icons.add_rounded), findsNothing);
   });
 
