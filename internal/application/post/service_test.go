@@ -11,11 +11,11 @@ import (
 )
 
 type postRepositoryStub struct {
-	authorID       string
+	authorID        string
 	clientRequestID string
-	body           *string
-	result         domainpost.Post
-	err            error
+	body            *string
+	result          domainpost.Post
+	err             error
 	calls           int
 }
 
