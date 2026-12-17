@@ -63,7 +63,9 @@ All endpoints require the existing user access token.
   monotonic per-conversation sequence cursor, with a maximum page size of 50.
 - Send and mark-read operations lock the conversation row and share the same
   sequence watermark, preventing a timestamp race from hiding unread messages.
-- Read state is maintained separately for each participant.
+- Read state is maintained separately for each participant. The client sends
+  the highest message sequence returned to the open conversation view; newer
+  messages arriving after that page was loaded remain unread.
 - Recipient search returns only user UUID and current display username. A
   username is never used as a relationship key.
 - Unexpected failures are logged with a stable reason code and without message
