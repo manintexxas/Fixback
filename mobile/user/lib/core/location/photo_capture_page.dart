@@ -113,7 +113,10 @@ class _PhotoCapturePageState extends State<PhotoCapturePage>
       _locationSubscription = _locationService.watch().listen(
         (position) {
           if (!mounted || _isDisposed || !_appIsResumed) return;
-          setState(() => _latestFix = position);
+          setState(() {
+            _latestFix = position;
+            _errorMessage = null;
+          });
         },
         onError: (Object _) {
           if (!mounted || _isDisposed || !_appIsResumed) return;
@@ -236,7 +239,12 @@ class _PhotoCapturePageState extends State<PhotoCapturePage>
 
     try {
       final image = await controller.takePicture();
-      final bytes = await image.readAsBytes();
+      late final Uint8List bytes;
+      try {
+        bytes = await image.readAsBytes();
+      } finally {
+        await image.delete();
+      }
       if (!mounted || _isDisposed) return;
 
       Navigator.of(context).pop(
