@@ -183,6 +183,16 @@ func run() error {
 	}
 	experienceHandler.RegisterRoutes(apiHandler)
 
+	postsHandler, err := bootstrap.NewPostsHandler(
+		pool,
+		cfg.Auth,
+		appLogger,
+	)
+	if err != nil {
+		return fmt.Errorf("initialize Posts module: %w", err)
+	}
+	postsHandler.RegisterRoutes(apiHandler)
+
 	var serverHandler http.Handler = apiHandler
 
 	if cfg.App.Environment == "development" {
