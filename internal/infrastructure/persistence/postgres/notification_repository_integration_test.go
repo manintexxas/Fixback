@@ -1,7 +1,6 @@
 package postgres
 
 import (
-	"context"
 	"testing"
 
 	appNotification "FB/internal/application/notification"
@@ -119,4 +118,3 @@ WHERE id = $1::uuid AND created_by_user_id = $2::uuid
 	}
 }
 
-var _ context.Context
