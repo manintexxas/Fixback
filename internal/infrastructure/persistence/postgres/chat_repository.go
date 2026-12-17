@@ -126,7 +126,7 @@ LEFT JOIN LATERAL (
 ) AS latest ON TRUE
 WHERE c.id = $1::uuid
   AND ($2::uuid = c.participant_low_id OR $2::uuid = c.participant_high_id)
-`, conversationID, userID, throughSequence)
+`, conversationID, userID)
 	conversation, err := scanChatConversation(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domainchat.Conversation{}, domainchat.ErrConversationNotFound
