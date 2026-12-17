@@ -117,8 +117,12 @@ func TestMediaInspectionReturnsProcessableSummaryWithoutEvidenceLeaks(t *testing
 					SanitizedWidth: 32, SanitizedHeight: 24,
 				},
 				EditingFootprint: mediaimage.EditingFootprint{
-					Status: mediaimage.FootprintIndicatorObserved,
-					Indicators: []mediaimage.FootprintIndicator{{Code:"EDITING_SOFTWARE_DECLARED"}},
+					Status: mediaimage.FootprintCandidatesFound,
+					Indicators: []mediaimage.FootprintIndicator{{
+						Code: "IMAGE_EDITOR_DECLARED",
+						Category: mediaimage.FootprintImageEditor,
+						MatchStrength: mediaimage.FootprintMatchStrong,
+					}},
 				},
 			},
 			SanitizedBytes: []byte("temporary-only"),
@@ -139,15 +143,19 @@ func TestMediaInspectionReturnsProcessableSummaryWithoutEvidenceLeaks(t *testing
 	}
 	body := response.Body.String()
 	for _, expected := range []string{
-    `"status":"PROCESSABLE"`,
-    `"format":"png"`,
-    `"indicator_count":1`,
-} {
+		"\"status\":\"PROCESSABLE\"",
+		"\"format\":\"png\"",
+		"\"indicator_count\":1",
+		"\"category\":\"IMAGE_EDITOR\"",
+		"\"match_strength\":\"STRONG_METADATA_MATCH\"",
+		"\"quality\":",
+		"\"mean_luminance\":",
+	}
 		if !strings.Contains(body, expected) {
 			t.Fatalf("response does not contain %q: %s", expected, body)
 		}
 	}
-	for _, forbidden := range []string{"latitude", "longitude", "raw_tags", "temporary-only"} {
+	for _, forbidden := range []string{"latitude", "longitude", "raw_tags", "temporary-only", "declared_software"} {
 		if strings.Contains(strings.ToLower(body), forbidden) {
 			t.Fatalf("response leaked internal data %q: %s", forbidden, body)
 		}
@@ -169,6 +177,12 @@ func TestMediaInspectionRunsSecureImageInMemory(t *testing.T) {
 			Sanitized struct {
 				VerificationState string `json:"verification_state"`
 			} `json:"sanitized"`
+			Quality struct {
+				Status string `json:"status"`
+				Blur struct {
+					Status string `json:"status"`
+				} `json:"blur"`
+			} `json:"quality"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
@@ -179,6 +193,9 @@ func TestMediaInspectionRunsSecureImageInMemory(t *testing.T) {
 	}
 	if payload.Data.Sanitized.VerificationState != "passed" {
 		t.Fatalf("sanitized verification = %q, want passed", payload.Data.Sanitized.VerificationState)
+	}
+	if payload.Data.Quality.Status == "" || payload.Data.Quality.Blur.Status == "" {
+		t.Fatalf("quality result missing from response: %+v", payload.Data.Quality)
 	}
 }
 
