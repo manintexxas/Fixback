@@ -14,6 +14,7 @@ import 'package:user/core/location/location_permission_service.dart';
 import 'package:user/core/location/photo_capture_page.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_anchored_dialog.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_icon_action_button.dart';
+import 'package:user/core/media/photo_adjustment_dialog.dart';
 import 'package:user/features/home/presentation/data/home_preview_posts.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
 import 'package:user/features/home/presentation/models/home_profile_preview.dart';
@@ -46,6 +47,7 @@ class _HomePageState extends State<HomePage>
   final PhotoSourcePopoverController _photoSourcePopover =
       PhotoSourcePopoverController();
   OverlayEntry? _profileOverlayEntry;
+  Uint8List? _originalSelectedPhoto;
   Uint8List? _selectedPhoto;
   PhotoCaptureResult? _selectedCaptureEvidence;
   bool _isPickingPhoto = false;
@@ -142,6 +144,9 @@ class _HomePageState extends State<HomePage>
     setState(() => _isPickingPhoto = true);
 
     try {
+      late final Uint8List originalBytes;
+      PhotoCaptureResult? captureEvidence;
+
       if (source == ImageSource.camera) {
         final access =
             await _locationPermissionService.requestForegroundAccess();
@@ -158,31 +163,60 @@ class _HomePageState extends State<HomePage>
         );
         if (!mounted || capture == null) return;
 
-        setState(() {
-          _selectedPhoto = capture.bytes;
-          _selectedCaptureEvidence = capture;
-        });
-        return;
+        originalBytes = capture.bytes;
+        captureEvidence = capture;
+      } else {
+        // Keep the original gallery bytes intact for the later SecureImage
+        // evidence inspection. Only the local preview is cropped/re-encoded.
+        final file = await _imagePicker.pickImage(source: source);
+        if (file == null) return;
+        originalBytes = await file.readAsBytes();
       }
 
-      // Gallery selection deliberately does not request device GPS.
-      // Its embedded metadata is checked by the SecureImage upload batch.
-      // Preserve the original gallery bytes so SecureImage can inspect
-      // source EXIF GPS and capture-time metadata during the upload batch.
-      final file = await _imagePicker.pickImage(source: source);
-      if (file == null) return;
-
-      final bytes = await file.readAsBytes();
       if (!mounted) return;
+      final adjustedPreview = await PhotoAdjustmentDialog.show(
+        context,
+        originalBytes,
+        aspectRatio: 16 / 10,
+      );
+      if (!mounted || adjustedPreview == null) return;
+
       setState(() {
-        _selectedPhoto = bytes;
-        _selectedCaptureEvidence = null;
+        _originalSelectedPhoto = originalBytes;
+        _selectedPhoto = adjustedPreview;
+        _selectedCaptureEvidence = captureEvidence;
       });
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Unable to open the selected photo source.'),
+          content: Text('Unable to open or adjust the selected photo.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isPickingPhoto = false);
+    }
+  }
+
+  Future<void> _editSelectedPhoto() async {
+    final originalBytes = _originalSelectedPhoto;
+    if (originalBytes == null || _isPickingPhoto) return;
+
+    setState(() => _isPickingPhoto = true);
+    try {
+      final adjustedPreview = await PhotoAdjustmentDialog.show(
+        context,
+        originalBytes,
+        aspectRatio: 16 / 10,
+      );
+      if (!mounted || adjustedPreview == null) return;
+
+      setState(() => _selectedPhoto = adjustedPreview);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Unable to adjust this photo. Please try again.'),
         ),
       );
     } finally {
@@ -207,9 +241,9 @@ class _HomePageState extends State<HomePage>
           iconBackground: colors.infoContainer,
           title: 'Confirm Photo Upload',
           description:
-              'FIXBACK will validate this photo and its location evidence '
-              'before it can appear in the feed. The upload service is not '
-              'connected yet, so confirming will not publish the photo.',
+              'Your adjusted photo is ready for FIXBACK media validation. '
+              'The media-upload pipeline is not connected yet, so confirming '
+              'will not send the image or publish a post.',
           headerAction: AuthIconActionButton(
             icon: Icons.close_rounded,
             tooltip: 'Close upload confirmation',
@@ -271,7 +305,7 @@ class _HomePageState extends State<HomePage>
       ..showSnackBar(
         const SnackBar(
           content: Text(
-            'Photo upload is not connected yet. Your photo remains selected.',
+            'Post draft and media upload are not connected yet. Your photo remains on this device.',
           ),
         ),
       );
@@ -551,7 +585,7 @@ class _HomePageState extends State<HomePage>
                                 addButtonKey: _composerAddButtonKey,
                                 onAddTap: _showPhotoSourcePopover,
                                 isBusy: _isPickingPhoto,
-                                isVisible: _selectedPhoto == null,
+                                isVisible: _originalSelectedPhoto == null,
                               ),
                               if (_isPickingPhoto) ...[
                                 const SizedBox(height: FixbackSizes.space2),
@@ -566,10 +600,12 @@ class _HomePageState extends State<HomePage>
                                       _selectedCaptureEvidence != null,
                                   onRemove: () {
                                     setState(() {
+                                      _originalSelectedPhoto = null;
                                       _selectedPhoto = null;
                                       _selectedCaptureEvidence = null;
                                     });
                                   },
+                                  onEdit: _editSelectedPhoto,
                                   onUpload: _confirmPhotoUpload,
                                 ),
                               ],
@@ -701,6 +737,7 @@ class _SelectedPhotoPreview extends StatelessWidget {
     required this.photo,
     required this.hasCaptureEvidence,
     required this.onRemove,
+    required this.onEdit,
     required this.onUpload,
     super.key,
   });
@@ -708,6 +745,7 @@ class _SelectedPhotoPreview extends StatelessWidget {
   final Uint8List photo;
   final bool hasCaptureEvidence;
   final VoidCallback onRemove;
+  final VoidCallback onEdit;
   final VoidCallback onUpload;
 
   @override
@@ -759,6 +797,12 @@ class _SelectedPhotoPreview extends StatelessWidget {
                     ],
                   ],
                 ),
+              ),
+              IconButton(
+                key: const ValueKey('home-photo-edit'),
+                tooltip: 'Adjust photo',
+                onPressed: onEdit,
+                icon: const Icon(Icons.tune_rounded),
               ),
               IconButton(
                 key: const ValueKey('home-photo-remove'),
