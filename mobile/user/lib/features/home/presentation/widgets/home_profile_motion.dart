@@ -31,9 +31,8 @@ class HomeProfileModalRoute<T> extends PageRouteBuilder<T> {
     required HomeProfilePreviewData profile,
     required VoidCallback onBack,
     this.initiallyExpanded = false,
-    RouteSettings? settings,
+    super.settings,
   }) : super(
-         settings: settings,
          opaque: false,
          barrierDismissible: false,
          barrierColor: Colors.transparent,
@@ -71,9 +70,8 @@ class HomeProfileModalRoute<T> extends PageRouteBuilder<T> {
 class HomePostContainerTransformRoute<T> extends PageRouteBuilder<T> {
   HomePostContainerTransformRoute({
     required WidgetBuilder builder,
-    RouteSettings? settings,
+    super.settings,
   }) : super(
-         settings: settings,
          opaque: true,
          barrierDismissible: false,
          transitionDuration: const Duration(milliseconds: 780),
