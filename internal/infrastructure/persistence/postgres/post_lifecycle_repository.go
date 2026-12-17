@@ -91,7 +91,7 @@ WHERE u.id = $1::uuid AND u.deleted_at IS NULL AND u.status = 'ACTIVE'
 ON CONFLICT (author_id, client_request_id) DO NOTHING
 RETURNING id::text, author_id::text, body, title_display, desc_display,
           civic_category, status, report_status, created_at, updated_at, published_at
-`, input.AuthorID, input.ClientRequestID, nullableText(input.Body),
+`, input.AuthorID, input.ClientRequestID, nullableAnalyzedPostText(input.Body),
 		input.TitleDisplay, input.DescDisplay, input.CivicCategory, input.DuplicateSignature).
 		Scan(&post.ID, &post.AuthorID, &body, &post.TitleDisplay, &post.DescDisplay,
 			&post.CivicCategory, &status, &reportStatus, &post.CreatedAt, &post.UpdatedAt, &publishedAt)
@@ -200,7 +200,7 @@ func scanAnalyzedPost(row analyzedPostScanner) (domainpost.Post, string, error) 
 	return post, hash, nil
 }
 
-func nullableText(value *string) any {
+func nullableAnalyzedPostText(value *string) any {
 	if value == nil {
 		return nil
 	}
