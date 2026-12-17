@@ -111,9 +111,9 @@ SELECT c.id::text, other_user.id::text, other_user.username,
               ELSE c.participant_high_read_sequence
           END)
 FROM public.chat_conversations AS c
-JOIN public.users AS current_user
-  ON current_user.id = $2::uuid
- AND current_user.status = 'ACTIVE' AND current_user.deleted_at IS NULL
+JOIN public.users AS requesting_user
+  ON requesting_user.id = $2::uuid
+ AND requesting_user.status = 'ACTIVE' AND requesting_user.deleted_at IS NULL
 JOIN public.users AS other_user
   ON other_user.id = CASE WHEN c.participant_low_id = $2::uuid
                           THEN c.participant_high_id ELSE c.participant_low_id END
@@ -185,9 +185,9 @@ SELECT c.id::text, other_user.id::text, other_user.username,
               ELSE c.participant_high_read_sequence
           END)
 FROM public.chat_conversations AS c
-JOIN public.users AS current_user
-  ON current_user.id = $1::uuid
- AND current_user.status = 'ACTIVE' AND current_user.deleted_at IS NULL
+JOIN public.users AS requesting_user
+  ON requesting_user.id = $1::uuid
+ AND requesting_user.status = 'ACTIVE' AND requesting_user.deleted_at IS NULL
 JOIN public.users AS other_user
   ON other_user.id = CASE WHEN c.participant_low_id = $1::uuid
                           THEN c.participant_high_id ELSE c.participant_low_id END
@@ -215,9 +215,9 @@ SELECT c.id::text, other_user.id::text, other_user.username,
               ELSE c.participant_high_read_sequence
           END)
 FROM public.chat_conversations AS c
-JOIN public.users AS current_user
-  ON current_user.id = $1::uuid
- AND current_user.status = 'ACTIVE' AND current_user.deleted_at IS NULL
+JOIN public.users AS requesting_user
+  ON requesting_user.id = $1::uuid
+ AND requesting_user.status = 'ACTIVE' AND requesting_user.deleted_at IS NULL
 JOIN public.users AS other_user
   ON other_user.id = CASE WHEN c.participant_low_id = $1::uuid
                           THEN c.participant_high_id ELSE c.participant_low_id END
@@ -418,7 +418,7 @@ INSERT INTO public.chat_messages (
 VALUES ($1::uuid, $2::uuid, $3, $4, $5)
 RETURNING id::text, conversation_id::text, sender_id::text, body, sequence, created_at
 `, conversationID, userID, sequence, clientMessageID, body).Scan(
-		&item.ID, &item.ConversationID, &item.SenderID, &item.Body, &item.CreatedAt,
+		&item.ID, &item.ConversationID, &item.SenderID, &item.Body, &item.Sequence, &item.CreatedAt,
 	)
 	if err != nil {
 		return domainchat.Message{}, fmt.Errorf("insert chat message: %w", err)
