@@ -233,7 +233,6 @@ class _SettingsPageState extends State<SettingsPage>
     required IconData icon,
     required Color color,
     required Color background,
-    required GlobalKey anchorKey,
     String actionLabel = 'DONE',
   }) async {
     if (!mounted) return;
@@ -279,10 +278,10 @@ class _SettingsPageState extends State<SettingsPage>
     var isSuccess = false;
     var serverError = false;
     var validationError = false;
+    String? cooldownHelper;
 
     await showAuthAnchoredDialog<void>(
       context: context,
-      cardAnchorKey: _usernameAnchorKey,
       stretch: true,
       builder: (dialogContext) {
         return StatefulBuilder(
@@ -294,7 +293,7 @@ class _SettingsPageState extends State<SettingsPage>
                 normalized != widget.currentUsername.toLowerCase() &&
                 !isSaving &&
                 onSave != null;
-            final helper = validationError
+            final helper = cooldownHelper ?? (validationError
                 ? 'Must be between 3 - 30 characters.'
                 : serverError
                     ? 'This username is unavailable. Choose another one.'
@@ -304,7 +303,7 @@ class _SettingsPageState extends State<SettingsPage>
                             ? 'Choose a username different from your current one.'
                             : AuthValidators.isUsernameLengthValid(normalized)
                                 ? 'Username format looks good.'
-                                : 'Must be between 3 - 30 characters.';
+                                : 'Must be between 3 - 30 characters.');
 
             return AuthAnchoredDialog(
               icon: Icons.alternate_email_rounded,
@@ -418,7 +417,6 @@ class _SettingsPageState extends State<SettingsPage>
                           icon: Icons.check_circle_outline_rounded,
                           color: colors.success,
                           background: colors.successContainer,
-                          anchorKey: _usernameAnchorKey,
                         );
                       }
                     } catch (error) {
@@ -432,6 +430,19 @@ class _SettingsPageState extends State<SettingsPage>
                         validationError = error is ApiException &&
                             (error.code == 'invalid_username' ||
                                 error.code == 'username_unchanged');
+                        if (error is ApiException &&
+                            error.code == 'username_change_cooldown') {
+                          final rawDeadline = error.details?['next_available_at'];
+                          final parsedDeadline = rawDeadline is String
+                              ? DateTime.tryParse(rawDeadline)?.toLocal()
+                              : null;
+                          final date = parsedDeadline == null
+                              ? 'after the current 14-day cooldown ends'
+                              : MaterialLocalizations.of(dialogContext)
+                                  .formatMediumDate(parsedDeadline);
+                          cooldownHelper =
+                              'Username changes are limited to once every 14 days. Available again $date.';
+                        }
                       });
                       if (!serverError && !validationError && mounted) {
                         _showFloatingNotification(_credentialFailure(error));
@@ -466,7 +477,6 @@ class _SettingsPageState extends State<SettingsPage>
 
     await showAuthAnchoredDialog<void>(
       context: context,
-      cardAnchorKey: _passwordAnchorKey,
       stretch: true,
       builder: (dialogContext) {
         return StatefulBuilder(
@@ -641,7 +651,6 @@ class _SettingsPageState extends State<SettingsPage>
                           icon: Icons.check_circle_outline_rounded,
                           color: colors.success,
                           background: colors.successContainer,
-                          anchorKey: _passwordAnchorKey,
                         );
                       }
                     } catch (error) {
@@ -704,7 +713,16 @@ class _SettingsPageState extends State<SettingsPage>
 
   Future<void> _handleSetLocationTap() async {
     final onSave = widget.onSetLocation;
-    if (onSave == null) return;
+    if (onSave == null) {
+      _showFloatingNotification(
+        const AuthNotificationData(
+          title: 'Location service unavailable',
+          message: 'FIXBACK could not connect the location update service. Please retry after reconnecting.',
+          tone: AuthNotificationTone.error,
+        ),
+      );
+      return;
+    }
 
     final cooldown = _locationCooldown;
     final nextAvailableAt = cooldown.nextAvailableAt;
@@ -717,7 +735,6 @@ class _SettingsPageState extends State<SettingsPage>
       final colors = FixbackColors.of(context);
       await showAuthAnchoredDialog<void>(
         context: context,
-        cardAnchorKey: _locationAnchorKey,
         stretch: true,
         builder: (dialogContext) => AuthAnchoredDialog(
           icon: Icons.lock_clock_outlined,
@@ -790,7 +807,6 @@ class _SettingsPageState extends State<SettingsPage>
 
     final result = await showAuthAnchoredDialog<ProfileLocationUpdateResult>(
       context: context,
-      cardAnchorKey: _locationAnchorKey,
       stretch: true,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) {
@@ -983,7 +999,6 @@ class _SettingsPageState extends State<SettingsPage>
         icon: Icons.check_circle_outline_rounded,
         color: colors.success,
         background: colors.successContainer,
-        anchorKey: _locationAnchorKey,
       );
     } else {
       final next = result.cooldown.nextAvailableAt?.toLocal();
@@ -997,7 +1012,6 @@ class _SettingsPageState extends State<SettingsPage>
         icon: Icons.lock_clock_outlined,
         color: colors.warning,
         background: colors.warningContainer,
-        anchorKey: _locationAnchorKey,
         actionLabel: 'GOT IT',
       );
     }
@@ -1040,7 +1054,6 @@ class _SettingsPageState extends State<SettingsPage>
     final colors = FixbackColors.of(context);
     final confirmed = await showAuthAnchoredDialog<bool>(
       context: context,
-      cardAnchorKey: _logoutAnchorKey,
       builder: (dialogContext) => AuthAnchoredDialog(
         icon: Icons.logout_rounded,
         foregroundColor: theme.colorScheme.error,
@@ -1251,9 +1264,7 @@ class _SettingsPageState extends State<SettingsPage>
                       trailing: SettingsFieldAction(
                         label: widget.currentLocation.isEmpty ? 'SET' : 'CHANGE',
                         buttonKey: const ValueKey('settings-set-location-button'),
-                        onPressed: widget.onSetLocation == null
-                            ? null
-                            : _handleSetLocationTap,
+                        onPressed: _handleSetLocationTap,
                       ),
                     ),
                     const SizedBox(height: FixbackSizes.space4),
@@ -1334,7 +1345,7 @@ class _SettingsPageState extends State<SettingsPage>
   }
 }
 
-class _RegionAutocompleteField extends StatelessWidget {
+class _RegionAutocompleteField extends StatefulWidget {
   const _RegionAutocompleteField({
     required this.fieldKey,
     required this.label,
@@ -1361,74 +1372,208 @@ class _RegionAutocompleteField extends StatelessWidget {
   final bool enabled;
 
   @override
+  State<_RegionAutocompleteField> createState() =>
+      _RegionAutocompleteFieldState();
+}
+
+class _RegionAutocompleteFieldState extends State<_RegionAutocompleteField> {
+  late final TextEditingController _controller;
+  late final FocusNode _focusNode;
+  bool _expanded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(
+      text: widget.selectedRegion?.name ?? '',
+    );
+    _focusNode = FocusNode();
+  }
+
+  @override
+  void didUpdateWidget(covariant _RegionAutocompleteField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final selected = widget.selectedRegion;
+    if (selected != null && selected.id != oldWidget.selectedRegion?.id) {
+      _controller.value = TextEditingValue(
+        text: selected.name,
+        selection: TextSelection.collapsed(offset: selected.name.length),
+      );
+      _expanded = false;
+    }
+    if (!widget.enabled) {
+      _expanded = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  List<IndonesiaRegion> get _matchingRegions {
+    final query = _controller.text.trim().toLowerCase();
+    return widget.regions.where((region) {
+      return query.isEmpty || region.name.toLowerCase().contains(query);
+    }).toList(growable: false);
+  }
+
+  void _toggleOptions() {
+    if (!widget.enabled) return;
+    if (_expanded) {
+      setState(() => _expanded = false);
+      _focusNode.unfocus();
+      return;
+    }
+    setState(() => _expanded = true);
+    _focusNode.requestFocus();
+  }
+
+  void _selectRegion(IndonesiaRegion region) {
+    _controller.value = TextEditingValue(
+      text: region.name,
+      selection: TextSelection.collapsed(offset: region.name.length),
+    );
+    setState(() => _expanded = false);
+    _focusNode.unfocus();
+    widget.onSelected(region);
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Autocomplete<IndonesiaRegion>(
-      displayStringForOption: (region) => region.name,
-      optionsBuilder: (value) {
-        final query = value.text.trim().toLowerCase();
-        final matches = regions.where((region) =>
-            query.isEmpty || region.name.toLowerCase().contains(query));
-        return matches;
-      },
-      onSelected: onSelected,
-      fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
-        return AuthFieldFrame(
-          label: label,
-          placeholder: placeholder,
-          helperText: helperText,
-          helperColor: helperColor,
+    final colors = FixbackColors.of(context);
+    final matches = _matchingRegions;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AuthFieldFrame(
+          label: widget.label,
+          placeholder: widget.placeholder,
+          helperText: widget.helperText,
+          helperColor: widget.helperColor,
           inputBuilder: (context, decoration) => TextField(
-            key: fieldKey,
-            controller: controller,
-            focusNode: focusNode,
-            enabled: enabled,
+            key: widget.fieldKey,
+            controller: _controller,
+            focusNode: _focusNode,
+            enabled: widget.enabled,
             autocorrect: false,
             enableSuggestions: false,
             textCapitalization: TextCapitalization.words,
-            onChanged: onQueryChanged,
-            onSubmitted: (_) => onFieldSubmitted(),
+            onTap: () {
+              if (!_expanded) setState(() => _expanded = true);
+            },
+            onChanged: (value) {
+              widget.onQueryChanged(value);
+              if (!_expanded) setState(() => _expanded = true);
+            },
             style: FixbackTypography.bodyMediumStyle.copyWith(
               color: theme.colorScheme.onSurface,
             ),
             decoration: decoration.copyWith(
-              suffixIcon: const Icon(Icons.expand_more_rounded),
-            ),
-          ),
-        );
-      },
-      optionsViewBuilder: (context, onSelected, options) {
-        final items = options.toList(growable: false);
-        return Align(
-          alignment: Alignment.topLeft,
-          child: Material(
-            elevation: 8,
-            color: theme.colorScheme.surface,
-            borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
-            clipBehavior: Clip.antiAlias,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 220, maxWidth: 320),
-              child: ListView.builder(
-                padding: EdgeInsets.zero,
-                shrinkWrap: true,
-                itemCount: items.length,
-                itemBuilder: (context, index) {
-                  final region = items[index];
-                  final selected = selectedRegion?.id == region.id;
-                  return ListTile(
-                    dense: true,
-                    title: Text(region.name),
-                    trailing: selected
-                        ? Icon(Icons.check_rounded, color: theme.colorScheme.primary)
-                        : null,
-                    onTap: () => onSelected(region),
-                  );
-                },
+              suffixIcon: IconButton(
+                onPressed: widget.enabled ? _toggleOptions : null,
+                tooltip: _expanded ? 'Hide ${widget.label} options' : 'Show ${widget.label} options',
+                icon: AnimatedRotation(
+                  turns: _expanded ? 0.5 : 0,
+                  duration: const Duration(milliseconds: 160),
+                  child: Icon(
+                    Icons.expand_more_rounded,
+                    color: widget.enabled
+                        ? colors.textSecondary
+                        : colors.textSecondary.withValues(alpha: 0.45),
+                  ),
+                ),
+              ),
+              suffixIconConstraints: const BoxConstraints.tightFor(
+                width: AuthFieldFrame.iconControlSize,
+                height: AuthFieldFrame.iconControlSize,
               ),
             ),
           ),
-        );
-      },
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: !_expanded || !widget.enabled
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(top: FixbackSizes.space1),
+                  child: Material(
+                    color: theme.colorScheme.surface,
+                    elevation: 5,
+                    shadowColor: theme.colorScheme.shadow.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+                    clipBehavior: Clip.antiAlias,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 216),
+                      child: matches.isEmpty
+                          ? Padding(
+                              padding: const EdgeInsets.all(FixbackSizes.space3),
+                              child: Text(
+                                'No matching ${widget.label.toLowerCase()} found.',
+                                style: FixbackTypography.bodySmallStyle.copyWith(
+                                  color: theme.colorScheme.error,
+                                ),
+                              ),
+                            )
+                          : ListView.separated(
+                              padding: EdgeInsets.zero,
+                              shrinkWrap: true,
+                              physics: const ClampingScrollPhysics(),
+                              itemCount: matches.length,
+                              separatorBuilder: (_, __) => Divider(
+                                height: 1,
+                                thickness: 1,
+                                color: colors.borderSubtle,
+                              ),
+                              itemBuilder: (context, index) {
+                                final region = matches[index];
+                                final selected =
+                                    widget.selectedRegion?.id == region.id;
+                                return Material(
+                                  color: selected
+                                      ? theme.colorScheme.primary.withValues(alpha: 0.08)
+                                      : Colors.transparent,
+                                  child: InkWell(
+                                    onTap: () => _selectRegion(region),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: FixbackSizes.space3,
+                                        vertical: FixbackSizes.space2,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              region.name,
+                                              style: FixbackTypography.bodyMediumStyle.copyWith(
+                                                color: theme.colorScheme.onSurface,
+                                              ),
+                                            ),
+                                          ),
+                                          if (selected)
+                                            Icon(
+                                              Icons.check_rounded,
+                                              size: FixbackSizes.iconSmall,
+                                              color: theme.colorScheme.primary,
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ),
+                ),
+        ),
+      ],
     );
   }
 }
