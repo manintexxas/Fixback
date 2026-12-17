@@ -34,9 +34,14 @@ type postLifecycleActions interface {
 	DiscardDraft(ctx context.Context, authorID, postID string) error
 }
 
+type postMapReader interface {
+	ListMapPosts(ctx context.Context, bounds domainpost.MapBounds, status domainpost.ReportStatus, limit int) ([]domainpost.MapPost, error)
+}
+
 type PostsHandler struct {
 	service      postDraftCreator
 	lifecycle    postLifecycleActions
+	mapReader    postMapReader
 	accessTokens httpmiddleware.AccessTokenVerifier
 	logger       *slog.Logger
 	mode         string
@@ -80,6 +85,9 @@ func NewPostsHandler(
 	if lifecycle, ok := service.(postLifecycleActions); ok {
 		handler.lifecycle = lifecycle
 	}
+	if mapReader, ok := service.(postMapReader); ok {
+		handler.mapReader = mapReader
+	}
 	return handler, nil
 }
 
@@ -101,6 +109,9 @@ func (h *PostsHandler) RegisterRoutes(engine *gin.Engine) {
 	// The legacy JSON draft endpoint is retained for compatibility. Such drafts
 	// have no AI assessment or media and cannot be published by this API.
 	engine.POST("/v1/posts", httpmiddleware.Authentication(h.accessTokens), h.CreateDraft)
+	if h.mapReader != nil {
+		engine.GET("/v1/posts/map", httpmiddleware.Authentication(h.accessTokens), h.ListMapPosts)
+	}
 	if h.lifecycle == nil {
 		return
 	}
@@ -223,6 +234,63 @@ func (h *PostsHandler) ListFeed(c *gin.Context) {
 			"count":      len(posts),
 			"posts_mode": h.mode,
 		},
+	})
+}
+
+func (h *PostsHandler) ListMapPosts(c *gin.Context) {
+	if _, ok := httpmiddleware.PrincipalFromContext(c); !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	if h.mapReader == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "map_unavailable"})
+		return
+	}
+	markPostsMode(c, h.mode)
+	parseBound := func(name string) (float64, bool) {
+		value, err := strconv.ParseFloat(strings.TrimSpace(c.Query(name)), 64)
+		return value, err == nil
+	}
+	west, westOK := parseBound("west")
+	south, southOK := parseBound("south")
+	east, eastOK := parseBound("east")
+	north, northOK := parseBound("north")
+	if !westOK || !southOK || !eastOK || !northOK {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_map_bounds"})
+		return
+	}
+	bounds := domainpost.MapBounds{West: west, South: south, East: east, North: north}
+	if err := bounds.Validate(); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_map_bounds"})
+		return
+	}
+	status := domainpost.ReportStatus(strings.ToUpper(strings.TrimSpace(c.Query("status"))))
+	switch status {
+	case "", domainpost.ReportStatusCycle, domainpost.ReportStatusConfirmed,
+		domainpost.ReportStatusFixed, domainpost.ReportStatusArchived:
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_report_status"})
+		return
+	}
+	limit := 100
+	if raw := strings.TrimSpace(c.Query("limit")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 1 || parsed > 200 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_limit"})
+			return
+		}
+		limit = parsed
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), postRequestTimeout)
+	defer cancel()
+	items, err := h.mapReader.ListMapPosts(ctx, bounds, status, limit)
+	if err != nil {
+		h.fail(c, ctx, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{
+		"data": items,
+		"meta": gin.H{"count": len(items), "limit": limit, "status": status, "posts_mode": h.mode},
 	})
 }
 

@@ -6,12 +6,12 @@ import 'package:user/app/shell/widgets/app_icon_action_button.dart';
 import 'package:user/app/shell/widgets/app_user_avatar.dart';
 import 'package:share_plus/share_plus.dart';
 
-import 'package:user/features/home/presentation/data/home_profile_previews.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
 import 'package:user/features/home/presentation/models/home_profile_preview.dart';
 import 'package:user/features/home/presentation/widgets/home_profile_motion.dart';
 import 'package:user/features/social/data/social_api.dart';
 import 'package:user/features/social/data/social_models.dart';
+import 'package:user/features/profile/presentation/models/profile_statistics.dart';
 
 typedef HomePostExpandCallback = void Function(
   HomePreviewPostData post, {
@@ -85,34 +85,7 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
   late int _commentCount;
   late int _shareCount;
 
-  final List<_PreviewComment> _comments = List<_PreviewComment>.generate(
-    24,
-    (index) {
-      const authors = [
-        ('rinasari', 'RS'),
-        ('dimaspratama', 'DP'),
-        ('alyanabila', 'AN'),
-        ('johnm', 'JM'),
-        ('sarahk', 'SK'),
-        ('kevinr', 'KR'),
-      ];
-      const messages = [
-        'Thanks for sharing this. I have noticed the same issue.',
-        'This area needs attention, especially during busy hours.',
-        'I passed by earlier today. The condition looks similar.',
-        'Hope this can be reviewed soon. It affects pedestrians.',
-        'Appreciate the clear location information.',
-        'Please be careful when passing through this section.',
-      ];
-      final author = authors[index % authors.length];
-      return _PreviewComment(
-        author: author.$1,
-        initials: author.$2,
-        message: messages[index % messages.length],
-        timeLabel: '${index + 1}m ago',
-      );
-    },
-  );
+  final List<_PreviewComment> _comments = <_PreviewComment>[];
 
   @override
   void initState() {
@@ -288,18 +261,27 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
   }
 
   Future<void> _openProfileByUsername(String username, String fallbackInitials) async {
-    var profile = homeProfilePreviewForUsername(
-      username,
-      fallbackInitials: fallbackInitials,
+    if (username.trim().isEmpty || username == 'you') return;
+
+    var profile = HomeProfilePreviewData(
+      username: username,
+      initials: fallbackInitials,
+      locationLabel: 'Location not set',
+      levelLabel: 'Level —',
+      statistics: const ProfileStatistics.unavailable(),
     );
     final api = widget.socialApi;
-    if (api != null && username != 'you') {
+    if (api != null) {
       try {
         profile = (await api.loadProfile(username)).toHomeProfilePreview(
           fallbackInitials: fallbackInitials,
         );
       } catch (_) {
-        // Keep the existing safe preview when public profile lookup is unavailable.
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Profile information is unavailable.')),
+          );
+        }
       }
     }
     if (!mounted) return;
@@ -558,7 +540,9 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
                 });
               }
             },
-            onOpenProfile: _openProfile,
+            onOpenProfile: (username) => unawaited(
+              _openProfileByUsername(username, '?'),
+            ),
           ),
         );
       },
@@ -938,6 +922,13 @@ class _HomePreviewPostCardState extends State<HomePreviewPostCard> {
           onSend: () => unawaited(_addComment(_commentController.text)),
         ),
         const SizedBox(height: FixbackSizes.space3),
+        if (_comments.isEmpty)
+          const Text(
+            'No comments yet',
+            key: ValueKey<String>('home-post-comments-empty'),
+            textAlign: TextAlign.center,
+          )
+        else
         for (final comment in previewComments) ...[
           _CommentCard(
             comment: comment,
@@ -1433,7 +1424,7 @@ class _CommentsViewerSheet extends StatefulWidget {
   final List<_PreviewComment> initialComments;
   final String postTitle;
   final ValueChanged<_PreviewComment> onCommentAdded;
-  final ValueChanged<HomeProfilePreviewData> onOpenProfile;
+  final ValueChanged<String> onOpenProfile;
 
   @override
   State<_CommentsViewerSheet> createState() => _CommentsViewerSheetState();
@@ -1447,13 +1438,14 @@ class _CommentsViewerSheetState extends State<_CommentsViewerSheet> {
   late final FocusNode _commentFocusNode;
   late final List<_PreviewComment> _comments;
 
-  int _visibleCount = _pageSize;
+  int _visibleCount = 0;
   bool _isLoadingMore = false;
 
   @override
   void initState() {
     super.initState();
     _comments = List<_PreviewComment>.of(widget.initialComments);
+    _visibleCount = _comments.length < _pageSize ? _comments.length : _pageSize;
     _commentController = TextEditingController();
     _commentFocusNode = FocusNode();
     _scrollController = ScrollController()..addListener(_handleScroll);
@@ -1492,15 +1484,12 @@ class _CommentsViewerSheetState extends State<_CommentsViewerSheet> {
   }
 
   void _openCommentProfile(_PreviewComment comment) {
-    final profile = homeProfilePreviewForUsername(
-      comment.author,
-      fallbackInitials: comment.initials,
-    );
-    final onOpenProfile = widget.onOpenProfile;
+    final username = comment.author;
     Navigator.of(context).pop();
+    if (username == 'you' || username.isEmpty) return;
     Future<void>.delayed(
       const Duration(milliseconds: 320),
-      () => onOpenProfile(profile),
+      () => widget.onOpenProfile(username),
     );
   }
 
@@ -1571,7 +1560,17 @@ class _CommentsViewerSheetState extends State<_CommentsViewerSheet> {
           Divider(color: fixback.borderSubtle, height: 1),
           const SizedBox(height: FixbackSizes.space3),
           Expanded(
-            child: ListView.builder(
+            child: _comments.isEmpty
+                ? Center(
+                    child: Text(
+                      'No comments yet',
+                      key: const ValueKey('home-comments-empty-state'),
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: fixback.textSecondary,
+                      ),
+                    ),
+                  )
+                : ListView.builder(
               key: const ValueKey('home-comments-list'),
               controller: _scrollController,
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,

@@ -12,6 +12,7 @@ enum ActivityFilter { all, actions, posts }
 enum ActivityKind {
   connectionAccepted,
   connectionRequest,
+  messageReceived,
   postLike,
   postComment,
   postShare,
@@ -53,6 +54,8 @@ extension ActivityKindPresentation on ActivityKind {
         return ' accepted your connection request.';
       case ActivityKind.connectionRequest:
         return ' sent you a connection request.';
+      case ActivityKind.messageReceived:
+        return ' sent you a message.';
       case ActivityKind.postLike:
         return ' liked your post.';
       case ActivityKind.postComment:
@@ -116,6 +119,8 @@ class ActivityNotification {
     required this.timeLabel,
     required this.groupLabel,
     this.contextText,
+    this.resourceType,
+    this.resourceId,
     this.isUnread = false,
   });
 
@@ -126,6 +131,8 @@ class ActivityNotification {
   final String timeLabel;
   final String groupLabel;
   final String? contextText;
+  final String? resourceType;
+  final String? resourceId;
   final bool isUnread;
 
   bool get isPostUpdate => kind.isPostUpdate;
@@ -134,6 +141,7 @@ class ActivityNotification {
     final kind = switch (record.eventType) {
       'CONNECTION_ACCEPTED' => ActivityKind.connectionAccepted,
       'CONNECTION_REQUESTED' => ActivityKind.connectionRequest,
+      'MESSAGE_RECEIVED' => ActivityKind.messageReceived,
       'POST_LIKED' => ActivityKind.postLike,
       'POST_COMMENTED' => ActivityKind.postComment,
       'POST_SHARED' => ActivityKind.postShare,
@@ -193,6 +201,8 @@ class ActivityNotification {
       timeLabel: _relativeTime(created),
       groupLabel: today ? 'Today' : yesterday ? 'Yesterday' : 'Earlier',
       contextText: contextText,
+      resourceType: record.resourceType,
+      resourceId: record.resourceId,
       isUnread: record.isUnread,
     );
   }
@@ -222,92 +232,11 @@ String _relativeTime(DateTime createdAt) {
 typedef ActivityConnectionHandler =
     Future<bool> Function(ActivityNotification notification);
 
-/// Static presentation fixtures for the Activity screen.
-///
-/// These examples keep the screen usable while notification APIs are not
-/// connected. They are not persisted or presented as live account activity.
-const List<ActivityNotification> activityPreviewNotifications = [
-  ActivityNotification(
-    id: 'connection-accepted-01',
-    kind: ActivityKind.connectionAccepted,
-    username: 'nadia.putri',
-    initials: 'NP',
-    timeLabel: '2m ago',
-    groupLabel: 'Today',
-    isUnread: true,
-  ),
-  ActivityNotification(
-    id: 'post-like-01',
-    kind: ActivityKind.postLike,
-    username: 'rinasari',
-    initials: 'RS',
-    timeLabel: '14m ago',
-    groupLabel: 'Today',
-    contextText: 'Road damage near the east entrance',
-    isUnread: true,
-  ),
-  ActivityNotification(
-    id: 'post-comment-01',
-    kind: ActivityKind.postComment,
-    username: 'dimaspratama',
-    initials: 'DP',
-    timeLabel: '38m ago',
-    groupLabel: 'Today',
-    contextText: '“The damaged section is spreading toward the sidewalk.”',
-    isUnread: true,
-  ),
-  ActivityNotification(
-    id: 'connection-request-01',
-    kind: ActivityKind.connectionRequest,
-    username: 'kevinr',
-    initials: 'KR',
-    timeLabel: '1h ago',
-    groupLabel: 'Today',
-    isUnread: true,
-  ),
-  ActivityNotification(
-    id: 'post-share-01',
-    kind: ActivityKind.postShare,
-    username: 'sarahk',
-    initials: 'SK',
-    timeLabel: '4h ago',
-    groupLabel: 'Today',
-    contextText: 'Blocked drainage on Merdeka Street',
-  ),
-  ActivityNotification(
-    id: 'post-uploaded-01',
-    kind: ActivityKind.postUploaded,
-    username: '',
-    initials: '',
-    timeLabel: '5h ago',
-    groupLabel: 'Today',
-    contextText: 'Your report is now available in the feed.',
-  ),
-  ActivityNotification(
-    id: 'post-upload-failed-01',
-    kind: ActivityKind.postUploadFailed,
-    username: '',
-    initials: '',
-    timeLabel: 'Yesterday',
-    groupLabel: 'Yesterday',
-    contextText: 'The connection was interrupted during upload.',
-    isUnread: true,
-  ),
-  ActivityNotification(
-    id: 'mention-01',
-    kind: ActivityKind.mention,
-    username: 'alyanabila',
-    initials: 'AN',
-    timeLabel: '2d ago',
-    groupLabel: 'Earlier',
-    contextText: '“Can you confirm this location?”',
-  ),
-];
 
 class ActivityPage extends StatefulWidget {
   const ActivityPage({
     super.key,
-    this.notifications = activityPreviewNotifications,
+    this.notifications = const <ActivityNotification>[],
     this.onNotificationTap,
     this.onAcceptConnection,
     this.onDeclineConnection,

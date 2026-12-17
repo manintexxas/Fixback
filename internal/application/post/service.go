@@ -27,6 +27,10 @@ type analyzedPostRepository interface {
 	DeleteDraft(ctx context.Context, authorID, postID string) (domainpost.MediaAsset, error)
 }
 
+type mapPostRepository interface {
+	ListMapPosts(ctx context.Context, bounds domainpost.MapBounds, status domainpost.ReportStatus, limit int) ([]domainpost.MapPost, error)
+}
+
 type MediaStore interface {
 	Save(ctx context.Context, content []byte, extension string) (string, error)
 	Open(ctx context.Context, key string) (io.ReadCloser, error)
@@ -36,6 +40,7 @@ type MediaStore interface {
 type Service struct {
 	repository Repository
 	lifecycle analyzedPostRepository
+	mapPosts mapPostRepository
 	mediaStore MediaStore
 }
 
@@ -44,6 +49,7 @@ func NewService(repository Repository, stores ...MediaStore) (*Service, error) {
 	if len(stores) > 1 { return nil, errors.New("only one post media store may be configured") }
 	service := &Service{repository: repository}
 	if lifecycle, ok := repository.(analyzedPostRepository); ok { service.lifecycle = lifecycle }
+	if mapPosts, ok := repository.(mapPostRepository); ok { service.mapPosts = mapPosts }
 	if len(stores) == 1 { service.mediaStore = stores[0] }
 	return service, nil
 }
@@ -83,6 +89,14 @@ func (s *Service) CreateAnalyzedDraft(
 		strings.TrimSpace(input.CivicCategory) == "" || len(sanitizedBytes) == 0 {
 		return domainpost.Post{}, domainpost.ErrInvalidAnalyzedContent
 	}
+	if input.Location != nil {
+		location := *input.Location
+		location.Label = strings.TrimSpace(location.Label)
+		if err := location.Validate(); err != nil {
+			return domainpost.Post{}, err
+		}
+		input.Location = &location
+	}
 	input.ClientRequestID = requestID
 
 	sum := sha256.Sum256(sanitizedBytes)
@@ -120,6 +134,32 @@ func (s *Service) ListFeed(ctx context.Context, limit, offset int) ([]domainpost
 	if offset < 0 { offset = 0 }
 	return s.lifecycle.ListFeed(ctx, limit, offset)
 }
+func (s *Service) IsPublished(ctx context.Context, postID string) (bool, error) {
+	if s.lifecycle == nil {
+		return false, errors.New("post lifecycle is not configured")
+	}
+	return s.lifecycle.IsPublished(ctx, postID)
+}
+
+func (s *Service) ListMapPosts(ctx context.Context, bounds domainpost.MapBounds, status domainpost.ReportStatus, limit int) ([]domainpost.MapPost, error) {
+	if s.mapPosts == nil {
+		return nil, errors.New("post map reader is not configured")
+	}
+	if err := bounds.Validate(); err != nil {
+		return nil, err
+	}
+	if limit < 1 || limit > 200 {
+		return nil, domainpost.ErrInvalidMapBounds
+	}
+	switch status {
+	case "", domainpost.ReportStatusCycle, domainpost.ReportStatusConfirmed,
+		domainpost.ReportStatusFixed, domainpost.ReportStatusArchived:
+	default:
+		return nil, domainpost.ErrInvalidMapBounds
+	}
+	return s.mapPosts.ListMapPosts(ctx, bounds, status, limit)
+}
+
 func (s *Service) OpenPostMedia(ctx context.Context, authorID, postID string) (io.ReadCloser, domainpost.MediaAsset, error) {
 	if s.lifecycle == nil || s.mediaStore == nil {
 		return nil, domainpost.MediaAsset{}, errors.New("post media is not configured")
@@ -144,14 +184,4 @@ func (s *Service) DiscardDraft(ctx context.Context, authorID, postID string) err
 		return fmt.Errorf("remove discarded post media: %w", err)
 	}
 	return nil
-}
-
-
-// IsPublished confirms that a post is currently visible in the public feed.
-// Social actions must never target a draft, rejected, or archived post.
-func (s *Service) IsPublished(ctx context.Context, postID string) (bool, error) {
-	if s.lifecycle == nil {
-		return false, errors.New("post lifecycle is not configured")
-	}
-	return s.lifecycle.IsPublished(ctx, postID)
 }

@@ -14,6 +14,10 @@ import 'package:user/features/activity/presentation/pages/activity_page.dart';
 import 'package:user/features/home/presentation/pages/home_page.dart';
 import 'package:user/features/maps/presentation/pages/maps_page.dart';
 import 'package:user/features/message/presentation/pages/message_page.dart';
+import 'package:user/features/message/application/chat_controller.dart';
+import 'package:user/features/message/data/chat_models.dart';
+import 'package:user/features/message/presentation/pages/message_inbox_page.dart';
+import 'package:user/features/message/presentation/pages/conversation_page.dart';
 import 'package:user/features/profile/presentation/models/profile_location_cooldown.dart';
 import 'package:user/features/profile/presentation/models/profile_photo_cooldown.dart';
 import 'package:user/features/auth/presentation/shared/widgets/auth_floating_notification.dart';
@@ -46,6 +50,7 @@ class AppShell extends StatefulWidget {
     this.inspectMedia,
     this.postsApi,
     this.socialApi,
+    this.chatController,
     super.key,
   });
 
@@ -67,6 +72,7 @@ class AppShell extends StatefulWidget {
   final Future<MediaInspectionResult> Function(Uint8List originalBytes)? inspectMedia;
   final PostsApi? postsApi;
   final SocialApi? socialApi;
+  final ChatController? chatController;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -83,23 +89,21 @@ class _AppShellState extends State<AppShell> {
   ExperienceSnapshot? _experienceSnapshot;
   bool _isLoadingCurrentAccount = true;
 
-  List<ActivityNotification> _activityNotifications =
-      activityPreviewNotifications;
+  List<ActivityNotification> _activityNotifications = <ActivityNotification>[];
   bool _activityLoading = false;
   bool _activityLoadError = false;
-  int _activityUnreadCount = activityPreviewNotifications
-      .where((notification) => notification.isUnread)
-      .length;
-  bool _hasUnreadActivity = activityPreviewNotifications.any(
-    (notification) => notification.isUnread,
-  );
-  final bool _hasUnreadMessages = messagePreviewConversations.any(
-    (conversation) => conversation.hasUnreadMessages,
-  );
+  int _activityUnreadCount = 0;
+  bool _hasUnreadActivity = false;
+  bool _hasUnreadMessages = false;
 
   @override
   void initState() {
     super.initState();
+    widget.chatController?.addListener(_handleChatChanged);
+    if (widget.chatController != null) {
+      _hasUnreadMessages = false;
+      unawaited(_loadChatInbox());
+    }
     unawaited(_loadCurrentAccount());
     unawaited(_loadExperienceSnapshot());
     if (widget.loadNotificationInbox != null) {
@@ -236,6 +240,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    widget.chatController?.removeListener(_handleChatChanged);
     _homeComposerRequest.dispose();
     _homePostDetailExpanded.dispose();
     super.dispose();
@@ -251,14 +256,91 @@ class _AppShellState extends State<AppShell> {
     });
   }
 
+  void _handleChatChanged() {
+    final controller = widget.chatController;
+    if (controller == null || !mounted) return;
+    final hasUnread = controller.conversations.any((item) => item.unreadCount > 0);
+    if (_hasUnreadMessages == hasUnread) return;
+    setState(() => _hasUnreadMessages = hasUnread);
+  }
+
+  Future<void> _loadChatInbox() async {
+    final controller = widget.chatController;
+    if (controller == null) return;
+    try {
+      await controller.loadInbox(refresh: true);
+    } catch (_) {
+      // The Message tab owns the visible retry state.
+    }
+    _handleChatChanged();
+  }
+
+  Future<bool> _acceptActivityConnection(ActivityNotification notification) async {
+    final controller = widget.chatController;
+    final connectionID = notification.resourceId;
+    if (controller == null || connectionID == null || connectionID.isEmpty) return false;
+    await controller.acceptConnection(connectionID);
+    await widget.markNotificationRead?.call(notification.id);
+    await _loadNotificationInbox(showLoading: false);
+    return true;
+  }
+
+  Future<bool> _declineActivityConnection(ActivityNotification notification) async {
+    final controller = widget.chatController;
+    final connectionID = notification.resourceId;
+    if (controller == null || connectionID == null || connectionID.isEmpty) return false;
+    await controller.declineConnection(connectionID);
+    await widget.markNotificationRead?.call(notification.id);
+    await _loadNotificationInbox(showLoading: false);
+    return true;
+  }
+
+  Future<void> _handleActivityNotificationTap(ActivityNotification notification) async {
+    final controller = widget.chatController;
+    final conversationID = notification.resourceId;
+    if (controller == null ||
+        notification.kind != ActivityKind.messageReceived ||
+        notification.resourceType != 'CHAT_CONVERSATION' ||
+        conversationID == null || conversationID.isEmpty) {
+      return;
+    }
+    try {
+      await controller.loadInbox(refresh: true);
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    ChatConversation? conversation;
+    for (final item in controller.conversations) {
+      if (item.id == conversationID) {
+        conversation = item;
+        break;
+      }
+    }
+    final currentUserID = _currentAccount?.userID;
+    if (conversation == null || currentUserID == null || currentUserID.isEmpty) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => ConversationPage(
+          controller: controller,
+          conversation: conversation!,
+          currentUserId: currentUserID,
+        ),
+      ),
+    );
+    if (mounted) _handleChatChanged();
+  }
+
   void _selectTab(int index) {
     if (index == _selectedIndex) {
       if (index == 1) unawaited(_loadNotificationInbox());
+      if (index == 3) unawaited(_loadChatInbox());
       if (index == 4) unawaited(_loadExperienceSnapshot());
       return;
     }
     setState(() => _selectedIndex = index);
     if (index == 1) unawaited(_loadNotificationInbox());
+    if (index == 3) unawaited(_loadChatInbox());
     if (index == 4) unawaited(_loadExperienceSnapshot());
   }
 
@@ -437,7 +519,7 @@ class _AppShellState extends State<AppShell> {
                   postDetailExpanded: _homePostDetailExpanded,
                   inspectMedia: widget.inspectMedia,
                   postsApi: widget.postsApi,
-           socialApi: widget.socialApi,
+                  socialApi: widget.socialApi,
                 ),
                 ActivityPage(
                   notifications: _activityNotifications,
@@ -447,10 +529,21 @@ class _AppShellState extends State<AppShell> {
                   onRetry: () => unawaited(_loadNotificationInbox()),
                   onMarkRead: _markActivityNotificationRead,
                   onMarkAllRead: _markAllActivityNotificationsRead,
+                  onAcceptConnection: _acceptActivityConnection,
+                  onDeclineConnection: _declineActivityConnection,
+                  onNotificationTap: _handleActivityNotificationTap,
                   onUnreadChanged: _handleActivityUnreadChanged,
                 ),
-                const MapsPage(),
-                const MessagePage(),
+                MapsPage(
+                  postsApi: widget.postsApi,
+                  isActive: _selectedIndex == 2,
+                ),
+                widget.chatController != null && _currentAccount != null
+                    ? MessageInboxPage(
+                        controller: widget.chatController!,
+                        currentUserId: _currentAccount!.userID,
+                      )
+                    : const MessagePage(),
                 ProfilePage(
                   username: _currentAccount?.username ??
                       (_isLoadingCurrentAccount

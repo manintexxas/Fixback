@@ -12,6 +12,9 @@ import 'features/profile/data/account_settings_api.dart';
 import 'features/media/data/media_inspection_api.dart';
 import 'features/posts/data/posts_api.dart';
 import 'features/social/data/social_api.dart';
+import 'features/message/application/chat_controller.dart';
+import 'features/message/data/chat_api.dart';
+import 'features/message/data/chat_repository.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -56,6 +59,14 @@ void main() {
     accessTokenProvider: authRepository.currentAccessToken,
   );
 
+  final chatApi = ChatApi(
+    apiClient: apiClient,
+    accessTokenProvider: authRepository.currentAccessToken,
+  );
+  final chatController = ChatController(
+    repository: ChatRepository(chatApi),
+  );
+
   final authController = AuthController(repository: authRepository);
 
   runApp(
@@ -67,6 +78,7 @@ void main() {
       mediaInspectionApi: mediaInspectionApi,
       postsApi: postsApi,
       socialApi: socialApi,
+      chatController: chatController,
     ),
   );
 }

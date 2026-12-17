@@ -3,6 +3,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/app/shell/widgets/app_menu_header.dart';
@@ -21,7 +22,6 @@ import 'package:user/features/media/data/media_inspection_api.dart';
 import 'package:user/features/posts/data/posts_api.dart';
 import 'package:user/features/social/data/social_api.dart';
 import 'package:user/features/media/presentation/widgets/media_inspection_details.dart';
-import 'package:user/features/home/presentation/data/home_preview_posts.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
 import 'package:user/features/home/presentation/models/home_profile_preview.dart';
 import 'package:user/features/home/presentation/widgets/home_post_composer_card.dart';
@@ -36,6 +36,7 @@ class HomePage extends StatefulWidget {
     this.inspectMedia,
     this.postsApi,
     this.socialApi,
+    @visibleForTesting this.initialFeedForTesting = const <HomePreviewPostData>[],
   });
 
   final ValueListenable<int>? composerRequest;
@@ -43,6 +44,10 @@ class HomePage extends StatefulWidget {
   final Future<MediaInspectionResult> Function(Uint8List originalBytes)? inspectMedia;
   final PostsApi? postsApi;
   final SocialApi? socialApi;
+
+  /// Test seam. The authenticated runtime feed is always loaded from PostsApi.
+  @visibleForTesting
+  final List<HomePreviewPostData> initialFeedForTesting;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -55,6 +60,7 @@ class _HomePageState extends State<HomePage>
   final _selectedPhotoPreviewKey = GlobalKey();
   final _imagePicker = ImagePicker();
   final _locationPermissionService = LocationPermissionService();
+  final _postLocationLabelController = TextEditingController();
 
   final PhotoSourcePopoverController _photoSourcePopover =
       PhotoSourcePopoverController();
@@ -62,6 +68,9 @@ class _HomePageState extends State<HomePage>
   Uint8List? _originalSelectedPhoto;
   Uint8List? _selectedPhoto;
   PhotoCaptureResult? _selectedCaptureEvidence;
+  PostLocation? _selectedPostLocation;
+  bool _isResolvingPostLocation = false;
+  int _postLocationRequestGeneration = 0;
   bool _isPickingPhoto = false;
   int _lastComposerRequest = 0;
   String? _selectedClientRequestID;
@@ -83,10 +92,14 @@ class _HomePageState extends State<HomePage>
   bool _isProfileClosing = false;
   bool _focusCommentsOnNextPostOpen = false;
   bool _socialActionsEnabled = false;
+  bool _isFeedLoading = false;
+  bool _feedLoadFailed = false;
 
   @override
   void initState() {
     super.initState();
+    _feedPosts = List<HomePreviewPostData>.of(widget.initialFeedForTesting);
+    _isFeedLoading = widget.postsApi != null;
     _postTransitionController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1320),
@@ -114,6 +127,8 @@ class _HomePageState extends State<HomePage>
         setState(() {
         _feedPosts = <HomePreviewPostData>[];
         _socialActionsEnabled = false;
+        _isFeedLoading = false;
+        _feedLoadFailed = false;
       });
       } else {
         unawaited(_loadFeed());
@@ -152,7 +167,9 @@ class _HomePageState extends State<HomePage>
     if (widget.postDetailExpanded?.value == true) {
       widget.postDetailExpanded!.value = false;
     }
+    _postLocationRequestGeneration++;
     _accountSearchController.dispose();
+    _postLocationLabelController.dispose();
     _postTransitionController.dispose();
     _profileTransitionController.dispose();
     super.dispose();
@@ -223,6 +240,10 @@ class _HomePageState extends State<HomePage>
         _originalSelectedPhoto = originalBytes;
         _selectedPhoto = adjustedPreview;
         _selectedCaptureEvidence = captureEvidence;
+        _postLocationRequestGeneration++;
+        _isResolvingPostLocation = false;
+        _selectedPostLocation = null;
+        _postLocationLabelController.clear();
         _selectedClientRequestID = widget.postsApi?.newClientRequestID();
       });
     } catch (_) {
@@ -260,6 +281,116 @@ class _HomePageState extends State<HomePage>
       );
     } finally {
       if (mounted) setState(() => _isPickingPhoto = false);
+    }
+  }
+
+  Future<void> _togglePostLocation() async {
+    if (_isResolvingPostLocation || _isPickingPhoto) return;
+
+    if (_selectedPostLocation != null) {
+      _postLocationRequestGeneration++;
+      setState(() {
+        _isResolvingPostLocation = false;
+        _selectedPostLocation = null;
+        _postLocationLabelController.clear();
+      });
+      return;
+    }
+
+    final requestGeneration = ++_postLocationRequestGeneration;
+    final selectedRequestID = _selectedClientRequestID;
+    setState(() => _isResolvingPostLocation = true);
+    try {
+      final capture = _selectedCaptureEvidence;
+      late final double latitude;
+      late final double longitude;
+
+      if (capture != null) {
+        latitude = capture.latitude;
+        longitude = capture.longitude;
+        if (!capture.accuracyMeters.isFinite ||
+            capture.accuracyMeters <= 0 ||
+            capture.accuracyMeters > 50) {
+          throw const _PostLocationException(
+            'The captured GPS accuracy is too low. Remove the photo and capture it again in a clearer area.',
+          );
+        }
+      } else {
+        final access =
+            await _locationPermissionService.requestForegroundAccess();
+        if (access != ForegroundLocationAccess.available) {
+          if (mounted) await showLocationAccessGuidance(context, access);
+          return;
+        }
+
+        final position = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 12),
+          ),
+        );
+        final age = DateTime.now().difference(position.timestamp);
+        if (!position.latitude.isFinite ||
+            !position.longitude.isFinite ||
+            !position.accuracy.isFinite ||
+            position.accuracy <= 0 ||
+            position.accuracy > 50 ||
+            age.isNegative ||
+            age > const Duration(minutes: 1)) {
+          throw const _PostLocationException(
+            'FIXBACK could not get an accurate, recent location. Try again in an open area.',
+          );
+        }
+        latitude = position.latitude;
+        longitude = position.longitude;
+      }
+
+      if (!mounted ||
+          requestGeneration != _postLocationRequestGeneration ||
+          selectedRequestID != _selectedClientRequestID) {
+        return;
+      }
+      setState(() {
+        _selectedPostLocation = PostLocation(
+          latitude: latitude,
+          longitude: longitude,
+        );
+      });
+    } on _PostLocationException catch (error) {
+      if (!mounted || requestGeneration != _postLocationRequestGeneration) return;
+      _showFloatingNotification(
+        AuthNotificationData(
+          title: 'Location unavailable',
+          message: error.message,
+          tone: AuthNotificationTone.warning,
+        ),
+      );
+    } on LocationServiceDisabledException {
+      if (!mounted || requestGeneration != _postLocationRequestGeneration) return;
+      await showLocationAccessGuidance(
+        context,
+        ForegroundLocationAccess.serviceDisabled,
+      );
+    } on PermissionDeniedException {
+      if (!mounted || requestGeneration != _postLocationRequestGeneration) return;
+      await showLocationAccessGuidance(
+        context,
+        ForegroundLocationAccess.permissionDenied,
+      );
+    } catch (_) {
+      if (!mounted || requestGeneration != _postLocationRequestGeneration) return;
+      _showFloatingNotification(
+        const AuthNotificationData(
+          title: 'Location unavailable',
+          message: 'FIXBACK could not read your current location. Please try again.',
+          tone: AuthNotificationTone.warning,
+        ),
+      );
+    } finally {
+      if (mounted &&
+          requestGeneration == _postLocationRequestGeneration) {
+        setState(() => _isResolvingPostLocation = false);
+      }
     }
   }
 
@@ -307,9 +438,13 @@ class _HomePageState extends State<HomePage>
     try {
       final requestID = _selectedClientRequestID ?? api.newClientRequestID();
       _selectedClientRequestID = requestID;
+      final selectedLocation = _selectedPostLocation;
       result = await api.analyze(
         imageBytes: originalBytes,
         clientRequestId: requestID,
+        location: selectedLocation?.copyWith(
+          label: _postLocationLabelController.text.trim(),
+        ),
       );
     } catch (error) {
       failure = error;
@@ -424,6 +559,32 @@ class _HomePageState extends State<HomePage>
                   color: colors.textSecondary,
                   fontWeight: FontWeight.w700,
                 ),
+              ),
+              const SizedBox(height: FixbackSizes.space2),
+              Row(
+                children: [
+                  Icon(
+                    draft.location == null
+                        ? Icons.location_off_outlined
+                        : Icons.location_on_outlined,
+                    size: FixbackSizes.iconSmall,
+                    color: colors.textSecondary,
+                  ),
+                  const SizedBox(width: FixbackSizes.space1),
+                  Expanded(
+                    child: Text(
+                      draft.location == null
+                          ? 'Not attached to Maps'
+                          : 'Will appear on Maps after publishing · '
+                              '${draft.location!.label.isEmpty ? 'GPS pin' : draft.location!.label}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -593,6 +754,12 @@ class _HomePageState extends State<HomePage>
   Future<void> _loadFeed({bool notifyOnError = true}) async {
     final api = widget.postsApi;
     if (api == null) return;
+    if (mounted) {
+      setState(() {
+        _isFeedLoading = true;
+        _feedLoadFailed = false;
+      });
+    }
 
     try {
       final entries = await api.loadFeed(limit: 20);
@@ -649,8 +816,16 @@ class _HomePageState extends State<HomePage>
       setState(() {
         _feedPosts = posts;
         _socialActionsEnabled = socialActionsEnabled;
+        _isFeedLoading = false;
+        _feedLoadFailed = false;
       });
     } catch (error) {
+      if (mounted) {
+        setState(() {
+          _isFeedLoading = false;
+          _feedLoadFailed = true;
+        });
+      }
       if (notifyOnError && mounted) {
         _showFloatingNotification(
           const AuthNotificationData(
@@ -693,6 +868,10 @@ class _HomePageState extends State<HomePage>
       _originalSelectedPhoto = null;
       _selectedPhoto = null;
       _selectedCaptureEvidence = null;
+      _postLocationRequestGeneration++;
+      _isResolvingPostLocation = false;
+      _selectedPostLocation = null;
+      _postLocationLabelController.clear();
       _selectedClientRequestID = null;
     });
   }
@@ -1133,10 +1312,65 @@ class _HomePageState extends State<HomePage>
     );
   }
 
+
+  Widget _buildFeedEmptyState(BuildContext context, FixbackColors fixback) {
+    final theme = Theme.of(context);
+    final disconnected = widget.postsApi == null;
+    final title = disconnected
+        ? 'Feed is not connected'
+        : _isFeedLoading
+            ? 'Loading reports'
+            : _feedLoadFailed
+                ? 'Feed is unavailable'
+                : 'No reports yet';
+    final message = disconnected
+        ? 'Published reports will appear here when the Posts service is connected.'
+        : _isFeedLoading
+            ? 'Retrieving published reports from FIXBACK.'
+            : _feedLoadFailed
+                ? 'FIXBACK could not retrieve the feed. Check your connection and retry.'
+                : 'Published reports will appear here once users share them.';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: FixbackSizes.space7),
+      child: Column(
+        children: [
+          Icon(
+            disconnected ? Icons.cloud_off_outlined : Icons.article_outlined,
+            size: 36,
+            color: fixback.textSecondary,
+          ),
+          const SizedBox(height: FixbackSizes.space2),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: FixbackSizes.space1),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: fixback.textSecondary,
+            ),
+          ),
+          if (_feedLoadFailed && widget.postsApi != null) ...[
+            const SizedBox(height: FixbackSizes.space2),
+            TextButton(
+              onPressed: () => unawaited(_loadFeed()),
+              child: const Text('TRY AGAIN'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final fixback = FixbackColors.of(context);
-    final feedPosts = widget.postsApi == null ? homePreviewPosts : _feedPosts;
+    final feedPosts = _feedPosts;
 
     return PopScope<Object?>(
       canPop: _activeProfile == null && _activePost == null,
@@ -1200,11 +1434,20 @@ class _HomePageState extends State<HomePage>
                                   photo: _selectedPhoto!,
                                   hasCaptureEvidence:
                                       _selectedCaptureEvidence != null,
+                                  location: _selectedPostLocation,
+                                  locationLabelController:
+                                      _postLocationLabelController,
+                                  isResolvingLocation: _isResolvingPostLocation,
+                                  onToggleLocation: _togglePostLocation,
                                   onRemove: () {
                                     setState(() {
                                       _originalSelectedPhoto = null;
                                       _selectedPhoto = null;
                                       _selectedCaptureEvidence = null;
+                                      _postLocationRequestGeneration++;
+                                      _isResolvingPostLocation = false;
+                                      _selectedPostLocation = null;
+                                      _postLocationLabelController.clear();
                                     });
                                   },
                                   onEdit: _editSelectedPhoto,
@@ -1215,6 +1458,9 @@ class _HomePageState extends State<HomePage>
                               const SizedBox(height: FixbackSizes.space4),
                               Divider(color: fixback.borderSubtle, height: 1),
                               const SizedBox(height: FixbackSizes.space4),
+                              if (feedPosts.isEmpty)
+                                _buildFeedEmptyState(context, fixback)
+                              else
                               for (final post in feedPosts) ...[
                                 HomePreviewPostCard(
                                   key: ValueKey<String>(
@@ -1336,10 +1582,20 @@ class _HomeHeader extends StatelessWidget {
   }
 }
 
+class _PostLocationException implements Exception {
+  const _PostLocationException(this.message);
+
+  final String message;
+}
+
 class _SelectedPhotoPreview extends StatelessWidget {
   const _SelectedPhotoPreview({
     required this.photo,
     required this.hasCaptureEvidence,
+    required this.location,
+    required this.locationLabelController,
+    required this.isResolvingLocation,
+    required this.onToggleLocation,
     required this.onRemove,
     required this.onEdit,
     required this.onUpload,
@@ -1349,6 +1605,10 @@ class _SelectedPhotoPreview extends StatelessWidget {
 
   final Uint8List photo;
   final bool hasCaptureEvidence;
+  final PostLocation? location;
+  final TextEditingController locationLabelController;
+  final bool isResolvingLocation;
+  final VoidCallback onToggleLocation;
   final VoidCallback onRemove;
   final VoidCallback onEdit;
   final VoidCallback onUpload;
@@ -1418,6 +1678,52 @@ class _SelectedPhotoPreview extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: FixbackSizes.space2),
+          OutlinedButton.icon(
+            key: const ValueKey('home-post-location-toggle'),
+            onPressed: isBusy || isResolvingLocation ? null : onToggleLocation,
+            icon: isResolvingLocation
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(
+                    location == null
+                        ? Icons.add_location_alt_outlined
+                        : Icons.location_off_outlined,
+                  ),
+            label: Text(
+              isResolvingLocation
+                  ? 'GETTING LOCATION'
+                  : location == null
+                      ? 'ADD TO MAPS'
+                      : 'REMOVE MAP LOCATION',
+            ),
+          ),
+          if (location != null) ...[
+            const SizedBox(height: FixbackSizes.space1),
+            Text(
+              'This report will be visible at the attached map pin after it is published.',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: fixback.textSecondary,
+              ),
+            ),
+            const SizedBox(height: FixbackSizes.space2),
+            TextField(
+              key: const ValueKey('home-post-location-label'),
+              controller: locationLabelController,
+              enabled: !isBusy,
+              maxLength: 160,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                labelText: 'Place or area (optional)',
+                hintText: 'Example: Jalan Sudirman',
+                counterText: '',
+                prefixIcon: Icon(Icons.place_outlined),
+              ),
+            ),
+          ],
           const SizedBox(height: FixbackSizes.space2),
           SizedBox(
             height: 44,

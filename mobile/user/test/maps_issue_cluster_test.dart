@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
-import 'package:user/features/home/presentation/data/home_preview_posts.dart';
-import 'package:user/features/maps/presentation/data/map_issue_cluster_previews.dart';
+import 'test_support/home_preview_fixtures.dart';
+import 'test_support/map_issue_cluster_fixtures.dart';
 import 'package:user/features/maps/presentation/models/map_issue_cluster.dart';
 
 MapIssueCluster _clusterWithAge(

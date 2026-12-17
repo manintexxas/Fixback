@@ -4,6 +4,64 @@ import 'dart:typed_data';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exception.dart';
 
+class PostLocation {
+  const PostLocation({
+    required this.latitude,
+    required this.longitude,
+    this.label = '',
+  });
+
+  final double latitude;
+  final double longitude;
+  final String label;
+
+  bool get isValid =>
+      latitude.isFinite &&
+      longitude.isFinite &&
+      latitude >= -90 &&
+      latitude <= 90 &&
+      longitude >= -180 &&
+      longitude <= 180 &&
+      label.trim().runes.length <= 160;
+
+  factory PostLocation.fromJson(Map<String, dynamic> json) {
+    final latitude = json['latitude'];
+    final longitude = json['longitude'];
+    final label = json['label'];
+    if (latitude is! num ||
+        longitude is! num ||
+        (label != null && label is! String)) {
+      throw const ApiException(code: 'invalid_server_response');
+    }
+    final location = PostLocation(
+      latitude: latitude.toDouble(),
+      longitude: longitude.toDouble(),
+      label: label as String? ?? '',
+    );
+    if (!location.isValid) {
+      throw const ApiException(code: 'invalid_server_response');
+    }
+    return location;
+  }
+
+  Map<String, String> toMultipartFields() {
+    if (!isValid) throw const ApiException(code: 'invalid_location');
+    return <String, String>{
+      'latitude': latitude.toString(),
+      'longitude': longitude.toString(),
+      if (label.trim().isNotEmpty) 'location_label': label.trim(),
+    };
+  }
+
+  PostLocation copyWith({String? label}) {
+    return PostLocation(
+      latitude: latitude,
+      longitude: longitude,
+      label: label ?? this.label,
+    );
+  }
+}
+
 class AnalyzedPostDraft {
   const AnalyzedPostDraft({
     required this.id,
@@ -11,6 +69,7 @@ class AnalyzedPostDraft {
     required this.descDisplay,
     required this.civicCategory,
     required this.mediaUrl,
+    this.location,
   });
 
   final String id;
@@ -18,14 +77,19 @@ class AnalyzedPostDraft {
   final String descDisplay;
   final String civicCategory;
   final String mediaUrl;
+  final PostLocation? location;
 
   factory AnalyzedPostDraft.fromJson(Map<String, dynamic> json) {
+    final locationRaw = json['location'];
     return AnalyzedPostDraft(
       id: _requiredString(json, 'id'),
       titleDisplay: _requiredString(json, 'title_display'),
       descDisplay: _requiredString(json, 'desc_display'),
       civicCategory: _requiredString(json, 'civic_category'),
       mediaUrl: _optionalString(json, 'media_url'),
+      location: locationRaw is Map
+          ? PostLocation.fromJson(Map<String, dynamic>.from(locationRaw))
+          : null,
     );
   }
 }
@@ -114,6 +178,49 @@ class FeedPost {
   }
 }
 
+class MapReportPost {
+  const MapReportPost({
+    required this.id,
+    required this.username,
+    required this.titleDisplay,
+    required this.descDisplay,
+    required this.civicCategory,
+    required this.reportStatus,
+    required this.publishedAt,
+    required this.mediaUrl,
+    required this.location,
+  });
+
+  final String id;
+  final String username;
+  final String titleDisplay;
+  final String descDisplay;
+  final String civicCategory;
+  final String reportStatus;
+  final DateTime publishedAt;
+  final String mediaUrl;
+  final PostLocation location;
+
+  factory MapReportPost.fromJson(Map<String, dynamic> json) {
+    final date = DateTime.tryParse(_requiredString(json, 'published_at'));
+    final locationRaw = json['location'];
+    if (date == null || locationRaw is! Map) {
+      throw const ApiException(code: 'invalid_server_response');
+    }
+    return MapReportPost(
+      id: _requiredString(json, 'id'),
+      username: _requiredString(json, 'username'),
+      titleDisplay: _requiredString(json, 'title_display'),
+      descDisplay: _requiredString(json, 'desc_display'),
+      civicCategory: _requiredString(json, 'civic_category'),
+      reportStatus: _requiredString(json, 'report_status'),
+      publishedAt: date.toLocal(),
+      mediaUrl: _requiredString(json, 'media_url'),
+      location: PostLocation.fromJson(Map<String, dynamic>.from(locationRaw)),
+    );
+  }
+}
+
 class PostsApi {
   PostsApi({
     required ApiClient apiClient,
@@ -131,8 +238,12 @@ class PostsApi {
     required Uint8List imageBytes,
     String body = '',
     String? clientRequestId,
+    PostLocation? location,
   }) async {
     if (imageBytes.isEmpty) throw const ApiException(code: 'image_required');
+    if (location != null && !location.isValid) {
+      throw const ApiException(code: 'invalid_location');
+    }
     final token = await _requireAccessToken();
     final requestID = clientRequestId ?? newClientRequestID();
     final response = await _apiClient.postMultipartBytes(
@@ -144,6 +255,7 @@ class PostsApi {
       fields: <String, String>{
         'client_request_id': requestID,
         'body': body,
+        if (location != null) ...location.toMultipartFields(),
       },
       timeout: const Duration(seconds: 140),
     );
@@ -170,14 +282,76 @@ class PostsApi {
       'v1/posts/feed?limit=$limit&offset=$offset',
       bearerToken: token,
     );
+    final metaRaw = response['meta'];
+    final meta = metaRaw is Map
+        ? Map<String, dynamic>.from(metaRaw)
+        : const <String, dynamic>{};
+    _lastPostsMode = (meta['posts_mode'] as String? ?? 'LIVE').toUpperCase();
     final data = response['data'];
     if (data is! List) throw const ApiException(code: 'invalid_server_response');
-    final metaRaw = response['meta'];
-    final meta = metaRaw is Map ? Map<String, dynamic>.from(metaRaw) : const <String, dynamic>{};
-    _lastPostsMode = (meta['posts_mode'] as String? ?? 'LIVE').toUpperCase();
     return data.map((item) {
       if (item is! Map) throw const ApiException(code: 'invalid_server_response');
       return FeedPost.fromJson(Map<String, dynamic>.from(item));
+    }).toList(growable: false);
+  }
+
+  Future<List<MapReportPost>> loadMapPosts({
+    required double west,
+    required double south,
+    required double east,
+    required double north,
+    String? status,
+    int limit = 100,
+  }) async {
+    final values = <double>[west, south, east, north];
+    if (values.any((value) => !value.isFinite) ||
+        west < -180 ||
+        east > 180 ||
+        south < -90 ||
+        north > 90 ||
+        west >= east ||
+        south >= north ||
+        limit < 1 ||
+        limit > 200) {
+      throw const ApiException(code: 'invalid_map_bounds');
+    }
+    final normalizedStatus = status?.trim().toUpperCase();
+    const allowedStatuses = <String>{
+      'CYCLE',
+      'CONFIRMED',
+      'FIXED',
+      'ARCHIVED',
+    };
+    if (normalizedStatus != null &&
+        normalizedStatus.isNotEmpty &&
+        !allowedStatuses.contains(normalizedStatus)) {
+      throw const ApiException(code: 'invalid_report_status');
+    }
+
+    final token = await _requireAccessToken();
+    final query = <String, String>{
+      'west': west.toString(),
+      'south': south.toString(),
+      'east': east.toString(),
+      'north': north.toString(),
+      'limit': limit.toString(),
+      if (normalizedStatus != null && normalizedStatus.isNotEmpty)
+        'status': normalizedStatus,
+    };
+    final response = await _apiClient.getJson(
+      'v1/posts/map?${Uri(queryParameters: query).query}',
+      bearerToken: token,
+    );
+    final metaRaw = response['meta'];
+    final meta = metaRaw is Map
+        ? Map<String, dynamic>.from(metaRaw)
+        : const <String, dynamic>{};
+    _lastPostsMode = (meta['posts_mode'] as String? ?? _lastPostsMode).toUpperCase();
+    final data = response['data'];
+    if (data is! List) throw const ApiException(code: 'invalid_server_response');
+    return data.map((item) {
+      if (item is! Map) throw const ApiException(code: 'invalid_server_response');
+      return MapReportPost.fromJson(Map<String, dynamic>.from(item));
     }).toList(growable: false);
   }
 

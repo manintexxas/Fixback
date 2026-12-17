@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
-import 'package:user/features/home/presentation/data/home_preview_posts.dart';
+import 'home_preview_fixtures.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
 import 'package:user/features/maps/presentation/models/map_issue_cluster.dart';
 

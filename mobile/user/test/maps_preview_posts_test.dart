@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
-import 'package:user/features/home/presentation/data/home_preview_posts.dart';
+import 'test_support/home_preview_fixtures.dart';
 import 'package:user/features/home/presentation/models/home_preview_post.dart';
 import 'package:user/features/home/presentation/widgets/home_preview_post_card.dart';
 

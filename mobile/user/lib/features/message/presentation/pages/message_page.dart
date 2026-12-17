@@ -6,13 +6,11 @@ import 'package:user/app/shell/widgets/app_user_avatar.dart';
 
 /// Message inbox content displayed inside the existing AppShell.
 ///
-/// The conversation list is presentation-only sample data. Search works
-/// locally; opening a conversation and composing messages need the future
-/// Message feature flow/API.
+/// Empty fallback shown only when no authenticated Chat controller is supplied.
 class MessagePage extends StatefulWidget {
   const MessagePage({
     super.key,
-    this.conversations = messagePreviewConversations,
+    this.conversations = const <MessageConversation>[],
     this.onComposeTap,
     this.onConversationTap,
   });
@@ -26,29 +24,7 @@ class MessagePage extends StatefulWidget {
 }
 
 // Sample rows reproduce the visual reference; they are not real user messages.
-const List<MessageConversation> messagePreviewConversations = [
-  MessageConversation(
-    initials: 'KS',
-    name: 'Koordinator Sektor 04',
-    timeLabel: '09:30',
-    preview: 'Titik koordinat sudah terverifikasi dan siap ditindaklanjuti.',
-    unreadCount: 2,
-    isUnread: true,
-  ),
-  MessageConversation(
-    initials: 'RK',
-    name: 'Roscik Kampus',
-    timeLabel: '12:30 AM',
-    preview: 'Kamu di mana?',
-  ),
-  MessageConversation(
-    initials: 'GB',
-    name: 'Grup Operasional Barat',
-    timeLabel: 'Kemarin',
-    preview: 'Rekap catatan mingguan telah disimpan.',
-    isGroup: true,
-  ),
-];
+
 
 /// Minimal conversation preview model for the Message inbox.
 class MessageConversation {
@@ -89,7 +65,7 @@ class _MessagePageState extends State<MessagePage> {
     super.dispose();
   }
 
-  // Filters the preview list by conversation name or latest-message text.
+  // Filters the supplied conversation list by name or latest-message text.
   List<MessageConversation> get _visibleConversations {
     final query = _searchQuery.trim().toLowerCase();
     if (query.isEmpty) return widget.conversations;
@@ -203,7 +179,7 @@ class _MessagePageState extends State<MessagePage> {
     );
   }
 
-  // Search is functional against the local preview list only.
+  // Search filters conversations returned by the Chat API.
   Widget _buildSearchField(
     BuildContext context,
     ThemeData theme,
@@ -276,7 +252,9 @@ class _MessagePageState extends State<MessagePage> {
             ),
             const SizedBox(height: FixbackSizes.space3),
             Text(
-              'Percakapan tidak ditemukan',
+              _searchQuery.trim().isEmpty
+                  ? 'Belum ada percakapan'
+                  : 'Percakapan tidak ditemukan',
               textAlign: TextAlign.center,
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.w700,
@@ -284,7 +262,9 @@ class _MessagePageState extends State<MessagePage> {
             ),
             const SizedBox(height: FixbackSizes.space1),
             Text(
-              'Coba gunakan kata kunci lain.',
+              _searchQuery.trim().isEmpty
+                  ? 'Mulai percakapan dengan akun yang sudah terhubung.'
+                  : 'Coba gunakan kata kunci lain.',
               textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall?.copyWith(
                 color: fixback.textSecondary,
