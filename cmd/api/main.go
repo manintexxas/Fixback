@@ -183,6 +183,16 @@ func run() error {
 	}
 	experienceHandler.RegisterRoutes(apiHandler)
 
+	notificationsHandler, err := bootstrap.NewNotificationHandler(
+		pool,
+		cfg.Auth.JWTSigningKey,
+		appLogger,
+	)
+	if err != nil {
+		return fmt.Errorf("initialize notification module: %w", err)
+	}
+	notificationsHandler.RegisterRoutes(apiHandler)
+
 	postService, err := bootstrap.NewPostService(pool, cfg.Storage)
 	if err != nil {
 		return fmt.Errorf("initialize post workflow: %w", err)
