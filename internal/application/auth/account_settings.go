@@ -16,6 +16,7 @@ var (
 	ErrPasswordUnchanged      = errors.New("new password must differ from current password")
 	ErrSettingsAccountUnavailable = errors.New("account settings service unavailable")
 	ErrSettingsCredentialConflict = errors.New("account credentials changed concurrently")
+	ErrSettingsMigrationRequired = errors.New("account settings database migration is required")
 )
 
 type AccountSettingsUser struct {
@@ -243,6 +244,8 @@ func (s *AccountSettingsService) mapCredentialUpdateError(ctx context.Context, e
 		return err
 	case errors.Is(err, ErrSettingsCredentialConflict):
 		return ErrSettingsCredentialConflict
+	case errors.Is(err, ErrSettingsMigrationRequired):
+		return ErrSettingsMigrationRequired
 	default:
 		return s.repositoryFailure(ctx, event)
 	}
