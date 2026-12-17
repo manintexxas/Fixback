@@ -238,7 +238,6 @@ class _SettingsPageState extends State<SettingsPage>
     if (!mounted) return;
     await showAuthAnchoredDialog<void>(
       context: context,
-      cardAnchorKey: anchorKey,
       builder: (dialogContext) {
         return AuthAnchoredDialog(
           icon: icon,
