@@ -77,8 +77,10 @@ class PhotoCaptureLocationService {
 
     try {
       final position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.best,
-        timeLimit: acquisitionTimeout,
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.best,
+          timeLimit: acquisitionTimeout,
+        ),
       );
 
       final fix = PhotoCaptureLocationFix.fromPosition(position);
