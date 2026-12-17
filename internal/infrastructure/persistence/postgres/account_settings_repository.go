@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	appauth "FB/internal/application/auth"
@@ -205,5 +204,3 @@ func (r *AccountSettingsRepository) validate() error {
 	}
 	return nil
 }
-
-var _ = strings.TrimSpace
