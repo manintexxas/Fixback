@@ -10,6 +10,7 @@ import (
 
 	appauth "FB/internal/application/auth"
 	domainrecovery "FB/internal/domain/accountrecovery"
+	domainNotification "FB/internal/domain/notification"
 	"FB/internal/domain/identity"
 
 	"github.com/jackc/pgx/v5"
