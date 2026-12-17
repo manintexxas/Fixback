@@ -53,6 +53,7 @@ type Conversation struct {
 	UnreadCount int "json:\"unread_count\""
 	CreatedAt time.Time "json:\"created_at\""
 	ActivityAt time.Time "json:\"activity_at\""
+	IsConnected bool "json:\"is_connected\""
 }
 
 type Connection struct {
