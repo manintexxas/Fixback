@@ -6,9 +6,10 @@ import 'package:user/features/message/application/chat_controller.dart';
 import 'package:user/features/message/data/chat_models.dart';
 
 class ChatRecipientSearchSheet extends StatefulWidget {
-  const ChatRecipientSearchSheet({required this.controller, super.key});
+  const ChatRecipientSearchSheet({required this.controller, this.connectionMode = false, super.key});
 
   final ChatController controller;
+  final bool connectionMode;
 
   @override
   State<ChatRecipientSearchSheet> createState() =>
@@ -21,6 +22,8 @@ class _ChatRecipientSearchSheetState extends State<ChatRecipientSearchSheet> {
   bool _isSearching = false;
   bool _hasSearched = false;
   String? _errorMessage;
+  String? _successMessage;
+  final Set<String> _requestingUserIDs = <String>{};
 
   @override
   void initState() {
@@ -49,10 +52,13 @@ class _ChatRecipientSearchSheetState extends State<ChatRecipientSearchSheet> {
       _isSearching = true;
       _hasSearched = true;
       _errorMessage = null;
+      _successMessage = null;
     });
 
     try {
-      final results = await widget.controller.findRecipients(query);
+      final results = widget.connectionMode
+          ? await widget.controller.findConnectionRecipients(query)
+          : await widget.controller.findRecipients(query);
       if (!mounted) return;
       setState(() => _recipients = results);
     } catch (_) {
@@ -64,6 +70,35 @@ class _ChatRecipientSearchSheetState extends State<ChatRecipientSearchSheet> {
       });
     } finally {
       if (mounted) setState(() => _isSearching = false);
+    }
+  }
+
+
+  Future<void> _sendConnectionRequest(ChatRecipient recipient) async {
+    if (_requestingUserIDs.contains(recipient.userId)) return;
+    setState(() {
+      _requestingUserIDs.add(recipient.userId);
+      _errorMessage = null;
+      _successMessage = null;
+    });
+    try {
+      await widget.controller.requestConnection(recipient.userId);
+      if (!mounted) return;
+      setState(() {
+        _recipients = _recipients
+            .where((item) => item.userId != recipient.userId)
+            .toList(growable: false);
+        _successMessage = 'Permintaan koneksi terkirim ke @${recipient.username}.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Permintaan koneksi gagal. Coba lagi.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _requestingUserIDs.remove(recipient.userId));
+      }
     }
   }
 
@@ -90,7 +125,7 @@ class _ChatRecipientSearchSheetState extends State<ChatRecipientSearchSheet> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Pesan baru',
+                      widget.connectionMode ? 'Tambah koneksi' : 'Pesan baru',
                       style: theme.textTheme.titleLarge,
                     ),
                   ),
@@ -103,7 +138,9 @@ class _ChatRecipientSearchSheetState extends State<ChatRecipientSearchSheet> {
               ),
               const SizedBox(height: FixbackSizes.space2),
               Text(
-                'Cari pengguna berdasarkan username.',
+                widget.connectionMode
+                    ? 'Temukan pengguna FIXBACK untuk mengirim permintaan koneksi.'
+                    : 'Cari pengguna yang sudah terhubung berdasarkan username.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: fixback.textSecondary,
                 ),
@@ -154,6 +191,16 @@ class _ChatRecipientSearchSheetState extends State<ChatRecipientSearchSheet> {
                   ),
                 ],
               ),
+              if (_successMessage != null) ...[
+                const SizedBox(height: FixbackSizes.space2),
+                Text(
+                  _successMessage!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
               const SizedBox(height: FixbackSizes.space3),
               Expanded(child: _buildResults(context)),
             ],
@@ -211,7 +258,22 @@ class _ChatRecipientSearchSheetState extends State<ChatRecipientSearchSheet> {
           ),
           title: Text(username),
           subtitle: const Text('FIXBACK user'),
-          onTap: () => Navigator.of(context).pop(recipient),
+          trailing: widget.connectionMode
+              ? _requestingUserIDs.contains(recipient.userId)
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.person_add_alt_1_rounded)
+              : null,
+          onTap: () {
+            if (widget.connectionMode) {
+              _sendConnectionRequest(recipient);
+            } else {
+              Navigator.of(context).pop(recipient);
+            }
+          },
         );
       },
     );
