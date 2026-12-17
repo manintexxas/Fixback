@@ -322,6 +322,7 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = FixbackColors.of(context);
     final level = widget.level.clamp(1, 100).toInt();
     final levelFill = widget.isAvailable
         ? FixbackLevelBadgeTokens.backgroundColor(level, theme.brightness)
@@ -332,7 +333,6 @@ class _ProfileLevelPanelState extends State<ProfileLevelPanel>
     final levelForeground = FixbackLevelBadgeTokens.foregroundColor(
       theme.brightness,
     );
-    final colors = FixbackColors.of(context);
     // Keep the panel surface subdued. Tier identity comes from the accent
     // outline, text, and progress fill rather than a saturated panel fill.
     final panelSurface = Color.lerp(
