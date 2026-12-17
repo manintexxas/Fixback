@@ -7,12 +7,12 @@ import (
 )
 
 func TestNormalizeUsername(t *testing.T) {
-	got, err := NormalizeUsername("  Endruw_01 ")
+	got, err := NormalizeUsername("  Endruw_01-01 ")
 	if err != nil {
 		t.Fatalf("NormalizeUsername() error = %v", err)
 	}
 	if got != "endruw_01-01" {
-		t.Fatalf("NormalizeUsername() = %q, want endruw_01", got)
+		t.Fatalf("NormalizeUsername() = %q, want endruw_01-01", got)
 	}
 	for _, value := range []string{"ab", "has space", strings.Repeat("a", 31), "invalid/name"} {
 		if _, err := NormalizeUsername(value); !errors.Is(err, ErrInvalidUsername) {
