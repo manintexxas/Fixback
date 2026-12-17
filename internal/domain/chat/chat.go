@@ -51,6 +51,7 @@ type Conversation struct {
 type MessagePreview struct {
 	SenderID string "json:\"sender_id\""
 	Body string "json:\"body\""
+	Sequence int64 "json:\"sequence\""
 	CreatedAt time.Time "json:\"created_at\""
 }
 
@@ -59,12 +60,14 @@ type Message struct {
 	ConversationID string "json:\"conversation_id\""
 	SenderID string "json:\"sender_id\""
 	Body string "json:\"body\""
+	Sequence int64 "json:\"sequence\""
 	CreatedAt time.Time "json:\"created_at\""
 }
 
 type Cursor struct {
 	At time.Time "json:\"at\""
 	ID string "json:\"id\""
+	Sequence int64 "json:\"sequence,omitempty\""
 }
 
 func ValidateUserID(raw string) error {
@@ -128,10 +131,15 @@ func ValidateCursor(cursor *Cursor) error {
 	if cursor == nil {
 		return nil
 	}
-	if cursor.At.IsZero() || ValidateConversationID(cursor.ID) != nil {
+	if ValidateConversationID(cursor.ID) != nil || cursor.Sequence < 0 {
 		return ErrInvalidCursor
 	}
-	return nil
+	// Message cursors use the monotonic per-conversation sequence. Inbox
+	// cursors use the activity timestamp plus conversation UUID.
+	if cursor.Sequence > 0 || !cursor.At.IsZero() {
+		return nil
+	}
+	return ErrInvalidCursor
 }
 
 func NormalizePageSize(limit int) int {
