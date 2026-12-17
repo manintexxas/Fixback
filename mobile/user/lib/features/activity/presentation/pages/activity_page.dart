@@ -305,6 +305,7 @@ class ActivityPage extends StatefulWidget {
     this.onAcceptConnection,
     this.onDeclineConnection,
     this.onUnreadChanged,
+    this.unreadCount,
     this.isLoading = false,
     this.loadError = false,
     this.onRetry,
@@ -315,6 +316,7 @@ class ActivityPage extends StatefulWidget {
   final List<ActivityNotification> notifications;
   final ValueChanged<ActivityNotification>? onNotificationTap;
   final ValueChanged<bool>? onUnreadChanged;
+  final int? unreadCount;
   final ActivityConnectionHandler? onAcceptConnection;
   final ActivityConnectionHandler? onDeclineConnection;
   final bool isLoading;
@@ -340,11 +342,22 @@ class _ActivityPageState extends State<ActivityPage> {
     super.dispose();
   }
 
-  int get _unreadCount => widget.notifications.where((notification) {
-    return notification.isUnread &&
-        !_readNotificationIds.contains(notification.id) &&
-        !_connectionDecisions.containsKey(notification.id);
-  }).length;
+  int get _unreadCount {
+    final unreadOnPage = widget.notifications.where((notification) {
+      return notification.isUnread &&
+          !_readNotificationIds.contains(notification.id) &&
+          !_connectionDecisions.containsKey(notification.id);
+    }).length;
+    final serverUnread = widget.unreadCount;
+    if (serverUnread == null) return unreadOnPage;
+
+    final locallyRead = widget.notifications.where((notification) {
+      return notification.isUnread &&
+          _readNotificationIds.contains(notification.id);
+    }).length;
+    final remaining = serverUnread - locallyRead;
+    return remaining > 0 ? remaining : 0;
+  }
 
   List<ActivityNotification> get _visibleNotifications {
     switch (_selectedFilter) {
