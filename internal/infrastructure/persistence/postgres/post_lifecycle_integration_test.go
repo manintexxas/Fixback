@@ -37,6 +37,11 @@ func TestPostRepositoryAnalyzedLifecycleDuplicateGuardAndFeed(t *testing.T) {
 		DescDisplay: "A damaged section is visible on the road surface.",
 		CivicCategory: "ROAD_DAMAGE",
 		DuplicateSignature: signature,
+		Location: &domainpost.PostLocation{
+			Latitude: -6.2,
+			Longitude: 106.8,
+			Label: "Test Street",
+		},
 		Media: domainpost.MediaAsset{
 			StorageKey: "posts/integration-first.jpg",
 			ContentType: "image/jpeg",
@@ -69,6 +74,21 @@ func TestPostRepositoryAnalyzedLifecycleDuplicateGuardAndFeed(t *testing.T) {
 	}
 	if published.Status != domainpost.StatusPublished || published.PublishedAt == nil {
 		t.Fatalf("published post = %+v", published)
+	}
+	mapPosts, err := repository.ListMapPosts(
+		fixture.ctx,
+		domainpost.MapBounds{West: 106.7, South: -6.3, East: 106.9, North: -6.1},
+		domainpost.ReportStatusCycle,
+		100,
+	)
+	if err != nil {
+		t.Fatalf("list map posts: %v", err)
+	}
+	if len(mapPosts) != 1 || mapPosts[0].ID != first.ID ||
+		mapPosts[0].Location.Latitude != -6.2 ||
+		mapPosts[0].Location.Longitude != 106.8 ||
+		mapPosts[0].Location.Label != "Test Street" {
+		t.Fatalf("map posts = %+v, want the first published report and its stored location", mapPosts)
 	}
 
 	var publishedNotifications int

@@ -13,6 +13,7 @@ import (
 	"mime"
 	"mime/multipart"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -69,6 +70,7 @@ type postAnalysisInput struct {
 	ImageBytes []byte
 	Body string
 	ClientRequestID string
+	Location *domainpost.PostLocation
 }
 type postAnalysisResponse struct {
 	Status string `json:"status"`
@@ -193,6 +195,7 @@ func (h *PostAnalysisHandler) Analyze(c *gin.Context) {
 			AuthorID:principal.UserID,
 			ClientRequestID:input.ClientRequestID,
 			Body:body,
+			Location:input.Location,
 			TitleDisplay:model2.Content.TitleDisplay,
 			DescDisplay:model2.Content.DescDisplay,
 			CivicCategory:model2.CivicCategory,
@@ -259,6 +262,9 @@ func readPostAnalysisInput(c *gin.Context) (postAnalysisInput, int, string) {
 	reader := multipart.NewReader(c.Request.Body,parameters["boundary"])
 	var result postAnalysisInput
 	seenImage,seenBody,seenRequestID := false,false,false
+	seenLatitude, seenLongitude, seenLocationLabel := false, false, false
+	var latitude, longitude float64
+	var locationLabel string
 	for {
 		part,nextErr := reader.NextPart()
 		if errors.Is(nextErr,io.EOF) { break }
@@ -277,6 +283,38 @@ func readPostAnalysisInput(c *gin.Context) (postAnalysisInput, int, string) {
 			if readErr != nil { _=part.Close(); status,code:=postAnalysisMultipartError(readErr); return postAnalysisInput{},status,code }
 			if len(bodyBytes)>maxPostTextBytes || !utf8.Valid(bodyBytes) { _=part.Close(); return postAnalysisInput{},http.StatusBadRequest,"invalid_post_body" }
 			result.Body=strings.TrimSpace(string(bodyBytes))
+		case "latitude", "longitude", "location_label":
+			if part.FileName() != "" {
+				_ = part.Close()
+				return postAnalysisInput{}, http.StatusBadRequest, "invalid_location"
+			}
+			value, readErr := io.ReadAll(io.LimitReader(part, 257))
+			if readErr != nil || len(value) > 256 || !utf8.Valid(value) {
+				_ = part.Close()
+				return postAnalysisInput{}, http.StatusBadRequest, "invalid_location"
+			}
+			switch part.FormName() {
+			case "latitude":
+				if seenLatitude { _ = part.Close(); return postAnalysisInput{}, http.StatusBadRequest, "invalid_location" }
+				seenLatitude = true
+				var parseErr error
+				latitude, parseErr = strconv.ParseFloat(strings.TrimSpace(string(value)), 64)
+				if parseErr != nil { _ = part.Close(); return postAnalysisInput{}, http.StatusBadRequest, "invalid_location" }
+			case "longitude":
+				if seenLongitude { _ = part.Close(); return postAnalysisInput{}, http.StatusBadRequest, "invalid_location" }
+				seenLongitude = true
+				var parseErr error
+				longitude, parseErr = strconv.ParseFloat(strings.TrimSpace(string(value)), 64)
+				if parseErr != nil { _ = part.Close(); return postAnalysisInput{}, http.StatusBadRequest, "invalid_location" }
+			case "location_label":
+				if seenLocationLabel { _ = part.Close(); return postAnalysisInput{}, http.StatusBadRequest, "invalid_location" }
+				seenLocationLabel = true
+				locationLabel = strings.TrimSpace(string(value))
+				if len([]rune(locationLabel)) > 160 {
+					_ = part.Close()
+					return postAnalysisInput{}, http.StatusBadRequest, "invalid_location"
+				}
+			}
 		case "client_request_id":
 			if seenRequestID || part.FileName() != "" { _=part.Close(); return postAnalysisInput{},http.StatusBadRequest,"invalid_client_request_id" }
 			seenRequestID=true
@@ -292,6 +330,16 @@ func readPostAnalysisInput(c *gin.Context) (postAnalysisInput, int, string) {
 	}
 	if !seenImage || len(result.ImageBytes)==0 { return postAnalysisInput{},http.StatusBadRequest,"image_required" }
 	if utf8.RuneCountInString(result.Body)>4000 { return postAnalysisInput{},http.StatusBadRequest,"post_body_too_long" }
+	if seenLatitude != seenLongitude || (seenLocationLabel && !seenLatitude) {
+		return postAnalysisInput{}, http.StatusBadRequest, "invalid_location"
+	}
+	if seenLatitude {
+		location := &domainpost.PostLocation{Latitude: latitude, Longitude: longitude, Label: locationLabel}
+		if err := location.Validate(); err != nil {
+			return postAnalysisInput{}, http.StatusBadRequest, "invalid_location"
+		}
+		result.Location = location
+	}
 	return result,http.StatusOK,""
 }
 

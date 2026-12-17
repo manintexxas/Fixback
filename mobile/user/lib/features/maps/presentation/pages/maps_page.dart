@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 import 'package:geolocator/geolocator.dart';
@@ -7,14 +10,20 @@ import 'package:maplibre_geolocator/maplibre_geolocator.dart';
 import 'package:user/app/shell/widgets/app_icon_action_button.dart';
 import 'package:user/core/location/location_access_dialog.dart';
 import 'package:user/core/location/location_permission_service.dart';
-import 'package:user/features/maps/presentation/data/map_issue_cluster_previews.dart';
-import 'package:user/features/maps/presentation/models/map_issue_cluster.dart';
-import 'package:user/features/maps/presentation/pages/maps_related_posts_page.dart';
+import 'package:user/core/network/api_exception.dart';
+import 'package:user/features/posts/data/posts_api.dart';
 
-/// Maps shows one marker per issue cycle. All issue data is local preview data
-/// until the map/report backend is connected.
+/// Maps displays only published Posts that have an explicitly attached point.
+/// It never falls back to local preview fixtures.
 class MapsPage extends StatefulWidget {
-  const MapsPage({super.key});
+  const MapsPage({
+    required this.postsApi,
+    this.isActive = true,
+    super.key,
+  });
+
+  final PostsApi? postsApi;
+  final bool isActive;
 
   @override
   State<MapsPage> createState() => _MapsPageState();
@@ -31,24 +40,201 @@ class _MapsPageState extends State<MapsPage> {
   );
 
   final _locationPermissionService = LocationPermissionService();
+  final Map<String, Future<Uint8List>> _mediaLoads = {};
 
-  late final List<MapIssueCluster> _clusters;
+  MapController? _mapController;
+  Timer? _viewportDebounce;
   Stream<UserLocation>? _locations;
   UserLocationTracking _tracking = UserLocationTracking.none;
-  MapIssueCluster? _selectedCluster;
+  MapPostFilter _activeFilter = MapPostFilter.all;
+  List<MapReportPost> _posts = const [];
+  MapReportPost? _selectedPost;
+  bool _isLoading = false;
   bool _isRequestingLiveGps = false;
-  MapIssueFilter _activeFilter = MapIssueFilter.all;
+  bool _hasLoadedViewport = false;
+  String? _loadError;
+  int _requestGeneration = 0;
 
   bool get _isLiveGpsActive => _locations != null;
 
-  List<MapIssueCluster> get _visibleClusters => _clusters
-      .where((cluster) => _activeFilter.includes(cluster))
-      .toList(growable: false);
+  String? get _apiStatus => switch (_activeFilter) {
+        MapPostFilter.all => null,
+        MapPostFilter.cycle => 'CYCLE',
+        MapPostFilter.confirmed => 'CONFIRMED',
+        MapPostFilter.fixed => 'FIXED',
+        MapPostFilter.archived => 'ARCHIVED',
+      };
 
   @override
-  void initState() {
-    super.initState();
-    _clusters = List<MapIssueCluster>.of(mapIssueClusterPreviews);
+  void didUpdateWidget(covariant MapsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.postsApi != widget.postsApi) {
+      _hasLoadedViewport = false;
+      _posts = const [];
+      _selectedPost = null;
+      _mediaLoads.clear();
+    }
+    if (widget.isActive &&
+        (!oldWidget.isActive ||
+            oldWidget.postsApi != widget.postsApi) &&
+        _mapController != null) {
+      unawaited(_loadVisiblePosts());
+    }
+  }
+
+  @override
+  void dispose() {
+    _viewportDebounce?.cancel();
+    _requestGeneration++;
+    super.dispose();
+  }
+
+  void _handleMapCreated(MapController controller) {
+    _mapController = controller;
+    if (widget.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_loadVisiblePosts());
+      });
+    }
+  }
+
+  void _handleCameraMoveEnd(MapEventCameraMoveEnd event) {
+    if (!widget.isActive) return;
+    _scheduleViewportLoad();
+  }
+
+  void _scheduleViewportLoad() {
+    _viewportDebounce?.cancel();
+    _viewportDebounce = Timer(
+      const Duration(milliseconds: 320),
+      () {
+        if (mounted && widget.isActive) {
+          unawaited(_loadVisiblePosts());
+        }
+      },
+    );
+  }
+
+  Future<void> _loadVisiblePosts() async {
+    final api = widget.postsApi;
+    final controller = _mapController;
+    if (!widget.isActive || api == null || controller == null) return;
+
+    final generation = ++_requestGeneration;
+    GeoBox bounds;
+    try {
+      bounds = controller.getVisibleBounds();
+    } catch (_) {
+      return;
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+
+    try {
+      final posts = await api.loadMapPosts(
+        west: bounds.west,
+        south: bounds.south,
+        east: bounds.east,
+        north: bounds.north,
+        status: _apiStatus,
+        limit: 150,
+      );
+      if (!mounted || generation != _requestGeneration) return;
+
+      final byId = <String, MapReportPost>{};
+      for (final post in posts) {
+        byId[post.id] = post;
+      }
+      setState(() {
+        _posts = byId.values.toList(growable: false);
+        _selectedPost = _selectedPost == null
+            ? null
+            : byId[_selectedPost!.id];
+        _isLoading = false;
+        _loadError = null;
+        _hasLoadedViewport = true;
+      });
+    } catch (error) {
+      if (!mounted || generation != _requestGeneration) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = _mapErrorMessage(error);
+        _hasLoadedViewport = true;
+      });
+    }
+  }
+
+  String _mapErrorMessage(Object error) {
+    if (error is ApiException) {
+      return switch (error.code) {
+        'unauthorized' =>
+          'Your session has expired. Sign in again to load map reports.',
+        'network_unavailable' =>
+          'FIXBACK could not reach the map service. Check your connection.',
+        'request_timeout' =>
+          'The map request took too long. Try again.',
+        _ => 'Published map reports are temporarily unavailable.',
+      };
+    }
+    return 'Published map reports are temporarily unavailable.';
+  }
+
+  void _selectPost(MapReportPost post) {
+    setState(() => _selectedPost = post);
+  }
+
+  Future<void> _openSearch() async {
+    final post = await showModalBottomSheet<MapReportPost>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _MapPostSearchSheet(posts: _posts),
+    );
+    if (!mounted || post == null) return;
+    await _focusPost(post);
+  }
+
+  Future<void> _openFilters() async {
+    final filter = await showModalBottomSheet<MapPostFilter>(
+      context: context,
+      useSafeArea: true,
+      builder: (_) => _MapPostFilterSheet(
+        activeFilter: _activeFilter,
+        postCount: _posts.length,
+      ),
+    );
+    if (!mounted || filter == null || filter == _activeFilter) return;
+    setState(() {
+      _activeFilter = filter;
+      _selectedPost = null;
+      _posts = const [];
+      _hasLoadedViewport = false;
+    });
+    await _loadVisiblePosts();
+  }
+
+  Future<void> _focusPost(MapReportPost post) async {
+    final controller = _mapController;
+    if (controller == null) return;
+    setState(() => _selectedPost = post);
+
+    try {
+      await controller.animateCamera(
+        CameraUpdate.position(
+          center: Geographic(
+            lon: post.location.longitude,
+            lat: post.location.latitude,
+          ),
+          zoom: 16,
+        ),
+      );
+    } catch (_) {
+      // Keep the post card accessible if the map renderer is still loading.
+    }
   }
 
   Future<void> _toggleLiveGps() async {
@@ -72,15 +258,15 @@ class _MapsPageState extends State<MapsPage> {
       }
 
       await Geolocator.getCurrentPosition(
-        locationSettings: LocationSettings(
+        locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
-          timeLimit: const Duration(seconds: 12),
+          timeLimit: Duration(seconds: 12),
         ),
       );
       if (!mounted) return;
 
       final stream = geolocatorUserLocations(
-        locationSettings: LocationSettings(
+        locationSettings: const LocationSettings(
           accuracy: LocationAccuracy.high,
           distanceFilter: 10,
         ),
@@ -128,59 +314,16 @@ class _MapsPageState extends State<MapsPage> {
     setState(() => _tracking = UserLocationTracking.position);
   }
 
-  void _showSearchUnavailable() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Place search is not connected yet.')),
-    );
-  }
-
-  void _advanceMapFilter() {
-    setState(() {
-      _activeFilter = _activeFilter.next;
-      _selectedCluster = null;
-    });
-  }
-
-  void _showProofUploadUnavailable() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Proof upload is not connected yet. Only validated evidence can add 10 points.',
-        ),
-      ),
-    );
-  }
-
-  void _selectCluster(MapIssueCluster cluster) {
-    setState(() => _selectedCluster = cluster);
-  }
-
-  void _recordResolutionConfirmation(MapIssueCluster cluster) {
-    final index = _clusters.indexWhere((item) => item.id == cluster.id);
-    if (index < 0) return;
-
-    final updated = _clusters[index].recordCurrentUserConfirmation();
-    if (identical(updated, _clusters[index])) return;
-
-    setState(() {
-      _clusters[index] = updated;
-      _selectedCluster = updated;
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Preview: confirmation added · ${updated.resolutionScore}/20',
-        ),
-      ),
-    );
-  }
-
-  void _openRelatedPosts(MapIssueCluster cluster) {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => MapRelatedPostsPage(posts: cluster.relatedPosts),
-      ),
+  Future<Uint8List> _loadPostMedia(MapReportPost post) {
+    final api = widget.postsApi;
+    if (api == null) {
+      return Future<Uint8List>.error(
+        const ApiException(code: 'posts_api_unavailable'),
+      );
+    }
+    return _mediaLoads.putIfAbsent(
+      post.id,
+      () => api.loadMedia(post.mediaUrl),
     );
   }
 
@@ -192,7 +335,7 @@ class _MapsPageState extends State<MapsPage> {
         theme.brightness == Brightness.dark ? _darkStyleUrl : _lightStyleUrl;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     final attributionBottom =
-        (_selectedCluster == null ? 104.0 : 270.0) + bottomInset;
+        (_selectedPost == null ? 88.0 : 285.0) + bottomInset;
 
     return ColoredBox(
       color: fixback.canvas,
@@ -207,6 +350,8 @@ class _MapsPageState extends State<MapsPage> {
                 zoom: 11,
               ),
             ),
+            onMapCreated: _handleMapCreated,
+            onCameraMoveEnd: _handleCameraMoveEnd,
             children: [
               if (_locations != null)
                 UserLocationLayer(
@@ -220,18 +365,18 @@ class _MapsPageState extends State<MapsPage> {
               WidgetLayer(
                 allowInteraction: true,
                 markers: [
-                  for (final cluster in _visibleClusters)
+                  for (final post in _posts)
                     Marker(
                       point: Geographic(
-                        lon: cluster.longitude,
-                        lat: cluster.latitude,
+                        lon: post.location.longitude,
+                        lat: post.location.latitude,
                       ),
-                      size: const Size.square(56),
+                      size: const Size.square(52),
                       alignment: Alignment.center,
-                      child: _IssueClusterMarker(
-                        cluster: cluster,
-                        isSelected: _selectedCluster?.id == cluster.id,
-                        onTap: () => _selectCluster(cluster),
+                      child: _MapPostMarker(
+                        post: post,
+                        isSelected: _selectedPost?.id == post.id,
+                        onTap: () => _selectPost(post),
                       ),
                     ),
                 ],
@@ -262,7 +407,7 @@ class _MapsPageState extends State<MapsPage> {
                     ),
                     child: InkWell(
                       key: const ValueKey('maps-place-search'),
-                      onTap: _showSearchUnavailable,
+                      onTap: _openSearch,
                       borderRadius: BorderRadius.circular(
                         FixbackSizes.radiusLarge,
                       ),
@@ -281,7 +426,7 @@ class _MapsPageState extends State<MapsPage> {
                               ),
                               const SizedBox(width: FixbackSizes.space2),
                               Text(
-                                'Search',
+                                'Search reports',
                                 style: theme.textTheme.bodyMedium?.copyWith(
                                   color: fixback.textSecondary,
                                 ),
@@ -294,9 +439,9 @@ class _MapsPageState extends State<MapsPage> {
                   ),
                 ),
                 const SizedBox(width: FixbackSizes.space2),
-                _MapLayersButton(
-                  selectedFilter: _activeFilter,
-                  onPressed: _advanceMapFilter,
+                _MapFilterButton(
+                  filter: _activeFilter,
+                  onPressed: _openFilters,
                 ),
                 const SizedBox(width: FixbackSizes.space2),
                 Column(
@@ -309,18 +454,6 @@ class _MapsPageState extends State<MapsPage> {
                     ),
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 180),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeInCubic,
-                      transitionBuilder: (child, animation) {
-                        return SizeTransition(
-                          sizeFactor: animation,
-                          alignment: Alignment.topCenter,
-                          child: FadeTransition(
-                            opacity: animation,
-                            child: child,
-                          ),
-                        );
-                      },
                       child: _isLiveGpsActive
                           ? Padding(
                               key: const ValueKey('maps-focus-control-visible'),
@@ -344,7 +477,52 @@ class _MapsPageState extends State<MapsPage> {
               ],
             ),
           ),
-          if (_selectedCluster case final selectedCluster?)
+          Positioned(
+            top: 66,
+            left: FixbackSizes.pagePadding,
+            child: _MapResultCounter(
+              isLoading: _isLoading,
+              count: _posts.length,
+              filter: _activeFilter,
+            ),
+          ),
+          if (widget.postsApi == null)
+            const Positioned(
+              left: FixbackSizes.pagePadding,
+              right: FixbackSizes.pagePadding,
+              bottom: FixbackSizes.space8,
+              child: _MapMessageCard(
+                icon: Icons.cloud_off_outlined,
+                title: 'Maps is not connected',
+                message: 'The Posts service is not configured for this session.',
+              ),
+            )
+          else if (_loadError != null)
+            Positioned(
+              left: FixbackSizes.pagePadding,
+              right: FixbackSizes.pagePadding,
+              bottom: FixbackSizes.space8 + bottomInset,
+              child: _MapMessageCard(
+                icon: Icons.cloud_off_outlined,
+                title: 'Reports unavailable',
+                message: _loadError!,
+                actionLabel: 'TRY AGAIN',
+                onAction: _loadVisiblePosts,
+              ),
+            )
+          else if (!_isLoading && _hasLoadedViewport && _posts.isEmpty)
+            Positioned(
+              left: FixbackSizes.pagePadding,
+              right: FixbackSizes.pagePadding,
+              bottom: FixbackSizes.space8 + bottomInset,
+              child: const _MapMessageCard(
+                icon: Icons.location_searching_rounded,
+                title: 'No reports in this area',
+                message:
+                    'Published Posts with an attached location will appear here.',
+              ),
+            ),
+          if (_selectedPost case final selectedPost?)
             Positioned(
               left: FixbackSizes.pagePadding,
               right: FixbackSizes.pagePadding,
@@ -352,15 +530,11 @@ class _MapsPageState extends State<MapsPage> {
                   FixbackSizes.space5 +
                   FixbackSizes.space4 +
                   bottomInset,
-              child: _IssueClusterSheet(
-                key: ValueKey<String>(
-                  'maps-issue-cluster-sheet-${selectedCluster.id}',
-                ),
-                cluster: selectedCluster,
-                onClose: () => setState(() => _selectedCluster = null),
-                onConfirm: () => _recordResolutionConfirmation(selectedCluster),
-                onUploadProof: _showProofUploadUnavailable,
-                onOpenRelatedPosts: () => _openRelatedPosts(selectedCluster),
+              child: _MapPostDetailCard(
+                key: ValueKey<String>('maps-post-detail-${selectedPost.id}'),
+                post: selectedPost,
+                media: _loadPostMedia(selectedPost),
+                onClose: () => setState(() => _selectedPost = null),
               ),
             ),
         ],
@@ -369,55 +543,110 @@ class _MapsPageState extends State<MapsPage> {
   }
 }
 
-class _MapLayersButton extends StatelessWidget {
-  const _MapLayersButton({
-    required this.selectedFilter,
+enum MapPostFilter { all, cycle, confirmed, fixed, archived }
+
+extension MapPostFilterLabel on MapPostFilter {
+  String get label => switch (this) {
+        MapPostFilter.all => 'All',
+        MapPostFilter.cycle => 'Cycle',
+        MapPostFilter.confirmed => 'Confirmed',
+        MapPostFilter.fixed => 'Fixed',
+        MapPostFilter.archived => 'Archive',
+      };
+
+  String? get apiStatus => switch (this) {
+        MapPostFilter.all => null,
+        MapPostFilter.cycle => 'CYCLE',
+        MapPostFilter.confirmed => 'CONFIRMED',
+        MapPostFilter.fixed => 'FIXED',
+        MapPostFilter.archived => 'ARCHIVED',
+      };
+}
+
+class _MapPostMarker extends StatelessWidget {
+  const _MapPostMarker({
+    required this.post,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final MapReportPost post;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fixback = FixbackColors.of(context);
+    final accent = _statusColor(post.reportStatus, theme.colorScheme, fixback);
+
+    return Tooltip(
+      message: post.titleDisplay,
+      child: Material(
+        color: accent,
+        elevation: isSelected ? 8 : 4,
+        shape: CircleBorder(
+          side: BorderSide(
+            color: theme.colorScheme.surface,
+            width: isSelected ? 3 : 2,
+          ),
+        ),
+        child: InkWell(
+          key: ValueKey<String>('maps-post-marker-${post.id}'),
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: 42,
+            height: 42,
+            child: Icon(
+              _statusIcon(post.reportStatus),
+              color: Colors.white,
+              size: 21,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MapFilterButton extends StatelessWidget {
+  const _MapFilterButton({
+    required this.filter,
     required this.onPressed,
   });
 
-  final MapIssueFilter selectedFilter;
+  final MapPostFilter filter;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
-    final color = switch (selectedFilter) {
-      MapIssueFilter.all => theme.colorScheme.onSurfaceVariant,
-      MapIssueFilter.cycle => theme.colorScheme.primary,
-      MapIssueFilter.confirmed => fixback.warning,
-      MapIssueFilter.fix => fixback.success,
-      MapIssueFilter.archive => fixback.textSecondary,
-    };
-    final label = switch (selectedFilter) {
-      MapIssueFilter.all => 'All',
-      MapIssueFilter.cycle => 'Cycle',
-      MapIssueFilter.confirmed => 'Confirmed',
-      MapIssueFilter.fix => 'Fix',
-      MapIssueFilter.archive => 'Archive',
-    };
+    final selected = filter != MapPostFilter.all;
+    final color = selected
+        ? theme.colorScheme.primary
+        : theme.colorScheme.onSurfaceVariant;
     final radius = BorderRadius.circular(FixbackSizes.radiusLarge);
 
     return Tooltip(
-      message: '$label · tap to change filter',
+      message: 'Filter report status',
       child: Material(
-        color: selectedFilter == MapIssueFilter.all
-            ? theme.colorScheme.surface
-            : selectedFilter == MapIssueFilter.archive
-                ? fixback.surfaceContainer
-                : color.withValues(alpha: 0.12),
+        color: selected
+            ? theme.colorScheme.primaryContainer
+            : theme.colorScheme.surface,
         elevation: 2,
         shadowColor: fixback.shadow.withValues(alpha: 0.18),
         borderRadius: radius,
         child: InkWell(
+          key: const ValueKey('maps-layer-cycle-filter'),
           onTap: onPressed,
           borderRadius: radius,
           child: SizedBox(
-            key: const ValueKey('maps-layer-cycle-filter'),
             width: FixbackSizes.minimumTouchTarget,
             height: FixbackSizes.minimumTouchTarget,
             child: Icon(
-              Icons.layers_outlined,
+              Icons.tune_rounded,
               size: FixbackSizes.iconLarge,
               color: color,
             ),
@@ -551,110 +780,53 @@ class _FocusGpsButton extends StatelessWidget {
   }
 }
 
-class _IssueClusterMarker extends StatelessWidget {
-  const _IssueClusterMarker({
-    required this.cluster,
-    required this.isSelected,
-    required this.onTap,
+class _MapResultCounter extends StatelessWidget {
+  const _MapResultCounter({
+    required this.isLoading,
+    required this.count,
+    required this.filter,
   });
 
-  final MapIssueCluster cluster;
-  final bool isSelected;
-  final VoidCallback onTap;
+  final bool isLoading;
+  final int count;
+  final MapPostFilter filter;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
-    final lifecycle = cluster.effectiveLifecycle;
-
-    final freshnessSaturation = switch (cluster.freshness) {
-      MapIssueFreshness.bright => 1.0,
-      MapIssueFreshness.normal => 0.62,
-      MapIssueFreshness.dim => 0.24,
-    };
-    final isFixed = lifecycle == MapIssueLifecycle.fixed ||
-        (lifecycle == MapIssueLifecycle.archived &&
-            cluster.effectiveArchiveReason == MapIssueArchiveReason.fixed);
-    final isConfirmed = lifecycle == MapIssueLifecycle.confirmed;
-    final categoryColor = cluster.categoryColorRole.resolve(
-      theme.colorScheme,
-      fixback,
-    );
-    final statusBorder = isFixed
-        ? fixback.success
-        : isConfirmed
-            ? fixback.warning
-            : fixback.borderSubtle;
-    final iconColor = HSLColor.fromColor(categoryColor)
-        .withSaturation(
-          HSLColor.fromColor(categoryColor).saturation *
-              freshnessSaturation,
-        )
-        .toColor();
-    final borderRadius = BorderRadius.circular(FixbackSizes.radiusLarge);
-
-    return Tooltip(
-      message: cluster.title,
-      child: SizedBox(
-        width: 50,
-        height: 50,
-        child: Stack(
-          clipBehavior: Clip.none,
+    return Material(
+      color: theme.colorScheme.surface.withValues(alpha: 0.94),
+      elevation: 2,
+      borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: FixbackSizes.space2,
+          vertical: FixbackSizes.space1,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Positioned(
-              left: 3,
-              top: 3,
-              child: Material(
-                color: theme.colorScheme.surface,
-                elevation: isSelected ? 7 : 3,
-                shadowColor: fixback.shadow.withValues(alpha: 0.22),
-                shape: RoundedRectangleBorder(
-                  borderRadius: borderRadius,
-                  side: BorderSide(
-                    color: statusBorder,
-                    width: isFixed || isConfirmed ? 2 : 1,
-                  ),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  key: ValueKey<String>('maps-issue-marker-${cluster.id}'),
-                  onTap: onTap,
-                  borderRadius: borderRadius,
-                  child: SizedBox(
-                    width: 44,
-                    height: 44,
-                    child: Icon(
-                      cluster.categoryIcon,
-                      size: 22,
-                      color: iconColor,
-                    ),
-                  ),
-                ),
+            if (isLoading)
+              const SizedBox(
+                width: 12,
+                height: 12,
+                child: CircularProgressIndicator(strokeWidth: 1.8),
+              )
+            else
+              Icon(
+                Icons.place_outlined,
+                size: FixbackSizes.iconSmall,
+                color: fixback.textSecondary,
+              ),
+            const SizedBox(width: FixbackSizes.space1),
+            Text(
+              isLoading ? 'Loading reports' : '$count reports · ${filter.label}',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: fixback.textSecondary,
+                fontWeight: FontWeight.w700,
               ),
             ),
-            if (isFixed)
-              Positioned(
-                top: 0,
-                right: 0,
-                child: Container(
-                  width: 17,
-                  height: 17,
-                  decoration: BoxDecoration(
-                    color: fixback.success,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: theme.colorScheme.surface,
-                      width: 1.5,
-                    ),
-                  ),
-                  child: Icon(
-                    Icons.check_rounded,
-                    size: 12,
-                    color: theme.colorScheme.surface,
-                  ),
-                ),
-              ),
           ],
         ),
       ),
@@ -662,51 +834,113 @@ class _IssueClusterMarker extends StatelessWidget {
   }
 }
 
-class _IssueClusterSheet extends StatelessWidget {
-  const _IssueClusterSheet({
-    super.key,
-    required this.cluster,
-    required this.onClose,
-    required this.onConfirm,
-    required this.onUploadProof,
-    required this.onOpenRelatedPosts,
+class _MapMessageCard extends StatelessWidget {
+  const _MapMessageCard({
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.actionLabel,
+    this.onAction,
   });
 
-  final MapIssueCluster cluster;
-  final VoidCallback onClose;
-  final VoidCallback onConfirm;
-  final VoidCallback onUploadProof;
-  final VoidCallback onOpenRelatedPosts;
+  final IconData icon;
+  final String title;
+  final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
+    return Material(
+      color: theme.colorScheme.surface,
+      elevation: 4,
+      borderRadius: BorderRadius.circular(FixbackSizes.cardRadius),
+      child: Padding(
+        padding: const EdgeInsets.all(FixbackSizes.space3),
+        child: Row(
+          children: [
+            Icon(icon, color: fixback.textSecondary, size: 25),
+            const SizedBox(width: FixbackSizes.space3),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: FixbackSizes.space1),
+                  Text(
+                    message,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: fixback.textSecondary,
+                    ),
+                  ),
+                  if (actionLabel != null && onAction != null) ...[
+                    const SizedBox(height: FixbackSizes.space2),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: onAction,
+                        child: Text(actionLabel!),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MapPostDetailCard extends StatelessWidget {
+  const _MapPostDetailCard({
+    required this.post,
+    required this.media,
+    required this.onClose,
+    super.key,
+  });
+
+  final MapReportPost post;
+  final Future<Uint8List> media;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fixback = FixbackColors.of(context);
+    final color = _statusColor(post.reportStatus, theme.colorScheme, fixback);
+    final locationLabel = post.location.label.trim().isEmpty
+        ? '${post.location.latitude.toStringAsFixed(5)}, ${post.location.longitude.toStringAsFixed(5)}'
+        : post.location.label;
 
     return Material(
       color: theme.colorScheme.surface,
-      elevation: 5,
+      elevation: 6,
       shadowColor: fixback.shadow.withValues(alpha: 0.24),
       borderRadius: BorderRadius.circular(FixbackSizes.radiusXLarge),
       clipBehavior: Clip.antiAlias,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: 330),
+        constraints: const BoxConstraints(maxHeight: 310),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            FixbackSizes.space3,
-            FixbackSizes.space2,
-            FixbackSizes.space3,
-            FixbackSizes.space2,
-          ),
+          padding: const EdgeInsets.all(FixbackSizes.space3),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
                     child: Text(
-                      cluster.title,
+                      post.titleDisplay,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleMedium?.copyWith(
@@ -715,10 +949,10 @@ class _IssueClusterSheet extends StatelessWidget {
                     ),
                   ),
                   AppIconActionButton(
-                    key: const ValueKey('maps-issue-sheet-close'),
+                    key: const ValueKey('maps-post-detail-close'),
                     icon: Icons.close_rounded,
                     tooltip: 'Close',
-                    semanticLabel: 'Close issue details',
+                    semanticLabel: 'Close report details',
                     onPressed: onClose,
                   ),
                 ],
@@ -726,18 +960,9 @@ class _IssueClusterSheet extends StatelessWidget {
               const SizedBox(height: FixbackSizes.space1),
               Row(
                 children: [
-                  Icon(
-                    cluster.categoryIcon,
-                    size: FixbackSizes.iconSmall,
-                    color: cluster.categoryColorRole.resolve(
-                      theme.colorScheme,
-                      fixback,
-                    ),
-                  ),
-                  const SizedBox(width: FixbackSizes.space1),
                   Expanded(
                     child: Text(
-                      cluster.categoryLabel,
+                      '@${post.username} · ${post.civicCategory.replaceAll('_', ' ')}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.labelSmall?.copyWith(
@@ -745,49 +970,72 @@ class _IssueClusterSheet extends StatelessWidget {
                       ),
                     ),
                   ),
+                  _MapStatusChip(status: post.reportStatus),
+                ],
+              ),
+              const SizedBox(height: FixbackSizes.space2),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+                child: AspectRatio(
+                  aspectRatio: 16 / 7,
+                  child: FutureBuilder<Uint8List>(
+                    future: media,
+                    builder: (context, snapshot) {
+                      if (snapshot.hasData) {
+                        return Image.memory(
+                          snapshot.data!,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => _MapMediaPlaceholder(),
+                        );
+                      }
+                      if (snapshot.hasError) return const _MapMediaPlaceholder();
+                      return ColoredBox(
+                        color: fixback.surfaceContainer,
+                        child: const Center(
+                          child: SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+              const SizedBox(height: FixbackSizes.space2),
+              Text(
+                post.descDisplay,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: fixback.textSecondary,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: FixbackSizes.space2),
+              Row(
+                children: [
                   Icon(
-                    Icons.update_rounded,
+                    Icons.place_outlined,
                     size: FixbackSizes.iconSmall,
                     color: fixback.textSecondary,
                   ),
                   const SizedBox(width: FixbackSizes.space1),
-                  Text(
-                    '${_formatIssueAge(cluster.lastObservedAge)} ago',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: fixback.textSecondary,
+                  Expanded(
+                    child: Text(
+                      locationLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: fixback.textSecondary,
+                      ),
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: FixbackSizes.space3),
-              if (cluster.isArchived)
-                _ArchivedIssueStatus(cluster: cluster)
-              else
-                _IssueProgressIndicator(cluster: cluster),
-              const SizedBox(height: FixbackSizes.space2),
-              Row(
-                children: [
-                  if (!cluster.isArchived &&
-                      cluster.effectiveLifecycle != MapIssueLifecycle.fixed) ...[
-                    _IssueActionButton(
-                      icon: Icons.check_rounded,
-                      tooltip: 'Confirm · +1',
-                      enabled: cluster.canCurrentUserConfirm,
-                      onPressed: onConfirm,
-                    ),
-                    const SizedBox(width: FixbackSizes.space2),
-                    _IssueActionButton(
-                      icon: Icons.add_a_photo_outlined,
-                      tooltip: 'Repair proof · +10 when validated',
-                      enabled: cluster.canCurrentUserUploadProof,
-                      onPressed: onUploadProof,
-                    ),
-                    const SizedBox(width: FixbackSizes.space2),
-                  ],
-                  Expanded(
-                    child: _RelatedPostsCountButton(
-                      count: cluster.relatedPosts.length,
-                      onPressed: onOpenRelatedPosts,
+                  Text(
+                    _formatPublishedAge(post.publishedAt),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: fixback.textSecondary,
                     ),
                   ),
                 ],
@@ -800,235 +1048,313 @@ class _IssueClusterSheet extends StatelessWidget {
   }
 }
 
-class _IssueActionButton extends StatelessWidget {
-  const _IssueActionButton({
-    required this.icon,
-    required this.tooltip,
-    required this.onPressed,
-    this.enabled = true,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onPressed;
-  final bool enabled;
+class _MapMediaPlaceholder extends StatelessWidget {
+  const _MapMediaPlaceholder();
 
   @override
   Widget build(BuildContext context) {
-    return IconButton.filledTonal(
-      tooltip: tooltip,
-      onPressed: enabled ? onPressed : null,
-      icon: Icon(icon),
-      style: IconButton.styleFrom(
-        fixedSize: const Size.square(44),
-        padding: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
+    final fixback = FixbackColors.of(context);
+    return ColoredBox(
+      color: fixback.surfaceContainer,
+      child: Center(
+        child: Icon(
+          Icons.image_outlined,
+          color: fixback.textSecondary,
+          size: 28,
         ),
       ),
     );
   }
 }
 
-class _RelatedPostsCountButton extends StatelessWidget {
-  const _RelatedPostsCountButton({
-    required this.count,
-    required this.onPressed,
-  });
+class _MapStatusChip extends StatelessWidget {
+  const _MapStatusChip({required this.status});
 
-  final int count;
-  final VoidCallback onPressed;
+  final String status;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final fixback = FixbackColors.of(context);
-    final radius = BorderRadius.circular(FixbackSizes.radiusMedium);
+    final color = _statusColor(status, theme.colorScheme, fixback);
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: FixbackSizes.space2,
+        vertical: 4,
+      ),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(FixbackSizes.radiusSmall),
+      ),
+      child: Text(
+        _statusLabel(status),
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: color,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
 
-    return Tooltip(
-      message: 'See related posts',
-      child: Material(
-        color: fixback.surfaceContainer,
-        borderRadius: radius,
-        child: InkWell(
-          onTap: onPressed,
-          borderRadius: radius,
-          child: Container(
-            height: 44,
-            padding: const EdgeInsets.symmetric(
-              horizontal: FixbackSizes.space3,
-            ),
-            decoration: BoxDecoration(
-              borderRadius: radius,
-              border: Border.all(color: fixback.borderSubtle),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.article_outlined,
-                  size: FixbackSizes.iconMedium,
-                  color: theme.colorScheme.onSurfaceVariant,
+class _MapPostSearchSheet extends StatefulWidget {
+  const _MapPostSearchSheet({required this.posts});
+
+  final List<MapReportPost> posts;
+
+  @override
+  State<_MapPostSearchSheet> createState() => _MapPostSearchSheetState();
+}
+
+class _MapPostSearchSheetState extends State<_MapPostSearchSheet> {
+  final _queryController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _queryController.dispose();
+    super.dispose();
+  }
+
+  List<MapReportPost> get _results {
+    final query = _query.trim().toLowerCase();
+    if (query.isEmpty) return widget.posts;
+    return widget.posts.where((post) {
+      final label = post.location.label;
+      return <String>[
+        post.titleDisplay,
+        post.descDisplay,
+        post.username,
+        post.civicCategory,
+        post.reportStatus,
+        label,
+      ].any((value) => value.toLowerCase().contains(query));
+    }).toList(growable: false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fixback = FixbackColors.of(context);
+    final availableHeight =
+        MediaQuery.sizeOf(context).height -
+        MediaQuery.viewInsetsOf(context).bottom;
+
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          FixbackSizes.pagePadding,
+          FixbackSizes.space3,
+          FixbackSizes.pagePadding,
+          MediaQuery.viewInsetsOf(context).bottom + FixbackSizes.space3,
+        ),
+        child: SizedBox(
+          height: availableHeight * 0.62,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Search map reports',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
                 ),
-                const SizedBox(width: FixbackSizes.space2),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: FixbackSizes.space2,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surface,
-                    borderRadius: BorderRadius.circular(
-                      FixbackSizes.radiusSmall,
-                    ),
-                  ),
-                  child: Text(
-                    count.toString(),
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: FixbackSizes.space2),
-                Expanded(
-                  child: Text(
-                    'See related posts',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Icon(
-                  Icons.arrow_forward_rounded,
-                  size: FixbackSizes.iconSmall,
+              ),
+              const SizedBox(height: FixbackSizes.space1),
+              Text(
+                'Search published Posts in the loaded map area.',
+                style: theme.textTheme.bodySmall?.copyWith(
                   color: fixback.textSecondary,
                 ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ArchivedIssueStatus extends StatelessWidget {
-  const _ArchivedIssueStatus({required this.cluster});
-
-  final MapIssueCluster cluster;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fixback = FixbackColors.of(context);
-    final isFixed =
-        cluster.effectiveArchiveReason == MapIssueArchiveReason.fixed;
-    final color = isFixed ? fixback.success : fixback.textSecondary;
-    final label = isFixed ? 'Fixed' : 'Expired';
-    final icon = isFixed
-        ? Icons.check_circle_rounded
-        : Icons.event_busy_outlined;
-
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: FixbackSizes.space3,
-          vertical: FixbackSizes.space2,
-        ),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.10),
-          borderRadius: BorderRadius.circular(FixbackSizes.radiusMedium),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: FixbackSizes.iconSmall, color: color),
-            const SizedBox(width: FixbackSizes.space2),
-            Text(
-              label,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: color,
-                fontWeight: FontWeight.w800,
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _IssueProgressIndicator extends StatelessWidget {
-  const _IssueProgressIndicator({required this.cluster});
-
-  final MapIssueCluster cluster;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final fixback = FixbackColors.of(context);
-    final stage = cluster.confirmationStage;
-    final color = switch (stage) {
-      MapIssueConfirmationStage.initialConfirmation =>
-        theme.colorScheme.primary,
-      MapIssueConfirmationStage.independentVerification =>
-        fixback.warning,
-      MapIssueConfirmationStage.completed => fixback.success,
-    };
-    final label = switch (stage) {
-      MapIssueConfirmationStage.initialConfirmation =>
-        'Initial confirmation',
-      MapIssueConfirmationStage.independentVerification =>
-        'Independent verification',
-      MapIssueConfirmationStage.completed => 'Fix confirmed',
-    };
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                label,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w700,
+              const SizedBox(height: FixbackSizes.space3),
+              TextField(
+                key: const ValueKey('maps-search-field'),
+                controller: _queryController,
+                autofocus: true,
+                onChanged: (value) => setState(() => _query = value),
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  hintText: 'Title, category, author, or place',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: _query.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear search',
+                          onPressed: () {
+                            _queryController.clear();
+                            setState(() => _query = '');
+                          },
+                          icon: const Icon(Icons.close_rounded),
+                        ),
                 ),
               ),
-            ),
-            Text(
-              '${cluster.resolutionScore}/20',
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w800,
+              const SizedBox(height: FixbackSizes.space2),
+              Expanded(
+                child: _results.isEmpty
+                    ? Center(
+                        child: Text(
+                          'No published map reports match this search.',
+                          key: const ValueKey('maps-search-empty'),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: fixback.textSecondary,
+                          ),
+                        ),
+                      )
+                    : ListView.separated(
+                        key: const ValueKey('maps-search-results'),
+                        itemCount: _results.length,
+                        separatorBuilder: (_, _) =>
+                            Divider(height: 1, color: fixback.borderSubtle),
+                        itemBuilder: (context, index) {
+                          final post = _results[index];
+                          return ListTile(
+                            key: ValueKey<String>(
+                              'maps-search-result-${post.id}',
+                            ),
+                            contentPadding: EdgeInsets.zero,
+                            leading: Icon(
+                              Icons.place_outlined,
+                              color: _statusColor(
+                                post.reportStatus,
+                                theme.colorScheme,
+                                fixback,
+                              ),
+                            ),
+                            title: Text(
+                              post.titleDisplay,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Text(
+                              '${post.civicCategory.replaceAll('_', ' ')} · @${post.username}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            trailing: const Icon(
+                              Icons.arrow_forward_ios_rounded,
+                              size: 15,
+                            ),
+                            onTap: () => Navigator.of(context).pop(post),
+                          );
+                        },
+                      ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: FixbackSizes.space1),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(4),
-          child: LinearProgressIndicator(
-            value: cluster.resolutionScore /
-                MapIssueCluster.maximumResolutionScore,
-            minHeight: 5,
-            backgroundColor: fixback.borderSubtle,
-            valueColor: AlwaysStoppedAnimation<Color>(color),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }
 
-String _formatIssueAge(Duration age) {
-  if (age.inMinutes < 60) {
-    return '${age.inMinutes}m';
+class _MapPostFilterSheet extends StatelessWidget {
+  const _MapPostFilterSheet({
+    required this.activeFilter,
+    required this.postCount,
+  });
+
+  final MapPostFilter activeFilter;
+  final int postCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final fixback = FixbackColors.of(context);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          FixbackSizes.pagePadding,
+          FixbackSizes.space3,
+          FixbackSizes.pagePadding,
+          FixbackSizes.space4,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Filter map reports',
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: FixbackSizes.space1),
+            Text(
+              '$postCount reports are currently loaded in this map area.',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: fixback.textSecondary,
+              ),
+            ),
+            const SizedBox(height: FixbackSizes.space2),
+            for (final filter in MapPostFilter.values)
+              ListTile(
+                key: ValueKey<String>('maps-filter-${filter.name}'),
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  _statusIcon(filter.apiStatus),
+                  color: filter == activeFilter
+                      ? theme.colorScheme.primary
+                      : fixback.textSecondary,
+                ),
+                title: Text(filter.label),
+                subtitle: Text(_filterDescription(filter)),
+                trailing: Icon(
+                  filter == activeFilter
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                  color: filter == activeFilter
+                      ? theme.colorScheme.primary
+                      : fixback.textSecondary,
+                ),
+                onTap: () => Navigator.of(context).pop(filter),
+              ),
+          ],
+        ),
+      ),
+    );
   }
-  if (age.inHours < 24) {
-    return '${age.inHours}h';
-  }
-  return '${age.inDays}d';
+}
+
+String _filterDescription(MapPostFilter filter) => switch (filter) {
+      MapPostFilter.all => 'All published Posts that have a map location.',
+      MapPostFilter.cycle => 'Reports currently in the cycle state.',
+      MapPostFilter.confirmed => 'Reports marked as confirmed.',
+      MapPostFilter.fixed => 'Reports marked as fixed.',
+      MapPostFilter.archived => 'Reports kept in archive status.',
+    };
+
+IconData _statusIcon(String? status) => switch (status) {
+      'CONFIRMED' => Icons.fact_check_outlined,
+      'FIXED' => Icons.check_circle_outline_rounded,
+      'ARCHIVED' => Icons.inventory_2_outlined,
+      _ => Icons.report_problem_outlined,
+    };
+
+Color _statusColor(
+  String status,
+  ColorScheme scheme,
+  FixbackColors fixback,
+) {
+  return switch (status) {
+    'CONFIRMED' => fixback.warning,
+    'FIXED' => fixback.success,
+    'ARCHIVED' => fixback.textSecondary,
+    _ => scheme.primary,
+  };
+}
+
+String _statusLabel(String status) => switch (status) {
+      'CONFIRMED' => 'Confirmed',
+      'FIXED' => 'Fixed',
+      'ARCHIVED' => 'Archive',
+      _ => 'Cycle',
+    };
+
+String _formatPublishedAge(DateTime publishedAt) {
+  final age = DateTime.now().difference(publishedAt);
+  if (age.isNegative || age.inMinutes < 1) return 'Just now';
+  if (age.inHours < 1) return '${age.inMinutes}m ago';
+  if (age.inDays < 1) return '${age.inHours}h ago';
+  return '${age.inDays}d ago';
 }

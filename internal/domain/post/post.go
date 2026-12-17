@@ -2,6 +2,7 @@ package post
 
 import (
 	"crypto/sha256"
+	"math"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -22,6 +23,8 @@ var (
 	ErrPostNotFound           = errors.New("post not found")
 	ErrPostNotPublishable     = errors.New("post is not ready to publish")
 	ErrInvalidAnalyzedContent = errors.New("invalid analyzed post content")
+	ErrInvalidReportLocation = errors.New("invalid report location")
+	ErrInvalidMapBounds = errors.New("invalid map bounds")
 )
 
 type DuplicateActiveReportError struct { PostID string }
@@ -47,6 +50,57 @@ const (
 	ReportStatusArchived ReportStatus = "ARCHIVED"
 )
 
+type PostLocation struct {
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+	Label     string  `json:"label,omitempty"`
+}
+
+func (location PostLocation) Validate() error {
+	if math.IsNaN(location.Latitude) || math.IsInf(location.Latitude, 0) ||
+		math.IsNaN(location.Longitude) || math.IsInf(location.Longitude, 0) ||
+		location.Latitude < -90 || location.Latitude > 90 ||
+		location.Longitude < -180 || location.Longitude > 180 ||
+		!utf8.ValidString(location.Label) ||
+		utf8.RuneCountInString(strings.TrimSpace(location.Label)) > 160 {
+		return ErrInvalidReportLocation
+	}
+	return nil
+}
+
+type MapBounds struct {
+	West  float64
+	South float64
+	East  float64
+	North float64
+}
+
+func (bounds MapBounds) Validate() error {
+	for _, value := range []float64{bounds.West, bounds.South, bounds.East, bounds.North} {
+		if math.IsNaN(value) || math.IsInf(value, 0) {
+			return ErrInvalidMapBounds
+		}
+	}
+	if bounds.West < -180 || bounds.East > 180 ||
+		bounds.South < -90 || bounds.North > 90 ||
+		bounds.West >= bounds.East || bounds.South >= bounds.North {
+		return ErrInvalidMapBounds
+	}
+	return nil
+}
+
+type MapPost struct {
+	ID            string       `json:"id"`
+	Username      string       `json:"username"`
+	TitleDisplay  string       `json:"title_display"`
+	DescDisplay   string       `json:"desc_display"`
+	CivicCategory string       `json:"civic_category"`
+	ReportStatus  ReportStatus `json:"report_status"`
+	PublishedAt   time.Time    `json:"published_at"`
+	MediaURL      string       `json:"media_url"`
+	Location      PostLocation `json:"location"`
+}
+
 type Post struct {
 	ID string `json:"id"`
 	AuthorID string `json:"-"`
@@ -60,6 +114,7 @@ type Post struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	PublishedAt *time.Time `json:"published_at,omitempty"`
+	Location    *PostLocation `json:"location,omitempty"`
 }
 
 type FeedPost struct {
@@ -93,6 +148,7 @@ type AnalyzedDraftInput struct {
 	DuplicateSignature string
 	Identity DuplicateIdentity
 	Media MediaAsset
+	Location *PostLocation
 }
 
 type DuplicateIdentity struct {

@@ -449,7 +449,10 @@ class _AppShellState extends State<AppShell> {
                   onMarkAllRead: _markAllActivityNotificationsRead,
                   onUnreadChanged: _handleActivityUnreadChanged,
                 ),
-                const MapsPage(),
+                MapsPage(
+                  postsApi: widget.postsApi,
+                  isActive: _selectedIndex == 2,
+                ),
                 const MessagePage(),
                 ProfilePage(
                   username: _currentAccount?.username ??

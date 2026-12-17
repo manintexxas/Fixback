@@ -3,6 +3,7 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:fixback_tokens/fixback_tokens.dart';
 
 import 'package:user/app/shell/widgets/app_menu_header.dart';
@@ -55,6 +56,7 @@ class _HomePageState extends State<HomePage>
   final _selectedPhotoPreviewKey = GlobalKey();
   final _imagePicker = ImagePicker();
   final _locationPermissionService = LocationPermissionService();
+  final _postLocationLabelController = TextEditingController();
 
   final PhotoSourcePopoverController _photoSourcePopover =
       PhotoSourcePopoverController();
@@ -62,6 +64,8 @@ class _HomePageState extends State<HomePage>
   Uint8List? _originalSelectedPhoto;
   Uint8List? _selectedPhoto;
   PhotoCaptureResult? _selectedCaptureEvidence;
+  PostLocation? _selectedPostLocation;
+  bool _isResolvingPostLocation = false;
   bool _isPickingPhoto = false;
   int _lastComposerRequest = 0;
   String? _selectedClientRequestID;
@@ -153,6 +157,7 @@ class _HomePageState extends State<HomePage>
       widget.postDetailExpanded!.value = false;
     }
     _accountSearchController.dispose();
+    _postLocationLabelController.dispose();
     _postTransitionController.dispose();
     _profileTransitionController.dispose();
     super.dispose();
@@ -223,6 +228,8 @@ class _HomePageState extends State<HomePage>
         _originalSelectedPhoto = originalBytes;
         _selectedPhoto = adjustedPreview;
         _selectedCaptureEvidence = captureEvidence;
+        _selectedPostLocation = null;
+        _postLocationLabelController.clear();
         _selectedClientRequestID = widget.postsApi?.newClientRequestID();
       });
     } catch (_) {
@@ -260,6 +267,105 @@ class _HomePageState extends State<HomePage>
       );
     } finally {
       if (mounted) setState(() => _isPickingPhoto = false);
+    }
+  }
+
+  Future<void> _togglePostLocation() async {
+    if (_isResolvingPostLocation || _isPickingPhoto) return;
+
+    if (_selectedPostLocation != null) {
+      setState(() {
+        _selectedPostLocation = null;
+        _postLocationLabelController.clear();
+      });
+      return;
+    }
+
+    setState(() => _isResolvingPostLocation = true);
+    try {
+      final capture = _selectedCaptureEvidence;
+      late final double latitude;
+      late final double longitude;
+
+      if (capture != null) {
+        latitude = capture.latitude;
+        longitude = capture.longitude;
+        if (!capture.accuracyMeters.isFinite ||
+            capture.accuracyMeters <= 0 ||
+            capture.accuracyMeters > 50) {
+          throw const _PostLocationException(
+            'The captured GPS accuracy is too low. Remove the photo and capture it again in a clearer area.',
+          );
+        }
+      } else {
+        final access =
+            await _locationPermissionService.requestForegroundAccess();
+        if (access != ForegroundLocationAccess.available) {
+          if (mounted) await showLocationAccessGuidance(context, access);
+          return;
+        }
+
+        final position = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 12),
+          ),
+        );
+        final age = DateTime.now().difference(position.timestamp);
+        if (!position.latitude.isFinite ||
+            !position.longitude.isFinite ||
+            !position.accuracy.isFinite ||
+            position.accuracy <= 0 ||
+            position.accuracy > 50 ||
+            age.isNegative ||
+            age > const Duration(minutes: 1)) {
+          throw const _PostLocationException(
+            'FIXBACK could not get an accurate, recent location. Try again in an open area.',
+          );
+        }
+        latitude = position.latitude;
+        longitude = position.longitude;
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _selectedPostLocation = PostLocation(
+          latitude: latitude,
+          longitude: longitude,
+        );
+      });
+    } on _PostLocationException catch (error) {
+      if (!mounted) return;
+      _showFloatingNotification(
+        AuthNotificationData(
+          title: 'Location unavailable',
+          message: error.message,
+          tone: AuthNotificationTone.warning,
+        ),
+      );
+    } on LocationServiceDisabledException {
+      if (!mounted) return;
+      await showLocationAccessGuidance(
+        context,
+        ForegroundLocationAccess.serviceDisabled,
+      );
+    } on PermissionDeniedException {
+      if (!mounted) return;
+      await showLocationAccessGuidance(
+        context,
+        ForegroundLocationAccess.permissionDenied,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      _showFloatingNotification(
+        const AuthNotificationData(
+          title: 'Location unavailable',
+          message: 'FIXBACK could not read your current location. Please try again.',
+          tone: AuthNotificationTone.warning,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isResolvingPostLocation = false);
     }
   }
 
@@ -307,9 +413,13 @@ class _HomePageState extends State<HomePage>
     try {
       final requestID = _selectedClientRequestID ?? api.newClientRequestID();
       _selectedClientRequestID = requestID;
+      final selectedLocation = _selectedPostLocation;
       result = await api.analyze(
         imageBytes: originalBytes,
         clientRequestId: requestID,
+        location: selectedLocation?.copyWith(
+          label: _postLocationLabelController.text.trim(),
+        ),
       );
     } catch (error) {
       failure = error;
@@ -424,6 +534,32 @@ class _HomePageState extends State<HomePage>
                   color: colors.textSecondary,
                   fontWeight: FontWeight.w700,
                 ),
+              ),
+              const SizedBox(height: FixbackSizes.space2),
+              Row(
+                children: [
+                  Icon(
+                    draft.location == null
+                        ? Icons.location_off_outlined
+                        : Icons.location_on_outlined,
+                    size: FixbackSizes.iconSmall,
+                    color: colors.textSecondary,
+                  ),
+                  const SizedBox(width: FixbackSizes.space1),
+                  Expanded(
+                    child: Text(
+                      draft.location == null
+                          ? 'Not attached to Maps'
+                          : 'Will appear on Maps after publishing · '
+                              '${draft.location!.label.isEmpty ? 'GPS pin' : draft.location!.label}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -693,6 +829,8 @@ class _HomePageState extends State<HomePage>
       _originalSelectedPhoto = null;
       _selectedPhoto = null;
       _selectedCaptureEvidence = null;
+      _selectedPostLocation = null;
+      _postLocationLabelController.clear();
       _selectedClientRequestID = null;
     });
   }
@@ -1200,11 +1338,18 @@ class _HomePageState extends State<HomePage>
                                   photo: _selectedPhoto!,
                                   hasCaptureEvidence:
                                       _selectedCaptureEvidence != null,
+                                  location: _selectedPostLocation,
+                                  locationLabelController:
+                                      _postLocationLabelController,
+                                  isResolvingLocation: _isResolvingPostLocation,
+                                  onToggleLocation: _togglePostLocation,
                                   onRemove: () {
                                     setState(() {
                                       _originalSelectedPhoto = null;
                                       _selectedPhoto = null;
                                       _selectedCaptureEvidence = null;
+                                      _selectedPostLocation = null;
+                                      _postLocationLabelController.clear();
                                     });
                                   },
                                   onEdit: _editSelectedPhoto,
@@ -1336,10 +1481,20 @@ class _HomeHeader extends StatelessWidget {
   }
 }
 
+class _PostLocationException implements Exception {
+  const _PostLocationException(this.message);
+
+  final String message;
+}
+
 class _SelectedPhotoPreview extends StatelessWidget {
   const _SelectedPhotoPreview({
     required this.photo,
     required this.hasCaptureEvidence,
+    required this.location,
+    required this.locationLabelController,
+    required this.isResolvingLocation,
+    required this.onToggleLocation,
     required this.onRemove,
     required this.onEdit,
     required this.onUpload,
@@ -1349,6 +1504,10 @@ class _SelectedPhotoPreview extends StatelessWidget {
 
   final Uint8List photo;
   final bool hasCaptureEvidence;
+  final PostLocation? location;
+  final TextEditingController locationLabelController;
+  final bool isResolvingLocation;
+  final VoidCallback onToggleLocation;
   final VoidCallback onRemove;
   final VoidCallback onEdit;
   final VoidCallback onUpload;
@@ -1418,6 +1577,52 @@ class _SelectedPhotoPreview extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: FixbackSizes.space2),
+          OutlinedButton.icon(
+            key: const ValueKey('home-post-location-toggle'),
+            onPressed: isBusy || isResolvingLocation ? null : onToggleLocation,
+            icon: isResolvingLocation
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Icon(
+                    location == null
+                        ? Icons.add_location_alt_outlined
+                        : Icons.location_off_outlined,
+                  ),
+            label: Text(
+              isResolvingLocation
+                  ? 'GETTING LOCATION'
+                  : location == null
+                      ? 'ADD TO MAPS'
+                      : 'REMOVE MAP LOCATION',
+            ),
+          ),
+          if (location != null) ...[
+            const SizedBox(height: FixbackSizes.space1),
+            Text(
+              'This report will be visible at the attached map pin after it is published.',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: fixback.textSecondary,
+              ),
+            ),
+            const SizedBox(height: FixbackSizes.space2),
+            TextField(
+              key: const ValueKey('home-post-location-label'),
+              controller: locationLabelController,
+              enabled: !isBusy,
+              maxLength: 160,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                labelText: 'Place or area (optional)',
+                hintText: 'Example: Jalan Sudirman',
+                counterText: '',
+                prefixIcon: Icon(Icons.place_outlined),
+              ),
+            ),
+          ],
           const SizedBox(height: FixbackSizes.space2),
           SizedBox(
             height: 44,

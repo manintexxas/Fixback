@@ -198,6 +198,7 @@ func (r *MemoryRepository) CreateAnalyzedDraft(
 	if existingID, exists := r.requestIndex[requestKey]; exists {
 		existing := r.posts[existingID]
 		if !sameBody(existing.post.Body, input.Body) ||
+			!samePostLocation(existing.post.Location, input.Location) ||
 			existing.media.SHA256 == "" ||
 			existing.media.SHA256 != input.Media.SHA256 {
 			return domainpost.Post{}, false, domainpost.ErrIdempotencyConflict
@@ -230,6 +231,7 @@ func (r *MemoryRepository) CreateAnalyzedDraft(
 		CreatedAt:     now,
 		UpdatedAt:     now,
 		MediaURL:      "",
+		Location:      cloneLocation(input.Location),
 	}
 	media := input.Media
 	media.PostID = post.ID
@@ -330,6 +332,103 @@ func (r *MemoryRepository) ListFeed(ctx context.Context, limit, offset int) ([]d
 	return feed[offset:end], nil
 }
 
+func (r *MemoryRepository) ListMapPosts(
+	ctx context.Context,
+	bounds domainpost.MapBounds,
+	status domainpost.ReportStatus,
+	limit int,
+) ([]domainpost.MapPost, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := bounds.Validate(); err != nil {
+		return nil, err
+	}
+	if limit < 1 || limit > 200 {
+		return nil, domainpost.ErrInvalidMapBounds
+	}
+	switch status {
+	case "", domainpost.ReportStatusCycle, domainpost.ReportStatusConfirmed,
+		domainpost.ReportStatusFixed, domainpost.ReportStatusArchived:
+	default:
+		return nil, domainpost.ErrInvalidMapBounds
+	}
+
+	r.mu.RLock()
+	records := make([]memoryPostRecord, 0, len(r.posts))
+	for _, record := range r.posts {
+		if record.post.Status != domainpost.StatusPublished ||
+			record.post.PublishedAt == nil ||
+			record.post.Location == nil ||
+			record.media.StorageKey == "" ||
+			(status != "" && record.post.ReportStatus != status) {
+			continue
+		}
+		location := record.post.Location
+		if location.Longitude < bounds.West ||
+			location.Longitude > bounds.East ||
+			location.Latitude < bounds.South ||
+			location.Latitude > bounds.North {
+			continue
+		}
+		records = append(records, record)
+	}
+	resolveUsername := r.usernameResolver
+	r.mu.RUnlock()
+
+	items := make([]domainpost.MapPost, 0, len(records))
+	for _, record := range records {
+		username := "mock-user"
+		if resolveUsername != nil {
+			resolved, err := resolveUsername(ctx, record.post.AuthorID)
+			if err != nil {
+				return nil, fmt.Errorf("resolve mock map author username: %w", err)
+			}
+			username = resolved
+		}
+		post := record.post
+		items = append(items, domainpost.MapPost{
+			ID:            post.ID,
+			Username:      username,
+			TitleDisplay:  post.TitleDisplay,
+			DescDisplay:   post.DescDisplay,
+			CivicCategory: post.CivicCategory,
+			ReportStatus:  post.ReportStatus,
+			PublishedAt:   *post.PublishedAt,
+			MediaURL:      "/v1/posts/" + post.ID + "/media",
+			Location:      *cloneLocation(post.Location),
+		})
+	}
+
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].PublishedAt.Equal(items[j].PublishedAt) {
+			return items[i].ID > items[j].ID
+		}
+		return items[i].PublishedAt.After(items[j].PublishedAt)
+	})
+	if len(items) > limit {
+		items = items[:limit]
+	}
+	return items, nil
+}
+
+func samePostLocation(left, right *domainpost.PostLocation) bool {
+	if left == nil || right == nil {
+		return left == nil && right == nil
+	}
+	return left.Latitude == right.Latitude &&
+		left.Longitude == right.Longitude &&
+		strings.TrimSpace(left.Label) == strings.TrimSpace(right.Label)
+}
+
+func cloneLocation(value *domainpost.PostLocation) *domainpost.PostLocation {
+	if value == nil {
+		return nil
+	}
+	cloned := *value
+	return &cloned
+}
+
 func (r *MemoryRepository) GetPublishedMedia(ctx context.Context, postID string) (domainpost.MediaAsset, error) {
 	if err := ctx.Err(); err != nil {
 		return domainpost.MediaAsset{}, err
@@ -419,6 +518,7 @@ func cloneText(value *string) *string {
 
 func clonePost(value domainpost.Post) domainpost.Post {
 	value.Body = cloneText(value.Body)
+	value.Location = cloneLocation(value.Location)
 	if value.PublishedAt != nil {
 		publishedAt := *value.PublishedAt
 		value.PublishedAt = &publishedAt
