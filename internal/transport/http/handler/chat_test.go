@@ -1,0 +1,113 @@
+package handler
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	domainchat "FB/internal/domain/chat"
+	"FB/internal/platform/security/token"
+
+	"github.com/gin-gonic/gin"
+)
+
+const chatTestUserID = "11111111-1111-4111-8111-111111111111"
+
+type chatServiceStub struct {
+	userID string
+	conversationID string
+	clientMessageID string
+	body string
+	sendCalls int
+}
+
+func (s *chatServiceStub) FindRecipients(context.Context, string, string) ([]domainchat.Recipient, error) { return nil, nil }
+func (s *chatServiceStub) CreateOrGetDirectConversation(context.Context, string, string) (domainchat.Conversation, error) { return domainchat.Conversation{}, nil }
+func (s *chatServiceStub) ListConversations(context.Context, string, *domainchat.Cursor, int) ([]domainchat.Conversation, *domainchat.Cursor, error) { return nil, nil, nil }
+func (s *chatServiceStub) ListMessages(context.Context, string, string, *domainchat.Cursor, int) ([]domainchat.Message, *domainchat.Cursor, error) { return nil, nil, nil }
+
+func (s *chatServiceStub) SendMessage(_ context.Context, userID, conversationID, clientMessageID, body string) (domainchat.Message, error) {
+	s.userID, s.conversationID, s.clientMessageID, s.body = userID, conversationID, clientMessageID, body
+	s.sendCalls++
+	return domainchat.Message{
+		ID: "33333333-3333-4333-8333-333333333333",
+		ConversationID: conversationID,
+		SenderID: userID,
+		Body: body,
+		CreatedAt: time.Date(2026, 12, 17, 8, 0, 0, 0, time.UTC),
+	}, nil
+}
+func (s *chatServiceStub) MarkConversationRead(context.Context, string, string) error { return nil }
+
+type chatVerifierStub struct{}
+func (chatVerifierStub) Verify(raw string) (token.Claims, error) {
+	if raw != "valid" { return token.Claims{}, token.ErrInvalidAccessToken }
+	return token.Claims{Subject: chatTestUserID, SessionFamilyID: "chat-test-session"}, nil
+}
+
+func newChatEngine(t *testing.T, service chatService) *gin.Engine {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	chatHandler, err := NewChatHandler(service, chatVerifierStub{}, nil)
+	if err != nil { t.Fatalf("NewChatHandler() error = %v", err) }
+	engine := gin.New()
+	chatHandler.RegisterRoutes(engine)
+	return engine
+}
+
+func TestChatRequiresAuthentication(t *testing.T) {
+	service := &chatServiceStub{}
+	engine := newChatEngine(t, service)
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/v1/chat/recipients?q=ro", nil)
+	engine.ServeHTTP(response, request)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusUnauthorized)
+	}
+}
+
+func TestSendChatMessageUsesAuthenticatedPrincipal(t *testing.T) {
+	service := &chatServiceStub{}
+	engine := newChatEngine(t, service)
+	conversationID := "22222222-2222-4222-8222-222222222222"
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/v1/chat/conversations/"+conversationID+"/messages",
+		strings.NewReader("{\"client_message_id\":\"client-msg-123\",\"body\":\"hello\"}"),
+	)
+	request.Header.Set("Authorization", "Bearer valid")
+	request.Header.Set("Content-Type", "application/json")
+	engine.ServeHTTP(response, request)
+
+	if response.Code != http.StatusCreated {
+		t.Fatalf("status = %d body=%s, want %d", response.Code, response.Body.String(), http.StatusCreated)
+	}
+	if service.userID != chatTestUserID {
+		t.Fatalf("sender = %q, want authenticated principal %q", service.userID, chatTestUserID)
+	}
+	if service.conversationID != conversationID || service.clientMessageID != "client-msg-123" || service.body != "hello" {
+		t.Fatalf("unexpected service arguments: %#v", service)
+	}
+}
+
+func TestSendChatMessageRejectsSenderOverride(t *testing.T) {
+	service := &chatServiceStub{}
+	engine := newChatEngine(t, service)
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"/v1/chat/conversations/22222222-2222-4222-8222-222222222222/messages",
+		strings.NewReader("{\"client_message_id\":\"client-msg-123\",\"body\":\"hello\",\"sender_id\":\"33333333-3333-4333-8333-333333333333\"}"),
+	)
+	request.Header.Set("Authorization", "Bearer valid")
+	request.Header.Set("Content-Type", "application/json")
+	engine.ServeHTTP(response, request)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want %d", response.Code, http.StatusBadRequest)
+	}
+	if service.sendCalls != 0 { t.Fatalf("service calls = %d, want 0", service.sendCalls) }
+}
