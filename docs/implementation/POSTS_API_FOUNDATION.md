@@ -115,3 +115,35 @@ The local filesystem adapter is for local development and a single API instance.
 - Existing floating notification for AI/network/server failures.
 - Existing `HomePreviewPostCard` for Feed display.
 - Model 2 `titleDisplay` and `descDisplay` are read-only. No text editing is included.
+
+
+## Local Mock Mode
+
+A local mock mode is available for testing the post workflow without Gemini or Groq API credentials. It must be enabled explicitly and is rejected outside `APP_ENV=development`.
+
+Set these environment variables before starting the API:
+
+```dotenv
+APP_ENV=development
+POSTS_MODE=mock
+POSTS_MOCK_SCENARIO=ACCEPT
+```
+
+Supported deterministic scenarios:
+
+| Scenario | Result |
+|---|---|
+| `ACCEPT` | Model 1 continues, Model 2 accepts, and the API creates a private draft. |
+| `REVIEW` | Model 1 continues, Model 2 requests review, and no draft is created. |
+| `REJECT` | Model 1 continues, Model 2 rejects, and no draft is created. |
+| `EARLY_EXIT` | Model 1 exits before Model 2, and no draft is created. |
+
+The mock adapters run through the same Model 1 → Model 2 application pipeline and output validators as live providers. They make no external AI requests and do not require `MODEL1_API_KEY`, `GEMINI_API_KEY`, `MODEL2_API_KEY`, or `GROQ_API_KEY`. SecureImage remains enabled, so the uploaded image is still processed and only its sanitized derivative is used by the post workflow.
+
+In mock mode, post records and sanitized media bytes are held only in process memory. The mock does not insert, update or delete rows in PostgreSQL `posts` or `post_media`, and it does not create files under `STORAGE_LOCAL_ROOT`. Drafts, published mock posts and media disappear when the API process stops or restarts. The mock feed uses the fixture username `mock-user`.
+
+Responses include `X-FIXBACK-POSTS-MODE: MOCK`; JSON post responses also include `mode` or `meta.posts_mode`. Mock media responses use `Cache-Control: no-store`.
+
+**Database boundary:** the API still needs its normal `DATABASE_URL` and opens PostgreSQL for the existing authentication, profile, EXP, location and other application modules. This mock isolates only the Posts workflow from real post tables and local post-media storage. Do not interpret it as a database-free mode for the entire application.
+
+When `POSTS_MODE` is omitted, it defaults to `live`. Missing AI credentials in live mode do not activate mock mode automatically; the existing safe `ai_unavailable` response remains in effect. To return to the real Posts workflow, remove `POSTS_MODE=mock` and `POSTS_MOCK_SCENARIO`, then configure the live AI provider credentials.

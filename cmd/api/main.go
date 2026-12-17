@@ -34,6 +34,11 @@ func run() error {
 		return fmt.Errorf("load config: %w", err)
 	}
 
+	postsConfig, err := config.LoadPostsConfig(cfg.App.Environment)
+	if err != nil {
+		return fmt.Errorf("load Posts mode config: %w", err)
+	}
+
 	if err := cfg.Auth.ValidateRecovery(); err != nil {
 		return fmt.Errorf("validate authentication and recovery secrets: %w", err)
 	}
@@ -183,7 +188,7 @@ func run() error {
 	}
 	experienceHandler.RegisterRoutes(apiHandler)
 
-	postService, err := bootstrap.NewPostService(pool, cfg.Storage)
+	postService, err := bootstrap.NewPostService(pool, cfg.Storage, postsConfig)
 	if err != nil {
 		return fmt.Errorf("initialize post workflow: %w", err)
 	}
@@ -192,6 +197,7 @@ func run() error {
 		postService,
 		cfg.Auth,
 		appLogger,
+		postsConfig,
 	)
 	if err != nil {
 		return fmt.Errorf("initialize Posts module: %w", err)
@@ -211,6 +217,7 @@ func run() error {
 		cfg.Auth,
 		appLogger,
 		postService,
+		postsConfig,
 	)
 	if err != nil {
 		return fmt.Errorf("initialize post analysis module: %w", err)

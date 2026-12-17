@@ -40,16 +40,22 @@ type postAnalysisImageProcessor interface {
 type issuePostAnalyzer interface {
 	AnalyzePost(ctx context.Context, input entrypoints.Model1Input, userPostText string) (entrypoints.PipelineResult, error)
 }
-type postAnalysisDraftCreator interface {
+type PostAnalysisDraftCreator interface {
 	CreateAnalyzedDraft(ctx context.Context, input domainpost.AnalyzedDraftInput, sanitizedBytes []byte, extension string) (domainpost.Post, error)
+}
+
+type PostAnalysisOptions struct {
+	Workflow PostAnalysisDraftCreator
+	Mode string
 }
 
 type PostAnalysisHandler struct {
 	processor postAnalysisImageProcessor
 	analyzer issuePostAnalyzer
-	workflow postAnalysisDraftCreator
+	workflow PostAnalysisDraftCreator
 	accessTokens httpmiddleware.AccessTokenVerifier
 	logger *slog.Logger
+	mode string
 }
 
 type postAnalysisInput struct {
@@ -61,6 +67,7 @@ type postAnalysisResponse struct {
 	Status string `json:"status"`
 	IssueEligible bool `json:"issue_eligible"`
 	Persisted bool `json:"persisted"`
+	Mode string `json:"mode"`
 	Post *domainpost.Post `json:"post,omitempty"`
 	AI entrypoints.PipelineResult `json:"ai"`
 	Media postAnalysisMediaSummary `json:"media"`
@@ -86,14 +93,16 @@ func NewPostAnalysisHandler(
 	analyzer issuePostAnalyzer,
 	accessTokens httpmiddleware.AccessTokenVerifier,
 	logger *slog.Logger,
-	workflow ...postAnalysisDraftCreator,
+	options ...PostAnalysisOptions,
 ) (*PostAnalysisHandler, error) {
 	if processor == nil { return nil, errors.New("post analysis image processor is required") }
 	if accessTokens == nil { return nil, errors.New("post analysis access token verifier is required") }
-	if len(workflow) > 1 { return nil, errors.New("only one analyzed post workflow may be configured") }
+	if len(options) > 1 { return nil, errors.New("only one post analysis options value may be configured") }
 	if logger == nil { logger = slog.Default() }
-	handler := &PostAnalysisHandler{processor: processor, analyzer: analyzer, accessTokens: accessTokens, logger: logger}
-	if len(workflow) == 1 { handler.workflow = workflow[0] }
+	postsMode := "LIVE"
+	if len(options) == 1 && options[0].Mode != "" { postsMode = normalizePostsMode(options[0].Mode) }
+	handler := &PostAnalysisHandler{processor: processor, analyzer: analyzer, accessTokens: accessTokens, logger: logger, mode: postsMode}
+	if len(options) == 1 { handler.workflow = options[0].Workflow }
 	return handler, nil
 }
 
@@ -104,6 +113,7 @@ func (h *PostAnalysisHandler) RegisterRoutes(engine *gin.Engine) {
 func (h *PostAnalysisHandler) Analyze(c *gin.Context) {
 	principal, ok := httpmiddleware.PrincipalFromContext(c)
 	if !ok { c.JSON(http.StatusUnauthorized, gin.H{"error":"unauthorized"}); return }
+	markPostsMode(c, h.mode)
 	if h.analyzer == nil { c.JSON(http.StatusServiceUnavailable, gin.H{"error":"ai_unavailable"}); return }
 
 	input, statusCode, errorCode := readPostAnalysisInput(c)
@@ -153,7 +163,7 @@ func (h *PostAnalysisHandler) Analyze(c *gin.Context) {
 		})
 	}
 	response := postAnalysisResponse{
-		Status:publicStatus, IssueEligible:eligible, Persisted:false, AI:pipeline,
+		Status:publicStatus, IssueEligible:eligible, Persisted:false, Mode:h.mode, AI:pipeline,
 		Media:postAnalysisMediaSummary{
 			SanitizedFormat:fingerprint.SanitizedFormat, Quality:qualityResult,
 			EditingFootprint:postAnalysisFootprint{
