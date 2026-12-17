@@ -3,8 +3,9 @@
 ## Scope
 
 The first Chat release supports private direct messages between exactly two
-users. Group chat, attachments, voice/video, presence, typing indicators,
-message editing/deletion, and WebSocket delivery are outside this foundation.
+users. Messages are text-only. Photo attachments, shared posts, other media,
+group chat, voice/video, presence, typing indicators, message editing/deletion,
+and WebSocket delivery are outside this release.
 
 ## Identity invariant
 
@@ -33,11 +34,11 @@ All endpoints require the existing user access token.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | /v1/chat/recipients?q=username-fragment | Search active accounts by display username |
+| GET | /v1/chat/recipients?q=username-fragment | Search users eligible under the connection policy |
 | POST | /v1/chat/conversations | Create or return the DM for participant_id |
 | GET | /v1/chat/conversations?limit=20&cursor=opaque | List inbox |
 | GET | /v1/chat/conversations/:conversationID/messages?limit=20&cursor=opaque | Read message history |
-| POST | /v1/chat/conversations/:conversationID/messages | Send an idempotent message |
+| POST | /v1/chat/conversations/:conversationID/messages | Send an idempotent text message |
 | POST | /v1/chat/conversations/:conversationID/read | Advance the current participant's read marker |
 
 ### Create conversation request
@@ -70,6 +71,30 @@ All endpoints require the existing user access token.
   username is never used as a relationship key.
 - Unexpected failures are logged with a stable reason code and without message
   bodies or access tokens.
+
+## Connection policy dependency
+
+The product decision is that only currently connected users may start or
+continue sending messages. If either side disconnects, existing message history
+remains readable, but sending is disabled and the composer is replaced with an
+informational state.
+
+The current repository does not yet contain a persistent user-connection
+relationship or a production connection service. The existing Connect Point
+code is an EXP fixture/reward flow, not an authoritative relationship source;
+the profile UI also still labels Connect as unavailable. Therefore the
+connection restriction must not be simulated with a client-only check or
+implemented against the EXP fixture tables. Recipient filtering, conversation
+creation, and message-send enforcement remain blocked until the authoritative
+connection contract is available. The backend must enforce that contract at
+all three operations when integrated.
+
+## Frontend contract
+
+The conversation page reuses the existing FIXBACK design tokens, AppMenuHeader,
+AppUserAvatar, AppIconActionButton, and the same ContainerTransformSurface
+used by the Post detail presentation. It does not introduce a separate theme,
+avatar, header, or spacing system.
 
 ## Migration
 
