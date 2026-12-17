@@ -83,7 +83,18 @@ $env:DEV_SEED_ASSET_DIR = (Resolve-Path .\cmd\dev\ui_seed_assets).Path
 go run ./cmd/dev
 ```
 
-Use a password that passes the active FIXBACK password policy. The example above is a placeholder. Do not commit it to `.env` or source control.
+Use a password that passes the active FIXBACK password policy. The example above is a placeholder. Do not commit it to source control.
+
+The local `.env` must also contain `AUTH_REGISTRATION_GRANT_HMAC_KEY` as standard Base64 encoding of at least 32 random bytes. The key should already exist in the project's Auth configuration. Do not replace an existing key just for UI seeding. If it is genuinely missing, generate a dedicated key once and save it to `.env`:
+
+```powershell
+$bytes = New-Object byte[] 48
+[System.Security.Cryptography.RandomNumberGenerator]::Fill($bytes)
+$key = [Convert]::ToBase64String($bytes)
+Add-Content -Path .\.env -Value "AUTH_REGISTRATION_GRANT_HMAC_KEY=$key"
+```
+
+Do not print, commit, or share the generated key.
 
 Before starting the API for app testing, use the real PostgreSQL Posts mode (`POSTS_MODE=live`). If the API remains in mock Posts mode, the seeded PostgreSQL feed and map records will not be the source used by the app.
 
