@@ -249,8 +249,11 @@ class _ConversationPageState extends State<ConversationPage> {
                   },
                 ),
               ),
-              if (widget.conversation.isConnected)
-              SafeArea(
+              AnimatedBuilder(
+                animation: widget.controller,
+                builder: (context, _) {
+                  if (widget.controller.isConversationConnected(widget.conversation.id)) {
+                    return SafeArea(
                 top: false,
                 child: Container(
                   padding: const EdgeInsets.fromLTRB(
@@ -321,9 +324,9 @@ class _ConversationPageState extends State<ConversationPage> {
                     ],
                   ),
                 ),
-              ),
-              else
-              SafeArea(
+              ),;
+                  }
+                  return SafeArea(
                 top: false,
                 child: Container(
                   width: double.infinity,
@@ -357,6 +360,8 @@ class _ConversationPageState extends State<ConversationPage> {
                     ],
                   ),
                 ),
+              ),;
+                },
               ),
             ],
           ),
