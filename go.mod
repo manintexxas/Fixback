@@ -19,6 +19,7 @@ require (
 	github.com/joho/godotenv v1.5.1
 	github.com/manintexxas/idiomatic-desain-pattern/02-Sanitized v0.0.0-20261207083038-197094049a92
 	github.com/manintexxas/idiomatic-desain-pattern/03-SecureImage v0.0.0-20261216161322-d4b38a97de1b
+	golang.org/x/crypto v0.60.0
 )
 
 require (
@@ -37,6 +38,7 @@ require (
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
+	github.com/jotadrilo/exif v0.1.0 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/klauspost/cpuid/v2 v2.3.0 // indirect
 	github.com/leodido/go-urn v1.4.0 // indirect
