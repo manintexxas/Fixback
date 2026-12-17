@@ -80,32 +80,39 @@ func NewAccountSettingsService(
 	}, nil
 }
 
+type AccountSettingsUsernameState struct {
+	Username        string     `json:"username"`
+	ServerNow       time.Time  `json:"server_now"`
+	NextAvailableAt *time.Time `json:"next_available_at,omitempty"`
+	CanChange       bool       `json:"can_change"`
+}
+
 func (s *AccountSettingsService) ChangeUsername(
 	ctx context.Context,
 	userID string,
 	rawUsername string,
-) error {
+) (AccountSettingsUsernameState, error) {
 	if err := ctx.Err(); err != nil {
-		return err
+		return AccountSettingsUsernameState{}, err
 	}
 	user, err := s.accounts.FindActiveSettingsUser(ctx, userID)
 	if err != nil {
-		return s.accountLookupFailure(ctx, err, "auth.account_settings.username_account_lookup_failed")
+		return AccountSettingsUsernameState{}, s.accountLookupFailure(ctx, err, "auth.account_settings.username_account_lookup_failed")
 	}
 
 	username := identity.NormalizeUsername(strings.TrimSpace(rawUsername))
 	if username == "" {
-		return domainrecovery.ErrInvalidUsername
+		return AccountSettingsUsernameState{}, domainrecovery.ErrInvalidUsername
 	}
 	if username == user.Username {
-		return domainrecovery.ErrUsernameUnchanged
+		return AccountSettingsUsernameState{}, domainrecovery.ErrUsernameUnchanged
 	}
 	valid, _, validationErr := s.usernames.ValidateUsername(username)
 	if validationErr != nil {
-		return s.repositoryFailure(ctx, "auth.account_settings.username_validation_failed")
+		return AccountSettingsUsernameState{}, s.repositoryFailure(ctx, "auth.account_settings.username_validation_failed")
 	}
 	if !valid {
-		return domainrecovery.ErrInvalidUsername
+		return AccountSettingsUsernameState{}, domainrecovery.ErrInvalidUsername
 	}
 
 	if err := s.accounts.ApplyAuthenticatedCredentialChanges(
@@ -115,13 +122,27 @@ func (s *AccountSettingsService) ChangeUsername(
 		&username,
 		nil,
 	); err != nil {
-		return s.mapCredentialUpdateError(ctx, err, "auth.account_settings.username_update_failed")
+		return AccountSettingsUsernameState{}, s.mapCredentialUpdateError(ctx, err, "auth.account_settings.username_update_failed")
 	}
 
+	updated, err := s.accounts.FindActiveSettingsUser(ctx, user.ID)
+	if err != nil {
+		return AccountSettingsUsernameState{}, s.accountLookupFailure(ctx, err, "auth.account_settings.username_reload_failed")
+	}
+	state := AccountSettingsUsernameState{
+		Username: updated.Username,
+		ServerNow: updated.ServerNow,
+		CanChange: true,
+	}
+	if updated.UsernameLastChangedAt != nil {
+		availableAt := updated.UsernameLastChangedAt.Add(14 * 24 * time.Hour)
+		state.NextAvailableAt = &availableAt
+		state.CanChange = !updated.ServerNow.Before(availableAt)
+	}
 	s.logger.InfoContext(ctx, "auth.account_settings.username_updated",
 		"user_id", user.ID,
 	)
-	return nil
+	return state, nil
 }
 
 func (s *AccountSettingsService) ChangePassword(
