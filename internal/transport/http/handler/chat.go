@@ -70,7 +70,7 @@ func (h *ChatHandler) RegisterRoutes(engine *gin.Engine) {
 	engine.GET("/v1/chat/conversations", auth, h.ListConversations)
 	engine.GET("/v1/chat/conversations/:conversationID/messages", auth, h.ListMessages)
 	engine.POST("/v1/chat/conversations/:conversationID/messages", auth, h.SendMessage)
-	engine.PUT("/v1/chat/conversations/:conversationID/read", auth, h.MarkConversationRead)
+	engine.POST("/v1/chat/conversations/:conversationID/read", auth, h.MarkConversationRead)
 }
 
 func (h *ChatHandler) FindRecipients(c *gin.Context) {

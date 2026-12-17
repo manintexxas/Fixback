@@ -38,7 +38,7 @@ All endpoints require the existing user access token.
 | GET | /v1/chat/conversations?limit=20&cursor=opaque | List inbox |
 | GET | /v1/chat/conversations/:conversationID/messages?limit=20&cursor=opaque | Read message history |
 | POST | /v1/chat/conversations/:conversationID/messages | Send an idempotent message |
-| PUT | /v1/chat/conversations/:conversationID/read | Advance the current participant's read marker |
+| POST | /v1/chat/conversations/:conversationID/read | Advance the current participant's read marker |
 
 ### Create conversation request
 

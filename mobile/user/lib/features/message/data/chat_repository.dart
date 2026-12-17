@@ -1,0 +1,40 @@
+import 'chat_api.dart';
+import 'chat_models.dart';
+
+/// Feature-level repository. Widgets and controllers depend on this boundary
+/// rather than on URL paths or the shared HTTP client.
+class ChatRepository {
+  const ChatRepository(this._api);
+
+  final ChatApi _api;
+
+  Future<List<ChatRecipient>> findRecipients(String query) =>
+      _api.findRecipients(query);
+
+  Future<ChatConversation> createOrGetDirectConversation(String participantId) =>
+      _api.createOrGetDirectConversation(participantId);
+
+  Future<ChatPage<ChatConversation>> listConversations({
+    int limit = 20,
+    String? cursor,
+  }) => _api.listConversations(limit: limit, cursor: cursor);
+
+  Future<ChatPage<ChatMessage>> listMessages(
+    String conversationId, {
+    int limit = 20,
+    String? cursor,
+  }) => _api.listMessages(conversationId, limit: limit, cursor: cursor);
+
+  Future<ChatMessage> sendMessage({
+    required String conversationId,
+    required String clientMessageId,
+    required String body,
+  }) => _api.sendMessage(
+    conversationId: conversationId,
+    clientMessageId: clientMessageId,
+    body: body,
+  );
+
+  Future<void> markConversationRead(String conversationId) =>
+      _api.markConversationRead(conversationId);
+}
