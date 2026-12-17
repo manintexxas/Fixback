@@ -172,6 +172,19 @@ func TestExperienceRewardsPostgreSQLE2E(t *testing.T) {
 		t.Fatalf("owner notification count = %d, want 6", len(notifications))
 	}
 
+	var unifiedEXPNotifications int
+	if err := fixture.pool.QueryRow(ctx, `
+SELECT COUNT(*)
+FROM public.user_notifications
+WHERE recipient_user_id = $1::uuid
+  AND event_type = 'EXP_REWARDED'
+`, ownerID).Scan(&unifiedEXPNotifications); err != nil {
+		t.Fatalf("count unified EXP Activity notifications: %v", err)
+	}
+	if unifiedEXPNotifications != 6 {
+		t.Fatalf("unified EXP Activity notifications = %d, want 6", unifiedEXPNotifications)
+	}
+
 	// The daily bucket rolls at midnight Asia/Jakarta, but lifetime EXP remains.
 	now = now.Add(24 * time.Hour)
 	nextDay, err := service.AwardPhotoPost(ctx, ownerID, "next-day-photo", true, runID, ownerID)
