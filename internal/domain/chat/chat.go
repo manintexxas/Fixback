@@ -29,6 +29,12 @@ var (
 	ErrInvalidRecipientQuery = errors.New("invalid chat recipient query")
 	ErrInvalidCursor = errors.New("invalid chat pagination cursor")
 	ErrInvalidReadSequence = errors.New("invalid chat read sequence")
+	ErrNotConnected = errors.New("users are not connected")
+	ErrConnectionNotFound = errors.New("connection not found")
+	ErrConnectionPending = errors.New("connection request is already pending")
+	ErrAlreadyConnected = errors.New("users are already connected")
+	ErrConnectionNotPending = errors.New("connection request is not pending")
+	ErrConnectionForbidden = errors.New("user cannot act on this connection request")
 )
 
 var uuidPattern = regexp.MustCompile("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
@@ -47,6 +53,16 @@ type Conversation struct {
 	UnreadCount int "json:\"unread_count\""
 	CreatedAt time.Time "json:\"created_at\""
 	ActivityAt time.Time "json:\"activity_at\""
+}
+
+type Connection struct {
+	ID string `json:"id"`
+	ParticipantLowID string `json:"participant_low_id"`
+	ParticipantHighID string `json:"participant_high_id"`
+	RequestedByUserID string `json:"requested_by_user_id"`
+	Status string `json:"status"`
+	RequestedAt time.Time `json:"requested_at"`
+	AcceptedAt *time.Time `json:"accepted_at,omitempty"`
 }
 
 type MessagePreview struct {
