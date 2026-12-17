@@ -765,6 +765,48 @@ class _SettingsPageState extends State<SettingsPage>
 
   AuthNotificationData _credentialFailure(Object error) {
     if (error is ApiException) {
+      if (error.code == 'account_settings_migration_required') {
+        return const AuthNotificationData(
+          title: 'Settings database update required',
+          message: 'The API database has not applied migration 000025. Apply the migration, then restart the API.',
+          tone: AuthNotificationTone.error,
+        );
+      }
+      if (error.code == 'invalid_current_password') {
+        return const AuthNotificationData(
+          title: 'Current password is incorrect',
+          message: 'Check your current password and try again.',
+          tone: AuthNotificationTone.warning,
+        );
+      }
+      if (error.code == 'invalid_password') {
+        return const AuthNotificationData(
+          title: 'New password is invalid',
+          message: 'Use at least 8 characters with uppercase, lowercase, number and symbol.',
+          tone: AuthNotificationTone.warning,
+        );
+      }
+      if (error.code == 'password_unchanged') {
+        return const AuthNotificationData(
+          title: 'Choose a new password',
+          message: 'Your new password must be different from your current password.',
+          tone: AuthNotificationTone.warning,
+        );
+      }
+      if (error.code == 'credentials_changed_retry') {
+        return const AuthNotificationData(
+          title: 'Account changed elsewhere',
+          message: 'Your credentials changed in another session. Reopen Settings and try again.',
+          tone: AuthNotificationTone.warning,
+        );
+      }
+      if (error.code == 'account_settings_unavailable') {
+        return const AuthNotificationData(
+          title: 'Account settings unavailable',
+          message: 'The server could not complete this update. Check the API logs for auth.account_settings.',
+          tone: AuthNotificationTone.error,
+        );
+      }
       if (error.isRequestTimeout) {
         return const AuthNotificationData(
           title: 'Request timed out',
